@@ -552,7 +552,7 @@
                     </thead>
 
                     <tbody class="o-roster-tbody divide-y divide-line/70">
-                        @forelse ($employees as $emp)
+                        <template x-for="emp in filteredEmployees" :key="emp.id">
                             <tr class="hover:bg-surface-muted/30 transition-colors group">
                                 <!-- Kolom Data Pegawai Sticky (Left-Axis: z-10, Mendukung Collapsible Rail Mode) -->
                                 <td :class="staffColumnCollapsed ? 'w-14 sm:w-16 min-w-[3.5rem] sm:min-w-[4rem] max-w-[3.5rem] sm:max-w-[4rem] px-1.5' : 'w-56 sm:w-64 min-w-[14rem] sm:min-w-[16rem] max-w-[14rem] sm:max-w-[16rem] px-3'"
@@ -560,22 +560,20 @@
                                     <div class="flex items-center justify-between gap-2" :class="staffColumnCollapsed ? 'justify-center' : ''">
                                         <div class="flex items-center gap-2 min-w-0" :class="staffColumnCollapsed ? 'justify-center' : 'flex-1'">
                                             <!-- Avatar Bulat Pegawai dengan Tooltip Nama Saat Mode Collapsed -->
-                                            @php
-                                                $empAvatar = $emp->user?->avatar_src;
-                                            @endphp
                                             <div class="relative group/emp shrink-0"
-                                                 title="{{ $emp->user?->name ?? '-' }} ({{ $emp->department?->code ?? '-' }} • {{ $emp->position }})">
-                                                @if ($empAvatar)
-                                                    <img src="{{ $empAvatar }}"
-                                                         alt="{{ $emp->user?->name ?? '-' }}"
+                                                 :title="(emp.name || '-') + ' (' + (emp.department_code || '-') + ' • ' + (emp.position || '') + ')'">
+                                                <template x-if="emp.avatar_url">
+                                                    <img :src="emp.avatar_url"
+                                                         :alt="emp.name || '-'"
                                                          loading="lazy"
                                                          class="h-7 w-7 rounded-full object-cover border border-line shrink-0 shadow-2xs" />
-                                                @else
+                                                </template>
+                                                <template x-if="!emp.avatar_url">
                                                     <div class="h-7 w-7 rounded-full flex items-center justify-center text-2xs font-bold text-accent-fg shrink-0 shadow-2xs"
-                                                         style="background-color: var(--primary-accent);">
-                                                        {{ strtoupper(substr($emp->user?->name ?? 'E', 0, 1)) }}
+                                                         style="background-color: var(--primary-accent);"
+                                                         x-text="(emp.name || 'E').charAt(0).toUpperCase()">
                                                     </div>
-                                                @endif
+                                                </template>
                                             </div>
 
                                             <div x-show="!staffColumnCollapsed"
@@ -587,22 +585,19 @@
                                                  x-transition:leave-end="opacity-0"
                                                  class="min-w-0 flex-1 truncate">
                                                 <div class="flex items-center gap-1 whitespace-nowrap">
-                                                    <span class="text-xs font-semibold text-ink truncate max-w-[95px] sm:max-w-[110px]" title="{{ $emp->user?->name }}">
-                                                        {{ $emp->user?->name ?? '-' }}
-                                                    </span>
-                                                    <span class="text-[9px] font-mono font-semibold px-1 rounded bg-surface-muted text-ink-muted ring-1 ring-inset ring-line shrink-0">
-                                                        {{ $emp->department?->code ?? '-' }}
-                                                    </span>
-                                                    @if ($emp->hasTag('MOD_ELIGIBLE'))
+                                                    <span class="text-xs font-semibold text-ink truncate max-w-[95px] sm:max-w-[110px]"
+                                                          :title="emp.name || ''"
+                                                          x-text="emp.name || '-'"></span>
+                                                    <span class="text-[9px] font-mono font-semibold px-1 rounded bg-surface-muted text-ink-muted ring-1 ring-inset ring-line shrink-0"
+                                                          x-text="emp.department_code || '-'"></span>
+                                                    <template x-if="emp.is_mod_eligible">
                                                         <span class="text-[9px] font-bold px-1 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 ring-1 ring-inset ring-amber-500/30 shrink-0"
                                                               title="{{ __('roster.tag_desc_mod_eligible') }}">
                                                             {{ __('roster.duty_mod_badge') }}
                                                         </span>
-                                                    @endif
+                                                    </template>
                                                 </div>
-                                                <p class="text-[10px] text-ink-muted truncate max-w-[140px]">
-                                                    {{ $emp->position }}
-                                                </p>
+                                                <p class="text-[10px] text-ink-muted truncate max-w-[140px]" x-text="emp.position || ''"></p>
                                             </div>
                                         </div>
 
@@ -617,41 +612,42 @@
                                              class="flex flex-col items-end gap-0.5 shrink-0">
                                             <span class="o-badge o-badge-neutral text-[10px] font-mono py-0 px-1"
                                                   title="{{ __('roster.monthly_hours') }}"
-                                                  x-text="getMonthlyHours({{ $emp->id }}) + 'h'">
+                                                  x-text="getMonthlyHours(emp.id) + 'h'">
                                             </span>
                                             <span class="o-badge text-[9px] font-mono py-0 px-1 transition-colors"
-                                                  :class="isOvertimeWeek({{ $emp->id }}) ? 'o-badge-warning ring-amber-500/50 text-amber-700 dark:text-amber-300' : 'o-badge-neutral text-ink-muted'"
-                                                  :title="isOvertimeWeek({{ $emp->id }}) ? '{{ __('roster.overtime_warning') }}' : '{{ __('roster.max_weekly_hours') }}'"
-                                                  x-text="getMaxWeeklyHours({{ $emp->id }}) + 'h/w'">
+                                                  :class="isOvertimeWeek(emp.id) ? 'o-badge-warning ring-amber-500/50 text-amber-700 dark:text-amber-300' : 'o-badge-neutral text-ink-muted'"
+                                                  :title="isOvertimeWeek(emp.id) ? '{{ __('roster.overtime_warning') }}' : '{{ __('roster.max_weekly_hours') }}'"
+                                                  x-text="getMaxWeeklyHours(emp.id) + 'h/w'">
                                             </span>
                                         </div>
                                     </div>
                                 </td>
 
                                 <!-- Sel-Sel Kalender Bulanan (Multi-Shift Stack, Cross-Day 24h Continuation, Drag-and-Drop & Click-to-Assign) -->
-                                @foreach ($daysInMonth as $d)
+                                <template x-for="d in days" :key="emp.id + '-' + d.date">
                                     <td :class="[
-                                            expandedDate === '{{ $d['date'] }}'
+                                            expandedDate === d.date
                                                 ? 'w-96 min-w-[24rem] sm:w-[500px] sm:min-w-[500px] shrink-0 bg-surface-muted/30 border-x-2 border-accent/40'
                                                 : 'w-14 min-w-[3.5rem] sm:w-16 sm:min-w-[4rem] shrink-0',
                                             activePaintShiftId !== null
-                                                ? (isCellLeaveLocked({{ $emp->id }}, '{{ $d['date'] }}')
+                                                ? (isCellLeaveLocked(emp.id, d.date)
                                                     ? 'cursor-not-allowed'
                                                     : 'cursor-crosshair hover:bg-accent/15 hover:ring-1 hover:ring-inset hover:ring-accent/50')
-                                                : ''
+                                                : '',
+                                            d.is_weekend ? 'bg-surface-muted/20' : ''
                                         ]"
-                                        class="o-roster-cell relative z-0 min-h-[3rem] border-b border-r border-line/70 p-0.5 text-center align-middle overflow-hidden transition-all duration-300 ease-in-out {{ $d['is_weekend'] ? 'bg-surface-muted/20' : '' }}"
-                                        data-employee-id="{{ $emp->id }}"
-                                        data-date="{{ $d['date'] }}"
+                                        class="o-roster-cell relative z-0 min-h-[3rem] border-b border-r border-line/70 p-0.5 text-center align-middle overflow-hidden transition-all duration-300 ease-in-out"
+                                        :data-employee-id="emp.id"
+                                        :data-date="d.date"
                                         @if ($canEdit)
-                                            @click="handleCellClick({{ $emp->id }}, '{{ $d['date'] }}', $event)"
+                                            @click="handleCellClick(emp.id, d.date, $event)"
                                             @dragover.prevent="dragOverCell($event)"
                                             @dragleave="dragLeaveCell($event)"
-                                            @drop.prevent="dropOnCell($event, {{ $emp->id }}, '{{ $d['date'] }}')"
+                                            @drop.prevent="dropOnCell($event, emp.id, d.date)"
                                         @endif
                                     >
                                         <!-- Overlay Loading Singkat Saat Click-to-Assign Berjalan -->
-                                        <div x-show="isCellPainting({{ $emp->id }}, '{{ $d['date'] }}')"
+                                        <div x-show="isCellPainting(emp.id, d.date)"
                                              x-cloak
                                              class="pointer-events-none absolute inset-0 z-30 bg-surface/65 backdrop-blur-[1px] flex items-center justify-center">
                                             <svg class="animate-spin h-4 w-4 text-accent" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -660,7 +656,7 @@
                                             </svg>
                                         </div>
                                         <!-- Garis Bantu Grid Linimasa 24 Jam (6 Segmen @ 4 Jam) Saat Tanggal Di-Expand -->
-                                        <div x-show="expandedDate === '{{ $d['date'] }}'"
+                                        <div x-show="expandedDate === d.date"
                                              class="pointer-events-none absolute inset-0 grid grid-cols-6 divide-x divide-line/50 z-0">
                                             <div></div><div></div><div></div><div></div><div></div><div></div>
                                         </div>
@@ -669,12 +665,12 @@
                                         <div class="relative z-10 flex flex-col gap-1 w-full min-h-[2.5rem] justify-center">
 
                                             <!-- 1. Balok Sambungan Shift Lintas Hari dari Tanggal D-1 (HANYA Tampil pada Mode 24 Jam) -->
-                                            <template x-if="expandedDate === '{{ $d['date'] }}'">
-                                                <template x-for="prevSched in getOvernightCarryovers({{ $emp->id }}, '{{ $d['date'] }}')" :key="'cont-' + prevSched.id">
+                                            <template x-if="expandedDate === d.date">
+                                                <template x-for="prevSched in getOvernightCarryovers(emp.id, d.date)" :key="'cont-' + prevSched.id">
                                                     <div class="relative h-9 w-full">
                                                         <div :data-schedule-id="prevSched.id"
                                                              :data-schedule-uuid="prevSched.uuid"
-                                                             :data-employee-id="{{ $emp->id }}"
+                                                             :data-employee-id="emp.id"
                                                              :data-date="prevSched.schedule_date"
                                                              class="o-shift-continuation o-shift-pill-resizable group/cont absolute top-0 bottom-0 rounded-r-md px-1.5 py-0.5 flex flex-col justify-between overflow-hidden transition-all duration-300 ease-in-out border-l-4 border-l-amber-300 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(255,255,255,0.16)_6px,rgba(255,255,255,0.16)_12px)]"
                                                              :class="prevSched.status === 'pending_delete'
@@ -696,7 +692,7 @@
                                                                 @if ($canEdit)
                                                                     <template x-if="prevSched.status !== 'pending_delete'">
                                                                         <button type="button"
-                                                                                @click.stop="removeScheduleById({{ $emp->id }}, prevSched.schedule_date, prevSched.id, $event)"
+                                                                                @click.stop="removeScheduleById(emp.id, prevSched.schedule_date, prevSched.id, $event)"
                                                                                 title="{{ __('roster.remove_shift') }}"
                                                                                 class="hover:bg-black/40 p-0.5 rounded text-white/90 hover:text-white pointer-events-auto leading-none cursor-pointer">
                                                                             <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -706,7 +702,7 @@
                                                                     </template>
                                                                     <template x-if="prevSched.status === 'pending_delete'">
                                                                         <button type="button"
-                                                                                @click.stop="restoreScheduleById({{ $emp->id }}, prevSched.schedule_date, prevSched.id, $event)"
+                                                                                @click.stop="restoreScheduleById(emp.id, prevSched.schedule_date, prevSched.id, $event)"
                                                                                 title="{{ __('roster.undo_delete') }}"
                                                                                 class="hover:bg-black/40 p-0.5 rounded text-red-700 dark:text-red-300 pointer-events-auto leading-none cursor-pointer">
                                                                             <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -733,15 +729,15 @@
                                             </template>
 
                                             <!-- 2. Daftar Jadwal yang Dimulai pada Tanggal D (Mendukung Multi-Shift per Hari & Split Shift) -->
-                                            <template x-for="sched in getSchedules({{ $emp->id }}, '{{ $d['date'] }}')" :key="sched.id">
+                                            <template x-for="sched in getSchedules(emp.id, d.date)" :key="sched.id">
                                                 <div x-data="{ get schedule() { return sched; } }" class="relative h-10 w-full">
                                                     <div :data-schedule-id="sched.id"
                                                          :data-schedule-uuid="sched.uuid"
-                                                         :data-employee-id="{{ $emp->id }}"
-                                                         :data-date="'{{ $d['date'] }}'"
+                                                         :data-employee-id="emp.id"
+                                                         :data-date="d.date"
                                                          :draggable="sched.is_leave_locked ? 'false' : 'true'"
                                                          @if ($canEdit)
-                                                             @click="if ($el.dataset.justSlid === '1') return; if (activePaintShiftId !== null) { handleCellClick({{ $emp->id }}, '{{ $d['date'] }}', $event); return; } if (sched.is_leave_locked) return; if (sched.status === 'pending_delete') { restoreScheduleById({{ $emp->id }}, '{{ $d['date'] }}', sched.id, $event); } else { selectedSchedule = schedule; toggleScheduleMenu(sched.id, $event); }"
+                                                             @click="if ($el.dataset.justSlid === '1') return; if (activePaintShiftId !== null) { handleCellClick(emp.id, d.date, $event); return; } if (sched.is_leave_locked) return; if (sched.status === 'pending_delete') { restoreScheduleById(emp.id, d.date, sched.id, $event); } else { selectedSchedule = schedule; toggleScheduleMenu(sched.id, $event); }"
                                                          @endif
                                                          :title="sched.is_leave_locked ? ((sched.leave_remarks || sched.notes) + ' — {{ __('roster.leave_locked_tooltip') }}') : (sched.status === 'pending_delete' ? '{{ __('roster.pending_delete_badge') }}' : ((sched.is_mangkir ? '{{ __('roster.mangkir_tooltip') }} — ' : '') + (sched.is_missing_clock_out ? '{{ __('roster.missing_clock_out_tooltip') }} — ' : '') + (sched.is_late ? '{{ __('roster.late_tooltip') }} — ' : '') + sched.shift_name + ' (' + formatTimeShort(sched.effective_start_time) + ' – ' + formatTimeShort(sched.effective_end_time) + ')'))"
                                                          class="o-shift-pill o-shift-pill-resizable group group/pill absolute top-0 bottom-0 rounded-md px-1.5 py-0.5 flex flex-col justify-between overflow-hidden transition-all duration-300 ease-in-out hover:z-20 touch-none"
@@ -760,7 +756,7 @@
                                                              selectedSchedule && Number(selectedSchedule.id) === Number(sched.id) ? 'ring-2 ring-white shadow-lg z-20' : '',
                                                              isCrossDaySchedule(sched) ? 'border-r-4 border-r-amber-300 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(255,255,255,0.16)_6px,rgba(255,255,255,0.16)_12px)]' : ''
                                                          ]"
-                                                         :style="getScheduleBarStyle(sched, '{{ $d['date'] }}')">
+                                                         :style="getScheduleBarStyle(sched, d.date)">
 
                                                         @if ($canEdit)
                                                             <!-- Split Handle: Hanya aktif jika tanggal sedang ter-expand & bukan cuti terkunci -->
@@ -863,7 +859,7 @@
                                                         @if ($canEdit)
                                                             <template x-if="sched.status !== 'pending_delete' && !sched.is_leave_locked">
                                                                 <button type="button"
-                                                                        @click.stop="removeScheduleById({{ $emp->id }}, '{{ $d['date'] }}', sched.id, $event)"
+                                                                        @click.stop="removeScheduleById(emp.id, d.date, sched.id, $event)"
                                                                         title="{{ __('roster.remove_shift') }}"
                                                                         class="hidden sm:block absolute top-0.5 right-0.5 z-30 opacity-0 group-hover/pill:opacity-100 hover:bg-black/40 p-0.5 rounded text-white/90 hover:text-white pointer-events-auto transition-opacity cursor-pointer">
                                                                     <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -873,7 +869,7 @@
                                                             </template>
                                                             <template x-if="sched.status === 'pending_delete' && !sched.is_leave_locked">
                                                                 <button type="button"
-                                                                        @click.stop="restoreScheduleById({{ $emp->id }}, '{{ $d['date'] }}', sched.id, $event)"
+                                                                        @click.stop="restoreScheduleById(emp.id, d.date, sched.id, $event)"
                                                                         title="{{ __('roster.undo_delete') }}"
                                                                         class="absolute top-0.5 right-0.5 z-30 p-0.5 rounded bg-red-500/20 text-red-700 dark:text-red-300 pointer-events-auto leading-none cursor-pointer">
                                                                     <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -892,8 +888,8 @@
                                                                 <div class="flex items-center justify-between w-full">
                                                                     <span x-text="sched.is_off ? '{{ __('roster.day_off_short') }}' : formatTimeShort(sched.effective_start_time)"></span>
                                                                     <span class="inline-flex items-center gap-0.5">
-                                                                        <span x-text="sched.is_off ? '{{ __('common.dp_badge') }}' : (expandedDate === '{{ $d['date'] }}' && isCrossDaySchedule(sched) ? '24:00' : formatTimeShort(sched.effective_end_time))"></span>
-                                                                        <svg x-show="!sched.is_off && expandedDate === '{{ $d['date'] }}' && isCrossDaySchedule(sched)" class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                        <span x-text="sched.is_off ? '{{ __('common.dp_badge') }}' : (expandedDate === d.date && isCrossDaySchedule(sched) ? '24:00' : formatTimeShort(sched.effective_end_time))"></span>
+                                                                        <svg x-show="!sched.is_off && expandedDate === d.date && isCrossDaySchedule(sched)" class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                                                             <path d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
                                                                         </svg>
                                                                     </span>
@@ -905,15 +901,16 @@
                                             </template>
 
                                             <!-- Placeholder Dropzone Kosong (Target Drop & Click-to-Assign) -->
-                                            <template x-if="getSchedules({{ $emp->id }}, '{{ $d['date'] }}').length === 0 && (expandedDate !== '{{ $d['date'] }}' || getOvernightCarryovers({{ $emp->id }}, '{{ $d['date'] }}').length === 0)">
+                                            <template x-if="getSchedules(emp.id, d.date).length === 0 && (expandedDate !== d.date || getOvernightCarryovers(emp.id, d.date).length === 0)">
                                                 <div class="pointer-events-none h-10 w-full rounded-md border border-dashed border-line/40 flex items-center justify-center text-2xs text-ink-faint transition-all">
                                                 </div>
                                             </template>
                                         </div>
                                     </td>
-                                @endforeach
+                                </template>
                             </tr>
-                        @empty
+                        </template>
+                        <template x-if="filteredEmployees.length === 0">
                             <tr>
                                 <td colspan="{{ count($daysInMonth) + 1 }}" class="p-8 text-center text-ink-muted text-xs">
                                     <div class="flex flex-col items-center justify-center gap-2">
@@ -924,7 +921,7 @@
                                     </div>
                                 </td>
                             </tr>
-                        @endforelse
+                        </template>
                     </tbody>
                 </table>
                 </div>

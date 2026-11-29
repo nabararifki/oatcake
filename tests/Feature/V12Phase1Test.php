@@ -267,13 +267,18 @@ class V12Phase1Test extends TestCase
             ->assertOk()
             ->assertSee($fixture['staffUser']->avatar_path, escape: false);
 
-        $this->actingAs($fixture['managerUser'])
+        $rosterResponse = $this->actingAs($fixture['managerUser'])
             ->get(route('roster.index', [
                 'month' => Carbon::today('Asia/Jakarta')->month,
                 'year' => Carbon::today('Asia/Jakarta')->year,
             ]))
             ->assertOk()
-            ->assertSee($fixture['staffUser']->avatar_path, escape: false);
+            ->assertSee(':src="emp.avatar_url"', escape: false);
+
+        $employeesPayload = $rosterResponse->viewData('employeesPayload');
+        $staffPayload = collect($employeesPayload)->firstWhere('id', $fixture['staffEmp']->id);
+        $this->assertNotNull($staffPayload);
+        $this->assertStringContainsString($fixture['staffUser']->avatar_path, (string) ($staffPayload['avatar_url'] ?? ''));
     }
 
     public function test_module_2_system_tags_crud_protection_seeding_and_dynamic_roster_filter(): void

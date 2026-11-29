@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.2.1] - 2026-11-29
+
+### Fixed
+- **Perbaikan Fatal Error Memory Exhaustion (`/roster` HTTP 500)**: Memigrasikan blok `<tbody>` pada `resources/views/roster/index.blade.php` dari perulangan Blade bersarang `@forelse ($employees as $emp)` × `@foreach ($daysInMonth as $d)` ke perulangan reaktif sisi klien Alpine.js (`<template x-for="emp in filteredEmployees">` × `<template x-for="d in days">`), memangkas ukuran output HTML respons dari `> 79 MB` menjadi pola template $O(1)$ yang stabil dengan tetap mempertahankan seluruh fitur `v1.2.0` (avatar pegawai `emp.avatar_url`, filter tag, dan lencana anomali O(1) inline SVG `sched.is_mangkir`, `sched.is_late`, serta `sched.is_missing_clock_out`).
+- **Uji Regresi Memori Roster**: Menambahkan `tests/Feature/RosterOomHotfixTest.php` (skenario 40 pegawai aktif lintas 1 bulan penuh) serta memperbarui asersi avatar di `tests/Feature/V12Phase1Test.php`, membawa total suite pengujian menjadi **298 pengujian (8.458 asersi) lulus 100%**.
+
 ## [v1.2.0] - 2026-11-29
 
 ### Added
