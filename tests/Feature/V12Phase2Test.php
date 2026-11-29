@@ -116,6 +116,18 @@ class V12Phase2Test extends TestCase
         $this->assertStringNotContainsString('border-2 border-white/70 border-dashed shadow-[0_0_0_999px_rgba(0,0,0,0.5)]', $html);
         $this->assertStringNotContainsString('Posisikan wajah Anda di dalam bingkai', $html);
 
+        // Camera preview visibility & deterministic video DOM bindings across dialog Alpine scope
+        $this->assertStringContainsString('x-show="Boolean(selfieInPreviewUrl)"', $html);
+        $this->assertStringContainsString('x-show="Boolean(selfieOutPreviewUrl)"', $html);
+        $this->assertStringContainsString('x-show="Boolean(selfiePreviewUrl)"', $html);
+        $this->assertStringContainsString('x-show="!selfieInPreviewUrl"', $html);
+        $this->assertStringContainsString('x-show="!selfieOutPreviewUrl"', $html);
+        $this->assertStringContainsString('x-show="!selfiePreviewUrl"', $html);
+        $this->assertStringContainsString('id="clock-in-video"', $html);
+        $this->assertStringContainsString('id="clock-out-video"', $html);
+        $this->assertStringContainsString('id="outside-video"', $html);
+        $this->assertStringContainsString("document.getElementById('clock-in-video')", $html);
+
         // Clock-out GPS warning fail-safe modal
         $this->assertStringContainsString('clock-out-gps-warning-modal', $html);
         $this->assertStringContainsString("submitSelfieAttendance('clock-out', true)", $html);

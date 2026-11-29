@@ -452,28 +452,29 @@
                                    id="clock-in-camera-input">
 
                             <div class="rounded-xl border border-dashed border-line bg-surface-muted/40 p-4 text-center space-y-3">
-                                <template x-if="selfieInPreviewUrl">
-                                    <div class="space-y-3">
-                                        <img :src="selfieInPreviewUrl"
-                                             alt="{{ __('attendance.selfie_preview_alt') }}"
-                                             class="mx-auto max-h-56 rounded-xl object-cover border border-line shadow-sm" />
-                                        <div class="flex flex-wrap items-center justify-center gap-2">
-                                            <button type="button"
-                                                    @click="retakeSelfie('clock-in')"
-                                                    class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer transition">
-                                                <span>{{ __('attendance.retake_selfie') }}</span>
-                                            </button>
-                                            <label for="clock-in-camera-input"
-                                                   class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-muted px-3 py-1.5 text-2xs font-medium text-ink-muted hover:text-ink cursor-pointer transition">
-                                                <span>{{ __('attendance.camera_fallback_file') }}</span>
-                                            </label>
-                                        </div>
+                                <div x-show="Boolean(selfieInPreviewUrl)" x-cloak class="space-y-3">
+                                    <img x-show="Boolean(selfieInPreviewUrl)"
+                                         :src="selfieInPreviewUrl"
+                                         alt="{{ __('attendance.selfie_preview_alt') }}"
+                                         class="mx-auto max-h-56 rounded-xl object-cover border border-line shadow-sm" />
+                                    <div class="flex flex-wrap items-center justify-center gap-2">
+                                        <button type="button"
+                                                @click="retakeSelfie('clock-in')"
+                                                class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer transition">
+                                            <span>{{ __('attendance.retake_selfie') }}</span>
+                                        </button>
+                                        <label for="clock-in-camera-input"
+                                               class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-muted px-3 py-1.5 text-2xs font-medium text-ink-muted hover:text-ink cursor-pointer transition">
+                                            <span>{{ __('attendance.camera_fallback_file') }}</span>
+                                        </label>
                                     </div>
-                                </template>
+                                </div>
 
                                 <div x-show="!selfieInPreviewUrl && cameraActive && cameraContext === 'clock-in'" x-cloak class="space-y-3">
                                     <div class="relative mx-auto max-w-xs overflow-hidden rounded-xl border border-line bg-black aspect-[3/4]">
-                                        <video x-ref="clockInVideo"
+                                        <video id="clock-in-video"
+                                               x-ref="clockInVideo"
+                                               x-show="!selfieInPreviewUrl"
                                                autoplay
                                                playsinline
                                                muted
@@ -597,28 +598,29 @@
                                    id="clock-out-camera-input">
 
                             <div class="rounded-xl border border-dashed border-line bg-surface-muted/40 p-4 text-center space-y-3">
-                                <template x-if="selfieOutPreviewUrl">
-                                    <div class="space-y-3">
-                                        <img :src="selfieOutPreviewUrl"
-                                             alt="{{ __('attendance.selfie_preview_alt') }}"
-                                             class="mx-auto max-h-56 rounded-xl object-cover border border-line shadow-sm" />
-                                        <div class="flex flex-wrap items-center justify-center gap-2">
-                                            <button type="button"
-                                                    @click="retakeSelfie('clock-out')"
-                                                    class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer transition">
-                                                <span>{{ __('attendance.retake_selfie') }}</span>
-                                            </button>
-                                            <label for="clock-out-camera-input"
-                                                   class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-muted px-3 py-1.5 text-2xs font-medium text-ink-muted hover:text-ink cursor-pointer transition">
-                                                <span>{{ __('attendance.camera_fallback_file') }}</span>
-                                            </label>
-                                        </div>
+                                <div x-show="Boolean(selfieOutPreviewUrl)" x-cloak class="space-y-3">
+                                    <img x-show="Boolean(selfieOutPreviewUrl)"
+                                         :src="selfieOutPreviewUrl"
+                                         alt="{{ __('attendance.selfie_preview_alt') }}"
+                                         class="mx-auto max-h-56 rounded-xl object-cover border border-line shadow-sm" />
+                                    <div class="flex flex-wrap items-center justify-center gap-2">
+                                        <button type="button"
+                                                @click="retakeSelfie('clock-out')"
+                                                class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer transition">
+                                            <span>{{ __('attendance.retake_selfie') }}</span>
+                                        </button>
+                                        <label for="clock-out-camera-input"
+                                               class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-muted px-3 py-1.5 text-2xs font-medium text-ink-muted hover:text-ink cursor-pointer transition">
+                                            <span>{{ __('attendance.camera_fallback_file') }}</span>
+                                        </label>
                                     </div>
-                                </template>
+                                </div>
 
                                 <div x-show="!selfieOutPreviewUrl && cameraActive && cameraContext === 'clock-out'" x-cloak class="space-y-3">
                                     <div class="relative mx-auto max-w-xs overflow-hidden rounded-xl border border-line bg-black aspect-[3/4]">
-                                        <video x-ref="clockOutVideo"
+                                        <video id="clock-out-video"
+                                               x-ref="clockOutVideo"
+                                               x-show="!selfieOutPreviewUrl"
                                                autoplay
                                                playsinline
                                                muted
@@ -765,28 +767,29 @@
                                    id="camera-capture-input">
 
                             <div class="rounded-xl border border-dashed border-line bg-surface-muted/40 p-4 text-center space-y-3">
-                                <template x-if="selfiePreviewUrl">
-                                    <div class="space-y-3">
-                                        <img :src="selfiePreviewUrl"
-                                             alt="{{ __('attendance.selfie_preview_alt') }}"
-                                             class="mx-auto max-h-52 rounded-xl object-cover border border-line shadow-sm" />
-                                        <div class="flex flex-wrap items-center justify-center gap-2">
-                                            <button type="button"
-                                                    @click="retakeSelfie('outside')"
-                                                    class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer transition">
-                                                <span>{{ __('attendance.retake_selfie') }}</span>
-                                            </button>
-                                            <label for="camera-capture-input"
-                                                   class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-muted px-3 py-1.5 text-2xs font-medium text-ink-muted hover:text-ink cursor-pointer transition">
-                                                <span>{{ __('attendance.camera_fallback_file') }}</span>
-                                            </label>
-                                        </div>
+                                <div x-show="Boolean(selfiePreviewUrl)" x-cloak class="space-y-3">
+                                    <img x-show="Boolean(selfiePreviewUrl)"
+                                         :src="selfiePreviewUrl"
+                                         alt="{{ __('attendance.selfie_preview_alt') }}"
+                                         class="mx-auto max-h-52 rounded-xl object-cover border border-line shadow-sm" />
+                                    <div class="flex flex-wrap items-center justify-center gap-2">
+                                        <button type="button"
+                                                @click="retakeSelfie('outside')"
+                                                class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer transition">
+                                            <span>{{ __('attendance.retake_selfie') }}</span>
+                                        </button>
+                                        <label for="camera-capture-input"
+                                               class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-muted px-3 py-1.5 text-2xs font-medium text-ink-muted hover:text-ink cursor-pointer transition">
+                                            <span>{{ __('attendance.camera_fallback_file') }}</span>
+                                        </label>
                                     </div>
-                                </template>
+                                </div>
 
                                 <div x-show="!selfiePreviewUrl && cameraActive && cameraContext === 'outside'" x-cloak class="space-y-3">
                                     <div class="relative mx-auto max-w-xs overflow-hidden rounded-xl border border-line bg-black aspect-[3/4]">
-                                        <video x-ref="outsideVideo"
+                                        <video id="outside-video"
+                                               x-ref="outsideVideo"
+                                               x-show="!selfiePreviewUrl"
                                                autoplay
                                                playsinline
                                                muted
@@ -951,9 +954,9 @@
                         },
 
                         getVideoElement(context) {
-                            if (context === 'clock-in') return this.$refs.clockInVideo;
-                            if (context === 'clock-out') return this.$refs.clockOutVideo;
-                            if (context === 'outside') return this.$refs.outsideVideo;
+                            if (context === 'clock-in') return document.getElementById('clock-in-video') || this.$refs?.clockInVideo || null;
+                            if (context === 'clock-out') return document.getElementById('clock-out-video') || this.$refs?.clockOutVideo || null;
+                            if (context === 'outside') return document.getElementById('outside-video') || this.$refs?.outsideVideo || null;
                             return null;
                         },
 
@@ -964,8 +967,8 @@
                                 });
                                 this.cameraStream = null;
                             }
-                            ['clockInVideo', 'clockOutVideo', 'outsideVideo'].forEach((refName) => {
-                                const el = this.$refs && this.$refs[refName];
+                            ['clock-in-video', 'clock-out-video', 'outside-video'].forEach((id) => {
+                                const el = document.getElementById(id);
                                 if (el && 'srcObject' in el) {
                                     el.srcObject = null;
                                 }
@@ -994,6 +997,12 @@
                                 })
                                 .then((stream) => {
                                     if (!stream) return;
+                                    if (this.cameraContext !== context) {
+                                        stream.getTracks().forEach((track) => {
+                                            try { track.stop(); } catch (e) {}
+                                        });
+                                        return;
+                                    }
                                     this.cameraStream = stream;
                                     this.cameraActive = true;
 
@@ -1001,6 +1010,11 @@
                                         const videoEl = this.getVideoElement(context);
                                         if (videoEl) {
                                             videoEl.srcObject = stream;
+                                            videoEl.onloadedmetadata = () => {
+                                                if (typeof videoEl.play === 'function') {
+                                                    videoEl.play().catch(() => {});
+                                                }
+                                            };
                                             if (typeof videoEl.play === 'function') {
                                                 videoEl.play().catch(() => {});
                                             }
