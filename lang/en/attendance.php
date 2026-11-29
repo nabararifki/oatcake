@@ -147,7 +147,6 @@ return [
     'csv_header_late_minutes'     => 'Late (Minutes)',
     'csv_header_early_leave_minutes' => 'Early Leave (Minutes)',
     'csv_header_status'           => 'Attendance Status',
-    'camera_face_guide_hint'      => 'Position your face inside the frame',
     'system_note_clock_out_outside' => '[SYSTEM] Clock-Out outside hotel geofence radius (Distance: :distance meters).',
     'system_note_clock_out_gps_denied' => '[SYSTEM] Clock-Out without GPS coordinates (GPS denied).',
     'msg_clock_out_outside_pending' => 'Clock-Out recorded outside hotel radius (:distance m) and marked as pending verification.',

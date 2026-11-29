@@ -147,7 +147,6 @@ return [
     'csv_header_late_minutes'     => 'Keterlambatan (Menit)',
     'csv_header_early_leave_minutes' => 'Pulang Cepat (Menit)',
     'csv_header_status'           => 'Status Kehadiran',
-    'camera_face_guide_hint'      => 'Posisikan wajah Anda di dalam bingkai',
     'system_note_clock_out_outside' => '[SISTEM] Clock-Out di luar radius hotel (Jarak: :distance meter).',
     'system_note_clock_out_gps_denied' => '[SISTEM] Clock-Out tanpa koordinat GPS (GPS ditolak).',
     'msg_clock_out_outside_pending' => 'Clock-Out berhasil dicatat di luar radius hotel (:distance m) dan menunggu verifikasi atasan.',

@@ -107,14 +107,14 @@ class V12Phase2Test extends TestCase
         $this->assertStringNotContainsString('flipCamera()', $html);
         $this->assertStringNotContainsString(__('attendance.btn_flip_camera'), $html);
 
-        // iOS Safari reliability attributes & clean overlay markup
+        // iOS Safari reliability attributes & seamless camera container (no face guide overlay)
         $this->assertStringContainsString('autoplay', $html);
         $this->assertStringContainsString('playsinline', $html);
         $this->assertStringContainsString('muted', $html);
         $this->assertStringContainsString('relative mx-auto max-w-xs overflow-hidden rounded-xl border border-line bg-black aspect-[3/4]', $html);
-        $this->assertStringContainsString('absolute inset-0 z-10 flex flex-col items-center justify-center pointer-events-none', $html);
-        $this->assertStringContainsString('border-2 border-white/70 border-dashed shadow-[0_0_0_999px_rgba(0,0,0,0.5)]', $html);
-        $this->assertStringContainsString('Posisikan wajah Anda di dalam bingkai', $html);
+        $this->assertStringNotContainsString('absolute inset-0 z-10 flex flex-col items-center justify-center pointer-events-none', $html);
+        $this->assertStringNotContainsString('border-2 border-white/70 border-dashed shadow-[0_0_0_999px_rgba(0,0,0,0.5)]', $html);
+        $this->assertStringNotContainsString('Posisikan wajah Anda di dalam bingkai', $html);
 
         // Clock-out GPS warning fail-safe modal
         $this->assertStringContainsString('clock-out-gps-warning-modal', $html);

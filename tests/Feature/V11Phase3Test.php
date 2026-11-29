@@ -239,8 +239,8 @@ class V11Phase3Test extends TestCase
         $this->assertStringContainsString('autoplay', $html);
         $this->assertStringContainsString('playsinline', $html);
         $this->assertStringContainsString('muted', $html);
-        $this->assertStringContainsString('pointer-events-none', $html);
-        $this->assertStringContainsString('shadow-[0_0_0_999px_rgba(0,0,0,0.5)]', $html);
+        $this->assertStringNotContainsString('shadow-[0_0_0_999px_rgba(0,0,0,0.5)]', $html);
+        $this->assertStringNotContainsString('Posisikan wajah Anda di dalam bingkai', $html);
         $this->assertStringContainsString('video: true', $html);
         $this->assertStringNotContainsString('flipCamera()', $html);
         $this->assertStringContainsString('capture="user"', $html);

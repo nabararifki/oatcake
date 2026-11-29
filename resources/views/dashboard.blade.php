@@ -478,12 +478,6 @@
                                                playsinline
                                                muted
                                                class="w-full h-full object-cover -scale-x-100"></video>
-                                        <div class="absolute inset-0 z-10 flex flex-col items-center justify-center pointer-events-none px-4">
-                                            <div class="w-48 h-60 sm:w-52 sm:h-64 rounded-[50%] border-2 border-white/70 border-dashed shadow-[0_0_0_999px_rgba(0,0,0,0.5)]"></div>
-                                            <p class="mt-3 px-3 py-1 rounded-full bg-black/60 text-white text-2xs font-semibold tracking-wide text-center shadow-sm">
-                                                {{ __('attendance.camera_face_guide_hint') }}
-                                            </p>
-                                        </div>
                                     </div>
                                     <div class="flex flex-wrap items-center justify-center gap-2">
                                         <button type="button"
@@ -629,12 +623,6 @@
                                                playsinline
                                                muted
                                                class="w-full h-full object-cover -scale-x-100"></video>
-                                        <div class="absolute inset-0 z-10 flex flex-col items-center justify-center pointer-events-none px-4">
-                                            <div class="w-48 h-60 sm:w-52 sm:h-64 rounded-[50%] border-2 border-white/70 border-dashed shadow-[0_0_0_999px_rgba(0,0,0,0.5)]"></div>
-                                            <p class="mt-3 px-3 py-1 rounded-full bg-black/60 text-white text-2xs font-semibold tracking-wide text-center shadow-sm">
-                                                {{ __('attendance.camera_face_guide_hint') }}
-                                            </p>
-                                        </div>
                                     </div>
                                     <div class="flex flex-wrap items-center justify-center gap-2">
                                         <button type="button"
@@ -803,12 +791,6 @@
                                                playsinline
                                                muted
                                                class="w-full h-full object-cover -scale-x-100"></video>
-                                        <div class="absolute inset-0 z-10 flex flex-col items-center justify-center pointer-events-none px-4">
-                                            <div class="w-48 h-60 sm:w-52 sm:h-64 rounded-[50%] border-2 border-white/70 border-dashed shadow-[0_0_0_999px_rgba(0,0,0,0.5)]"></div>
-                                            <p class="mt-3 px-3 py-1 rounded-full bg-black/60 text-white text-2xs font-semibold tracking-wide text-center shadow-sm">
-                                                {{ __('attendance.camera_face_guide_hint') }}
-                                            </p>
-                                        </div>
                                     </div>
                                     <div class="flex flex-wrap items-center justify-center gap-2">
                                         <button type="button"
