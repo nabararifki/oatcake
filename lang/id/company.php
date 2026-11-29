@@ -144,4 +144,13 @@ return [
     'auto_logout_minutes_label'   => 'Batas Waktu Auto-Logout (Idle Timeout)',
     'auto_logout_minutes_hint'    => 'Otomatis mengeluarkan pengguna yang tidak aktif setelah durasi ini (5–1440 menit / maksimal 24 jam). Bawaan: 30 menit.',
     'auto_logout_unit_minutes'    => 'menit',
+    'logo_label'                  => 'Logo Perusahaan',
+    'logo_hint'                   => 'Otomatis dikompresi ke format WebP (maks. 512x512 px).',
+    'tag_btn_seed_defaults'       => 'Buat Tag Sistem Bawaan',
+    'tag_defaults_seeded_successfully' => 'Tag sistem bawaan (OJT, HOD, MOD_ELIGIBLE, DW, CAS, VIEW_ALL_SCHEDULES, VIEW_ALL_ATTENDANCES) berhasil disemai secara idempoten.',
+    'tag_system_badge'            => 'Tag Sistem',
+    'tag_system_protected_badge'  => 'Dilindungi Sistem',
+    'tag_system_edit_hint'        => 'Kode sistem tidak dapat diubah. Anda hanya dapat mengubah nama tampilan dan warna badge.',
+    'tag_system_cannot_delete'    => 'Tag sistem bawaan tidak boleh dihapus.',
+    'tag_system_code_immutable'   => 'Kode sistem pada tag bawaan tidak boleh diubah.',
 ];

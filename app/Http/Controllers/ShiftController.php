@@ -9,6 +9,7 @@ use App\Models\WorkSchedule;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -92,7 +93,37 @@ class ShiftController extends Controller
             'grace_period_minutes' => (int) $shiftModel->grace_period_minutes,
             'duration_hours' => $shiftModel->getDurationInHours(),
             'color_badge' => $shiftModel->color_badge,
+            'is_auto_assignable' => (bool) $shiftModel->is_auto_assignable,
         ];
+    }
+
+    /**
+     * Ensure no active shift in the same company already uses the exact same start_time and end_time.
+     *
+     * @throws ValidationException
+     */
+    protected function ensureNoDuplicateTimeWindow(
+        int $companyId,
+        string $startTime,
+        string $endTime,
+        ?int $ignoreShiftId = null
+    ): void {
+        $normalizedStart = Carbon::parse($startTime, 'Asia/Jakarta')->format('H:i:s');
+        $normalizedEnd = Carbon::parse($endTime, 'Asia/Jakarta')->format('H:i:s');
+
+        $timeDuplicateExists = Shift::withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where('company_id', $companyId)
+            ->where('start_time', $normalizedStart)
+            ->where('end_time', $normalizedEnd)
+            ->when($ignoreShiftId !== null, fn ($q) => $q->where('id', '!=', $ignoreShiftId))
+            ->exists();
+
+        if ($timeDuplicateExists) {
+            throw ValidationException::withMessages([
+                'start_time' => [__('roster.err_shift_time_duplicate')],
+            ]);
+        }
     }
 
     /**
@@ -101,7 +132,7 @@ class ShiftController extends Controller
     public function store(Request $request): JsonResponse
     {
         $actor = $request->user();
-        if (! $this->canManageShifts($actor)) {
+        if (! $actor || Gate::denies('create', Shift::class)) {
             abort(403, 'Anda tidak memiliki izin untuk menambahkan master shift.');
         }
 
@@ -123,6 +154,7 @@ class ShiftController extends Controller
             'end_time' => ['required', 'string', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
             'grace_period_minutes' => ['nullable', 'integer', 'min:0', 'max:120'],
             'color_badge' => ['required', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'is_auto_assignable' => ['nullable', 'boolean'],
         ]);
 
         $normalizedCode = strtoupper(trim($validated['code']));
@@ -141,6 +173,12 @@ class ShiftController extends Controller
             ]);
         }
 
+        $this->ensureNoDuplicateTimeWindow(
+            (int) $company->id,
+            $validated['start_time'],
+            $validated['end_time']
+        );
+
         $shiftModel = Shift::withoutGlobalScopes()->create([
             'company_id' => $company->id,
             'code' => $normalizedCode,
@@ -152,6 +190,7 @@ class ShiftController extends Controller
                 : 15,
             'color_badge' => $validated['color_badge'],
             'is_active' => true,
+            'is_auto_assignable' => $request->boolean('is_auto_assignable', false),
         ]);
 
         return response()->json([
@@ -167,14 +206,14 @@ class ShiftController extends Controller
     public function update(Request $request, string $shift): JsonResponse
     {
         $actor = $request->user();
-        if (! $this->canManageShifts($actor)) {
-            abort(403, 'Anda tidak memiliki izin untuk mengubah pengaturan master shift.');
-        }
-
         $shiftModel = Shift::withoutGlobalScopes()
             ->whereNull('deleted_at')
             ->where(is_numeric($shift) ? 'id' : 'uuid', $shift)
             ->firstOrFail();
+
+        if (! $actor || Gate::denies('update', $shiftModel)) {
+            abort(403, 'Anda tidak memiliki izin untuk mengubah pengaturan master shift.');
+        }
 
         $this->authorizeShiftTenant($actor, $shiftModel);
 
@@ -192,6 +231,7 @@ class ShiftController extends Controller
             'end_time' => ['required', 'string', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
             'grace_period_minutes' => ['nullable', 'integer', 'min:0', 'max:120'],
             'color_badge' => ['nullable', 'string', 'max:25'],
+            'is_auto_assignable' => ['nullable', 'boolean'],
         ]);
 
         if (isset($validated['name'])) {
@@ -217,6 +257,13 @@ class ShiftController extends Controller
             }
         }
 
+        $this->ensureNoDuplicateTimeWindow(
+            (int) $shiftModel->company_id,
+            $validated['start_time'],
+            $validated['end_time'],
+            (int) $shiftModel->id
+        );
+
         $shiftModel->fill([
             'code' => $newCode,
             'name' => isset($validated['name']) ? trim($validated['name']) : $shiftModel->name,
@@ -226,6 +273,9 @@ class ShiftController extends Controller
                 ? (int) $validated['grace_period_minutes']
                 : $shiftModel->grace_period_minutes,
             'color_badge' => $validated['color_badge'] ?? $shiftModel->color_badge,
+            'is_auto_assignable' => $request->has('is_auto_assignable')
+                ? $request->boolean('is_auto_assignable')
+                : (bool) $shiftModel->is_auto_assignable,
         ]);
 
         $shiftModel->save();
@@ -243,14 +293,14 @@ class ShiftController extends Controller
     public function destroy(Request $request, string $shift): JsonResponse
     {
         $actor = $request->user();
-        if (! $this->canManageShifts($actor)) {
-            abort(403, 'Anda tidak memiliki izin untuk menghapus master shift.');
-        }
-
         $shiftModel = Shift::withoutGlobalScopes()
             ->whereNull('deleted_at')
             ->where(is_numeric($shift) ? 'id' : 'uuid', $shift)
             ->firstOrFail();
+
+        if (! $actor || Gate::denies('delete', $shiftModel)) {
+            abort(403, 'Anda tidak memiliki izin untuk menghapus master shift.');
+        }
 
         $this->authorizeShiftTenant($actor, $shiftModel);
 

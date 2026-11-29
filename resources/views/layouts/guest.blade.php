@@ -1,5 +1,8 @@
 @php
-    $accentPalette = $accentPalette ?? \App\Support\Accent::palette($currentCompany?->accent_color ?? null);
+    $brandCompany = $currentCompany ?? $loginCompany ?? null;
+    $accentPalette = $accentPalette ?? \App\Support\Accent::palette($brandCompany?->accent_color ?? null);
+    $brandLogoUrl = $brandCompany?->logo_src ?: asset('storage/oatcake_logo_full.jpg');
+    $brandLogoAlt = $brandCompany?->name ?? config('app.name', 'OATCAKE');
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}"
@@ -79,8 +82,8 @@
                 @else
                     <div class="mb-5">
                         <a href="/" class="group inline-flex items-center justify-center rounded-2xl border border-line bg-surface p-2 shadow-md transition duration-200 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-accent">
-                            <img src="{{ asset('storage/oatcake_logo_full.jpg') }}"
-                                 alt="{{ config('app.name', 'OATCAKE') }}"
+                            <img src="{{ $brandLogoUrl }}"
+                                 alt="{{ $brandLogoAlt }}"
                                  class="h-24 w-24 sm:h-28 sm:w-28 rounded-xl object-contain" />
                         </a>
                     </div>

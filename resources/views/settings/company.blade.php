@@ -37,7 +37,7 @@
              activeCategory: 'all',
              searchQuery: '',
              sectionKeywords: {
-                 profile: @js(strtolower(__('company.section_profile') . ' ' . __('company.section_profile_desc') . ' ' . __('company.name') . ' ' . __('company.code') . ' ' . __('company.address') . ' ' . __('company.timezone') . ' ' . __('company.auto_logout_minutes_label') . ' profil properti tenant kode alamat zona waktu auto logout idle timeout sesi')),
+                 profile: @js(strtolower(__('company.section_profile') . ' ' . __('company.section_profile_desc') . ' ' . __('company.name') . ' ' . __('company.code') . ' ' . __('company.address') . ' ' . __('company.timezone') . ' ' . __('company.auto_logout_minutes_label') . ' ' . __('company.logo_label') . ' profil properti tenant kode alamat zona waktu auto logout idle timeout sesi logo branding')),
                  attendance: @js(strtolower(__('company.section_geofence') . ' ' . __('company.section_geofence_desc') . ' ' . __('company.geofence_preview_title') . ' ' . __('company.auto_assign_shift_label') . ' ' . __('company.auto_assign_shift_desc') . ' ' . __('company.latitude') . ' ' . __('company.longitude') . ' ' . __('company.geofence_radius') . ' presensi geofence gps radar auto-schedule shift clock-in')),
                  storage: @js(strtolower(__('company.storage_usage_heading') . ' ' . __('company.storage_usage_desc') . ' ' . __('company.photo_retention_label') . ' ' . __('company.storage_limit_label') . ' penyimpanan retensi foto storage quota')),
                  holidays: @js(strtolower(__('company.holiday_section_title') . ' ' . __('company.holiday_section_desc') . ' hari libur nasional event dp calendar holiday')),
@@ -215,8 +215,10 @@
                 </button>
             </div>
 
-            <form method="POST"
+            <form id="company-settings-form"
+                  method="POST"
                   action="{{ route('settings.company.update') }}"
+                  enctype="multipart/form-data"
                   x-show="matchesSection('profile') || matchesSection('attendance') || matchesSection('storage')"
                   class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 @csrf
@@ -312,6 +314,42 @@
                                     </span>
                                 </div>
                                 <p class="text-2xs text-ink-muted mt-1">{{ __('company.auto_logout_minutes_hint') }}</p>
+                            </div>
+
+                            <div>
+                                <label for="company-logo" class="block text-xs font-semibold text-ink mb-1">
+                                    {{ __('company.logo_label') }}
+                                </label>
+                                <div class="flex items-center gap-3">
+                                    <img id="company-logo-preview"
+                                         src="{{ $company->logo_src ?: asset('storage/oatcake_logo_min.png') }}"
+                                         alt="{{ $company->name }}"
+                                         class="h-12 w-12 rounded-xl object-contain border border-line bg-surface-muted p-1 shrink-0" />
+                                    <div class="min-w-0 flex-1 space-y-1.5">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <input id="company-logo"
+                                                   type="file"
+                                                   name="logo"
+                                                   accept="image/*"
+                                                   class="block flex-1 min-w-[160px] text-xs text-ink-muted file:mr-2.5 file:py-1.5 file:px-3 file:rounded-xl file:border file:border-line file:text-xs file:font-semibold file:bg-surface-muted file:text-ink hover:file:bg-surface cursor-pointer" />
+                                            <label for="company-logo-camera"
+                                                   class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-line bg-surface-muted hover:bg-surface text-xs font-semibold text-ink transition-colors cursor-pointer shrink-0">
+                                                <svg class="w-3.5 h-3.5 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                                                    <path d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z" />
+                                                </svg>
+                                                <span>{{ __('common.cropper_btn_take_photo') }}</span>
+                                            </label>
+                                            <input id="company-logo-camera"
+                                                   type="file"
+                                                   accept="image/*"
+                                                   capture="environment"
+                                                   class="hidden" />
+                                        </div>
+                                        <input id="logo-cropped-base64" name="logo_cropped" type="hidden" value="" />
+                                        <p class="text-2xs text-ink-muted">{{ __('company.logo_hint') }}</p>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -875,13 +913,15 @@
                     createTagColor: '#0EA5E9',
                     editTagId: null,
                     editTagCode: '',
+                    editTagSystemCode: '',
                     editTagName: '',
                     editTagColor: '#6B7280',
                     deleteTagId: null,
                     deleteTagName: '',
-                    openEditTag(id, code, name, color) {
+                    openEditTag(id, code, name, color, systemCode = '') {
                         this.editTagId = id;
                         this.editTagCode = code;
+                        this.editTagSystemCode = systemCode || '';
                         this.editTagName = name;
                         this.editTagColor = color || '#6B7280';
                         this.$dispatch('open-modal', 'edit-tag-modal');
@@ -908,15 +948,27 @@
                     </div>
 
                     @if ($canManageTags)
-                        <button type="button"
-                                @click="$dispatch('open-modal', 'create-tag-modal')"
-                                class="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-accent text-accent-fg text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer shrink-0">
-                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <line x1="12" y1="5" x2="12" y2="19"></line>
-                                <line x1="5" y1="12" x2="19" y2="12"></line>
-                            </svg>
-                            <span>{{ __('company.tag_btn_add') }}</span>
-                        </button>
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                            <form method="POST" action="{{ route('settings.tags.seedDefaults') }}" class="inline-flex m-0">
+                                @csrf
+                                <button type="submit"
+                                        class="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl border border-line bg-surface-muted hover:bg-surface text-ink text-xs font-semibold shadow-2xs transition-colors cursor-pointer shrink-0">
+                                    <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M12 3v12m0 0-3.75-3.75M12 15l3.75-3.75M4.5 19.5h15" />
+                                    </svg>
+                                    <span>{{ __('company.tag_btn_seed_defaults') }}</span>
+                                </button>
+                            </form>
+                            <button type="button"
+                                    @click="$dispatch('open-modal', 'create-tag-modal')"
+                                    class="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-accent text-accent-fg text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer shrink-0">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                                </svg>
+                                <span>{{ __('company.tag_btn_add') }}</span>
+                            </button>
+                        </div>
                     @endif
                 </div>
 
@@ -939,10 +991,18 @@
                         @foreach ($companyTags as $tagItem)
                             <tr class="hover:bg-surface-muted/50 transition-colors">
                                 <td class="py-2.5 px-4 whitespace-nowrap">
-                                    <span class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-2xs font-semibold text-white shadow-2xs"
-                                          style="background-color: {{ $tagItem->badge_color }};">
-                                        {{ $tagItem->code }}
-                                    </span>
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <span class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-2xs font-semibold text-white shadow-2xs"
+                                              style="background-color: {{ $tagItem->badge_color }};">
+                                            {{ $tagItem->code }}
+                                        </span>
+                                        @if ($tagItem->isSystemTag())
+                                            <span class="inline-flex items-center rounded-md border border-line bg-surface-muted px-1.5 py-0.5 text-[10px] font-mono font-semibold text-ink-muted"
+                                                  title="{{ __('company.tag_system_badge') }}">
+                                                SYS: {{ $tagItem->system_code }}
+                                            </span>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td class="py-2.5 px-4 text-xs font-medium text-ink">
                                     {{ $tagItem->name }}
@@ -954,7 +1014,7 @@
                                     <td class="py-2.5 px-4 text-right whitespace-nowrap">
                                         <div class="inline-flex items-center justify-end gap-1.5">
                                             <button type="button"
-                                                    @click="openEditTag({{ $tagItem->id }}, @js($tagItem->code), @js($tagItem->name), @js($tagItem->badge_color))"
+                                                    @click="openEditTag({{ $tagItem->id }}, @js($tagItem->code), @js($tagItem->name), @js($tagItem->badge_color), @js($tagItem->system_code ?? ''))"
                                                     class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-line bg-surface hover:bg-surface-muted text-xs font-medium text-ink transition-colors cursor-pointer"
                                                     title="{{ __('company.tag_modal_edit_title') }}">
                                                 <svg class="w-3.5 h-3.5 text-ink-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -963,15 +1023,21 @@
                                                 </svg>
                                                 <span>{{ __('common.edit') }}</span>
                                             </button>
-                                            <button type="button"
-                                                    @click="openDeleteTag({{ $tagItem->id }}, @js($tagItem->name))"
-                                                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-red-500/25 bg-red-500/10 hover:bg-red-500/20 text-xs font-medium text-red-600 dark:text-red-400 transition-colors cursor-pointer"
-                                                    title="{{ __('company.tag_modal_delete_title') }}">
-                                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                    <path d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"></path>
-                                                </svg>
-                                                <span>{{ __('common.delete') }}</span>
-                                            </button>
+                                            @if ($tagItem->isSystemTag())
+                                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-line bg-surface-muted text-2xs font-semibold text-ink-muted select-none">
+                                                    {{ __('company.tag_system_protected_badge') }}
+                                                </span>
+                                            @else
+                                                <button type="button"
+                                                        @click="openDeleteTag({{ $tagItem->id }}, @js($tagItem->name))"
+                                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-red-500/25 bg-red-500/10 hover:bg-red-500/20 text-xs font-medium text-red-600 dark:text-red-400 transition-colors cursor-pointer"
+                                                        title="{{ __('company.tag_modal_delete_title') }}">
+                                                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                        <path d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"></path>
+                                                    </svg>
+                                                    <span>{{ __('common.delete') }}</span>
+                                                </button>
+                                            @endif
                                         </div>
                                     </td>
                                 @endif
@@ -1063,6 +1129,13 @@
                                        class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
                             </div>
 
+                            <template x-if="editTagSystemCode">
+                                <div class="rounded-xl border border-line bg-surface-muted px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                                    <span class="font-semibold text-ink-muted">{{ __('company.tag_system_badge') }}</span>
+                                    <span class="font-mono font-bold text-ink" x-text="editTagSystemCode"></span>
+                                </div>
+                            </template>
+
                             <div>
                                 <label for="edit-tag-code" class="block text-xs font-semibold text-ink mb-1">
                                     {{ __('company.tag_label_code') }}
@@ -1071,8 +1144,13 @@
                                        type="text"
                                        name="code"
                                        x-model="editTagCode"
+                                       :disabled="Boolean(editTagSystemCode)"
                                        maxlength="50"
-                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono uppercase text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                       :class="editTagSystemCode ? 'bg-surface-muted text-ink-muted cursor-not-allowed' : 'bg-surface text-ink'"
+                                       class="w-full rounded-2xl border border-line px-3.5 py-2 text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-accent" />
+                                <p x-show="Boolean(editTagSystemCode)" x-cloak class="text-2xs text-ink-muted mt-1">
+                                    {{ __('company.tag_system_edit_hint') }}
+                                </p>
                             </div>
 
                             <div>
@@ -1714,5 +1792,19 @@
                 </form>
             </x-ui.modal>
         @endif
+
+        <x-ui.image-cropper-modal
+            name="logo-cropper-modal"
+            :title="__('common.cropper_title_logo')"
+            :hint="__('common.cropper_hint_logo')"
+            input-id="company-logo"
+            camera-input-id="company-logo-camera"
+            hidden-input-id="logo-cropped-base64"
+            form-id="company-settings-form"
+            preview-id="company-logo-preview"
+            aspect-ratio="free"
+            :allow-ratio-toggle="true"
+            :preserve-png="true"
+        />
     </div>
 </x-app-layout>

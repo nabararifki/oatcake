@@ -29,6 +29,7 @@ export function registerRosterMatrix(Alpine) {
         savingShiftId: null,
         shiftFormFeedback: '',
         shiftModalError: '',
+        newShiftError: '',
 
         // Click-to-Assign Paint Mode State (Dual-Mode alongside Drag-and-Drop)
         activePaintShiftId: null, // null | number (shift.id) | 'OFF'
@@ -44,6 +45,7 @@ export function registerRosterMatrix(Alpine) {
             end_time: '17:00',
             grace_period_minutes: 15,
             color_badge: '#3B82F6',
+            is_auto_assignable: false,
         },
         deletingShift: null,
         deletingShiftBusy: false,
@@ -58,6 +60,7 @@ export function registerRosterMatrix(Alpine) {
             end_time: '17:00:00',
             grace_period_minutes: 15,
             color_badge: '#3B82F6',
+            is_auto_assignable: false,
         },
 
         // Native HTML5 Drag-and-Drop & Mobile Touch-Drag State
@@ -819,8 +822,21 @@ export function registerRosterMatrix(Alpine) {
             }
         },
 
+        extractValidationError(error) {
+            const errors = error?.response?.data?.errors;
+            if (errors && typeof errors === 'object') {
+                const firstKey = Object.keys(errors)[0];
+                if (firstKey && Array.isArray(errors[firstKey]) && errors[firstKey][0]) {
+                    return errors[firstKey][0];
+                }
+            }
+
+            return error?.response?.data?.message || this.i18n.saveFailed || '';
+        },
+
         openNewShiftForm() {
             this.showNewShiftForm = true;
+            this.newShiftError = '';
             const suffix = this.shifts.length + 1;
             const candidateCode = this.shifts.some((s) => s.code === 'NEW') ? `NEW${suffix}` : 'NEW';
             this.newShift = {
@@ -830,6 +846,7 @@ export function registerRosterMatrix(Alpine) {
                 end_time: '17:00:00',
                 grace_period_minutes: 15,
                 color_badge: '#3B82F6',
+                is_auto_assignable: false,
             };
         },
 
@@ -837,6 +854,7 @@ export function registerRosterMatrix(Alpine) {
             if (!this.canEdit || this.creatingShift) return;
             this.creatingShift = true;
             this.savingState = 'saving';
+            this.newShiftError = '';
 
             try {
                 const response = await window.axios.post(
@@ -848,6 +866,7 @@ export function registerRosterMatrix(Alpine) {
                         end_time: this.formatTimeShort(this.newShift.end_time || '17:00:00'),
                         grace_period_minutes: Number(this.newShift.grace_period_minutes ?? 15),
                         color_badge: this.newShift.color_badge || '#3B82F6',
+                        is_auto_assignable: Boolean(this.newShift.is_auto_assignable),
                     },
                     {
                         headers: {
@@ -864,6 +883,7 @@ export function registerRosterMatrix(Alpine) {
 
                 this.creatingShift = false;
                 this.showNewShiftForm = false;
+                this.newShiftError = '';
                 this.savingState = 'saved';
                 this.statusMessage = response.data.message || this.i18n.shiftCreated || '';
                 this.shiftFormFeedback = response.data.message || this.i18n.shiftCreated || '';
@@ -873,7 +893,9 @@ export function registerRosterMatrix(Alpine) {
             } catch (error) {
                 this.creatingShift = false;
                 this.savingState = 'error';
-                this.statusMessage = error?.response?.data?.message || this.i18n.saveFailed || '';
+                const errMsg = this.extractValidationError(error);
+                this.newShiftError = errMsg;
+                this.statusMessage = errMsg;
             }
         },
 
@@ -889,6 +911,7 @@ export function registerRosterMatrix(Alpine) {
                 end_time: this.formatTimeShort(shiftItem.end_time || '17:00'),
                 grace_period_minutes: Number(shiftItem.grace_period_minutes ?? 15),
                 color_badge: shiftItem.color_badge || '#3B82F6',
+                is_auto_assignable: Boolean(shiftItem.is_auto_assignable),
             };
             window.dispatchEvent(new CustomEvent('open-modal', { detail: 'edit-shift-modal' }));
         },
@@ -910,6 +933,7 @@ export function registerRosterMatrix(Alpine) {
                         end_time: this.formatTimeShort(this.editingShift.end_time),
                         grace_period_minutes: Number(this.editingShift.grace_period_minutes ?? 15),
                         color_badge: this.editingShift.color_badge || '#3B82F6',
+                        is_auto_assignable: Boolean(this.editingShift.is_auto_assignable),
                     },
                     {
                         headers: {
@@ -937,7 +961,7 @@ export function registerRosterMatrix(Alpine) {
             } catch (error) {
                 this.savingShiftId = null;
                 this.savingState = 'error';
-                const errMsg = error?.response?.data?.message || this.i18n.saveFailed || '';
+                const errMsg = this.extractValidationError(error);
                 this.shiftModalError = errMsg;
                 this.statusMessage = errMsg;
             }
@@ -959,6 +983,7 @@ export function registerRosterMatrix(Alpine) {
                         end_time: this.formatTimeShort(shiftItem.end_time),
                         grace_period_minutes: Number(shiftItem.grace_period_minutes ?? 15),
                         color_badge: shiftItem.color_badge,
+                        is_auto_assignable: Boolean(shiftItem.is_auto_assignable),
                     },
                     {
                         headers: {

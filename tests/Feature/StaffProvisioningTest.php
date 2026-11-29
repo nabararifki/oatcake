@@ -45,12 +45,17 @@ class StaffProvisioningTest extends TestCase
             'is_executive_oversight' => false,
         ]);
 
-        $tagMod = Tag::withoutGlobalScopes()->create([
-            'company_id' => $company->id,
-            'code' => 'MOD_ELIGIBLE',
-            'name' => 'Eligible Manager on Duty',
-            'badge_color' => '#D97706',
-        ]);
+        $tagMod = Tag::withoutGlobalScopes()->updateOrCreate(
+            [
+                'company_id' => $company->id,
+                'code' => 'MOD_ELIGIBLE',
+            ],
+            [
+                'system_code' => 'MOD_ELIGIBLE',
+                'name' => 'Eligible Manager on Duty',
+                'badge_color' => '#D97706',
+            ]
+        );
 
         $tagFirstAider = Tag::withoutGlobalScopes()->create([
             'company_id' => $company->id,

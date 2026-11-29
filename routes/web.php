@@ -120,6 +120,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/settings/holidays/{publicHoliday}', [CompanySettingsController::class, 'destroyHoliday'])->name('settings.holidays.destroy');
 
     Route::post('/settings/tags', [CompanySettingsController::class, 'storeTag'])->name('settings.tags.store');
+    Route::post('/settings/tags/seed-defaults', [CompanySettingsController::class, 'seedDefaultTags'])->name('settings.tags.seedDefaults');
     Route::put('/settings/tags/{tag}', [CompanySettingsController::class, 'updateTag'])->name('settings.tags.update');
     Route::delete('/settings/tags/{tag}', [CompanySettingsController::class, 'destroyTag'])->name('settings.tags.destroy');
 

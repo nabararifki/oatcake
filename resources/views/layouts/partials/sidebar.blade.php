@@ -162,7 +162,7 @@
         </button>
 
         <div class="o-sidebar-brand flex items-center gap-2.5 py-1.5 rounded-xl bg-surface-muted/50 border border-line/60">
-            <img src="{{ $currentCompany?->logo_url ?: asset('storage/oatcake_logo_min.png') }}"
+            <img src="{{ $currentCompany?->logo_src ?: asset('storage/oatcake_logo_min.png') }}"
                  alt="{{ $currentCompany?->name ?? config('app.name', 'OATCAKE') }}"
                  class="h-7 w-7 shrink-0 rounded-lg object-cover border border-line bg-surface" />
             <div class="o-sidebar-label min-w-0 flex-1">

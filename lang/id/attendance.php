@@ -147,4 +147,12 @@ return [
     'csv_header_late_minutes'     => 'Keterlambatan (Menit)',
     'csv_header_early_leave_minutes' => 'Pulang Cepat (Menit)',
     'csv_header_status'           => 'Status Kehadiran',
+    'camera_face_guide_hint'      => 'Posisikan wajah Anda di dalam bingkai',
+    'system_note_clock_out_outside' => '[SISTEM] Clock-Out di luar radius hotel (Jarak: :distance meter).',
+    'system_note_clock_out_gps_denied' => '[SISTEM] Clock-Out tanpa koordinat GPS (GPS ditolak).',
+    'msg_clock_out_outside_pending' => 'Clock-Out berhasil dicatat di luar radius hotel (:distance m) dan menunggu verifikasi atasan.',
+    'msg_clock_out_gps_denied_pending' => 'Clock-Out dicatat tanpa sinyal GPS (GPS ditolak) dan menunggu verifikasi atasan.',
+    'modal_clock_out_gps_warning_title' => 'Peringatan GPS Clock-Out',
+    'modal_clock_out_gps_warning_desc' => 'Lokasi GPS tidak terdeteksi atau diblokir oleh perangkat Anda. Nyalakan izin lokasi untuk Clock-Out normal, atau lanjutkan Clock-Out dengan status Menunggu Verifikasi.',
+    'btn_proceed_clock_out_pending' => 'Tetap Clock-Out (Perlu Verifikasi)',
 ];

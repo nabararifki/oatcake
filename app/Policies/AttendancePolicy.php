@@ -9,11 +9,28 @@ use App\Models\User;
 class AttendancePolicy
 {
     /**
-     * Determine whether the user can access the personal attendance module.
+     * Determine whether the user can access the attendance module (including global read-only via VIEW_ALL_ATTENDANCES).
      */
     public function viewAny(User $user): bool
     {
         return (bool) $user->is_active;
+    }
+
+    /**
+     * Determine whether the user can view cross-department attendance logs within their active company.
+     * Grants strictly read-only visibility; never grants verification or mutation authority.
+     */
+    public function viewAllAttendances(User $user): bool
+    {
+        if (! $user->is_active) {
+            return false;
+        }
+
+        if ($user->isSuperAdmin() || $user->isSuperUser() || $user->isAdmin()) {
+            return true;
+        }
+
+        return $user->employee !== null && $user->employee->hasTag('VIEW_ALL_ATTENDANCES');
     }
 
     /**
@@ -59,6 +76,10 @@ class AttendancePolicy
         }
 
         if ($user->isSuperUser() || $user->isAdmin()) {
+            return true;
+        }
+
+        if ($user->employee !== null && $user->employee->hasTag('VIEW_ALL_ATTENDANCES')) {
             return true;
         }
 

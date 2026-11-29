@@ -17,8 +17,8 @@
             <div class="flex flex-wrap items-center gap-2">
                 <button type="button"
                         @click="$dispatch('open-modal', 'today-schedules-modal')"
-                        class="rounded-xl border border-line bg-surface hover:bg-surface-muted text-ink text-xs font-semibold px-3.5 py-2 shadow-sm flex items-center gap-2 cursor-pointer transition-colors">
-                    <svg class="h-4 w-4 text-accent shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                        class="rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-semibold px-3.5 py-2 shadow-sm flex items-center gap-2 cursor-pointer transition-colors">
+                    <svg class="h-4 w-4 text-white shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
                     </svg>
                     <span>{{ __('dashboard.btn_view_today_schedule') }}</span>
@@ -105,7 +105,6 @@
                              offlineAttendanceWarning: {{ Js::from(__('pwa.attendance_offline_warning')) }},
                              unscheduledDisabled: {{ Js::from(__('attendance.unscheduled_clock_in_disabled')) }},
                              cameraFront: {{ Js::from(__('attendance.camera_front_label')) }},
-                             cameraRear: {{ Js::from(__('attendance.camera_rear_label')) }},
                              errCameraUnavailable: {{ Js::from(__('attendance.err_camera_unavailable')) }},
                          }
                      })"
@@ -441,8 +440,7 @@
                                 </label>
                                 <span x-show="cameraActive && cameraContext === 'clock-in' && !selfieInPreviewUrl"
                                       x-cloak
-                                      class="inline-flex items-center rounded-md border border-line bg-surface-muted px-2 py-0.5 text-2xs font-semibold text-ink-muted"
-                                      x-text="cameraFacingMode === 'user' ? i18n.cameraFront : i18n.cameraRear"></span>
+                                      class="inline-flex items-center rounded-md border border-line bg-surface-muted px-2 py-0.5 text-2xs font-semibold text-ink-muted">{{ __('attendance.camera_front_label') }}</span>
                             </div>
 
                             <input type="file"
@@ -474,24 +472,24 @@
                                 </template>
 
                                 <div x-show="!selfieInPreviewUrl && cameraActive && cameraContext === 'clock-in'" x-cloak class="space-y-3">
-                                    <div class="relative mx-auto max-w-sm overflow-hidden rounded-xl border border-line bg-black aspect-[4/3]">
+                                    <div class="relative mx-auto max-w-xs overflow-hidden rounded-xl border border-line bg-black aspect-[3/4]">
                                         <video x-ref="clockInVideo"
                                                autoplay
                                                playsinline
                                                muted
-                                               :class="cameraFacingMode === 'user' ? '-scale-x-100' : ''"
-                                               class="w-full h-full object-cover"></video>
+                                               class="w-full h-full object-cover -scale-x-100"></video>
+                                        <div class="absolute inset-0 z-10 flex flex-col items-center justify-center pointer-events-none px-4">
+                                            <div class="w-48 h-60 sm:w-52 sm:h-64 rounded-[50%] border-2 border-white/70 border-dashed shadow-[0_0_0_999px_rgba(0,0,0,0.5)]"></div>
+                                            <p class="mt-3 px-3 py-1 rounded-full bg-black/60 text-white text-2xs font-semibold tracking-wide text-center shadow-sm">
+                                                {{ __('attendance.camera_face_guide_hint') }}
+                                            </p>
+                                        </div>
                                     </div>
                                     <div class="flex flex-wrap items-center justify-center gap-2">
                                         <button type="button"
                                                 @click="captureCameraPhoto('clock-in')"
                                                 class="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-95 cursor-pointer transition">
                                             <span>{{ __('attendance.btn_capture_photo') }}</span>
-                                        </button>
-                                        <button type="button"
-                                                @click="flipCamera()"
-                                                class="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer transition">
-                                            <span>{{ __('attendance.btn_flip_camera') }}</span>
                                         </button>
                                         <label for="clock-in-camera-input"
                                                class="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface-muted px-3 py-2 text-2xs font-medium text-ink-muted hover:text-ink cursor-pointer transition">
@@ -506,7 +504,7 @@
                                         <div class="flex flex-wrap items-center justify-center gap-2">
                                             <button type="button"
                                                     x-show="cameraSupported"
-                                                    @click="startCamera('clock-in', cameraFacingMode)"
+                                                    @click="startCamera('clock-in')"
                                                     class="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:opacity-95 cursor-pointer transition">
                                                 <svg class="w-4 h-4 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                                                     <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
@@ -593,8 +591,7 @@
                                 </label>
                                 <span x-show="cameraActive && cameraContext === 'clock-out' && !selfieOutPreviewUrl"
                                       x-cloak
-                                      class="inline-flex items-center rounded-md border border-line bg-surface-muted px-2 py-0.5 text-2xs font-semibold text-ink-muted"
-                                      x-text="cameraFacingMode === 'user' ? i18n.cameraFront : i18n.cameraRear"></span>
+                                      class="inline-flex items-center rounded-md border border-line bg-surface-muted px-2 py-0.5 text-2xs font-semibold text-ink-muted">{{ __('attendance.camera_front_label') }}</span>
                             </div>
 
                             <input type="file"
@@ -626,24 +623,24 @@
                                 </template>
 
                                 <div x-show="!selfieOutPreviewUrl && cameraActive && cameraContext === 'clock-out'" x-cloak class="space-y-3">
-                                    <div class="relative mx-auto max-w-sm overflow-hidden rounded-xl border border-line bg-black aspect-[4/3]">
+                                    <div class="relative mx-auto max-w-xs overflow-hidden rounded-xl border border-line bg-black aspect-[3/4]">
                                         <video x-ref="clockOutVideo"
                                                autoplay
                                                playsinline
                                                muted
-                                               :class="cameraFacingMode === 'user' ? '-scale-x-100' : ''"
-                                               class="w-full h-full object-cover"></video>
+                                               class="w-full h-full object-cover -scale-x-100"></video>
+                                        <div class="absolute inset-0 z-10 flex flex-col items-center justify-center pointer-events-none px-4">
+                                            <div class="w-48 h-60 sm:w-52 sm:h-64 rounded-[50%] border-2 border-white/70 border-dashed shadow-[0_0_0_999px_rgba(0,0,0,0.5)]"></div>
+                                            <p class="mt-3 px-3 py-1 rounded-full bg-black/60 text-white text-2xs font-semibold tracking-wide text-center shadow-sm">
+                                                {{ __('attendance.camera_face_guide_hint') }}
+                                            </p>
+                                        </div>
                                     </div>
                                     <div class="flex flex-wrap items-center justify-center gap-2">
                                         <button type="button"
                                                 @click="captureCameraPhoto('clock-out')"
                                                 class="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-95 cursor-pointer transition">
                                             <span>{{ __('attendance.btn_capture_photo') }}</span>
-                                        </button>
-                                        <button type="button"
-                                                @click="flipCamera()"
-                                                class="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer transition">
-                                            <span>{{ __('attendance.btn_flip_camera') }}</span>
                                         </button>
                                         <label for="clock-out-camera-input"
                                                class="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface-muted px-3 py-2 text-2xs font-medium text-ink-muted hover:text-ink cursor-pointer transition">
@@ -658,7 +655,7 @@
                                         <div class="flex flex-wrap items-center justify-center gap-2">
                                             <button type="button"
                                                     x-show="cameraSupported"
-                                                    @click="startCamera('clock-out', cameraFacingMode)"
+                                                    @click="startCamera('clock-out')"
                                                     class="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:opacity-95 cursor-pointer transition">
                                                 <svg class="w-4 h-4 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                                                     <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
@@ -709,6 +706,28 @@
                     </form>
                 </x-ui.modal>
 
+                <!-- Modal Peringatan GPS Ditolak Saat Clock-Out (Fail-Safe) -->
+                <x-ui.modal name="clock-out-gps-warning-modal" :title="__('attendance.modal_clock_out_gps_warning_title')" maxWidth="md">
+                    <div class="space-y-4">
+                        <div class="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-300 space-y-1">
+                            <p class="font-semibold">{{ __('attendance.modal_clock_out_gps_warning_desc') }}</p>
+                            <p x-show="gpsErrorMessage !== ''" x-cloak x-text="gpsErrorMessage" class="text-2xs opacity-90"></p>
+                        </div>
+                        <div class="pt-2 flex flex-wrap items-center justify-end gap-2">
+                            <button type="button"
+                                    @click="$dispatch('close-modal', 'clock-out-gps-warning-modal'); detectLocation()"
+                                    class="rounded-xl border border-line bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-surface-muted transition cursor-pointer">
+                                {{ __('attendance.btn_retry_gps') }}
+                            </button>
+                            <button type="button"
+                                    @click="$dispatch('close-modal', 'clock-out-gps-warning-modal'); submitSelfieAttendance('clock-out', true)"
+                                    class="rounded-xl bg-amber-600 hover:bg-amber-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition cursor-pointer">
+                                {{ __('attendance.btn_proceed_clock_out_pending') }}
+                            </button>
+                        </div>
+                    </div>
+                </x-ui.modal>
+
                 <!-- Modal Formulir Presensi Dinas Luar (Kamera Langsung Terkunci) -->
                 <x-ui.modal name="dashboard-outside-attendance-modal" :title="__('attendance.modal_outside_title')" maxWidth="lg">
                     <form @submit.prevent="submitOutsideAttendance()" class="space-y-4">
@@ -746,8 +765,7 @@
                                 </label>
                                 <span x-show="cameraActive && cameraContext === 'outside' && !selfiePreviewUrl"
                                       x-cloak
-                                      class="inline-flex items-center rounded-md border border-line bg-surface-muted px-2 py-0.5 text-2xs font-semibold text-ink-muted"
-                                      x-text="cameraFacingMode === 'user' ? i18n.cameraFront : i18n.cameraRear"></span>
+                                      class="inline-flex items-center rounded-md border border-line bg-surface-muted px-2 py-0.5 text-2xs font-semibold text-ink-muted">{{ __('attendance.camera_front_label') }}</span>
                             </div>
 
                             <input type="file"
@@ -779,24 +797,24 @@
                                 </template>
 
                                 <div x-show="!selfiePreviewUrl && cameraActive && cameraContext === 'outside'" x-cloak class="space-y-3">
-                                    <div class="relative mx-auto max-w-sm overflow-hidden rounded-xl border border-line bg-black aspect-[4/3]">
+                                    <div class="relative mx-auto max-w-xs overflow-hidden rounded-xl border border-line bg-black aspect-[3/4]">
                                         <video x-ref="outsideVideo"
                                                autoplay
                                                playsinline
                                                muted
-                                               :class="cameraFacingMode === 'user' ? '-scale-x-100' : ''"
-                                               class="w-full h-full object-cover"></video>
+                                               class="w-full h-full object-cover -scale-x-100"></video>
+                                        <div class="absolute inset-0 z-10 flex flex-col items-center justify-center pointer-events-none px-4">
+                                            <div class="w-48 h-60 sm:w-52 sm:h-64 rounded-[50%] border-2 border-white/70 border-dashed shadow-[0_0_0_999px_rgba(0,0,0,0.5)]"></div>
+                                            <p class="mt-3 px-3 py-1 rounded-full bg-black/60 text-white text-2xs font-semibold tracking-wide text-center shadow-sm">
+                                                {{ __('attendance.camera_face_guide_hint') }}
+                                            </p>
+                                        </div>
                                     </div>
                                     <div class="flex flex-wrap items-center justify-center gap-2">
                                         <button type="button"
                                                 @click="captureCameraPhoto('outside')"
                                                 class="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-95 cursor-pointer transition">
                                             <span>{{ __('attendance.btn_capture_photo') }}</span>
-                                        </button>
-                                        <button type="button"
-                                                @click="flipCamera()"
-                                                class="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer transition">
-                                            <span>{{ __('attendance.btn_flip_camera') }}</span>
                                         </button>
                                         <label for="camera-capture-input"
                                                class="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface-muted px-3 py-2 text-2xs font-medium text-ink-muted hover:text-ink cursor-pointer transition">
@@ -811,7 +829,7 @@
                                         <div class="flex flex-wrap items-center justify-center gap-2">
                                             <button type="button"
                                                     x-show="cameraSupported"
-                                                    @click="startCamera('outside', cameraFacingMode)"
+                                                    @click="startCamera('outside')"
                                                     class="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:opacity-95 cursor-pointer transition">
                                                 <span>{{ __('attendance.take_selfie') }}</span>
                                             </button>
@@ -934,7 +952,6 @@
                         clockOutNotes: '',
                         submittingOutside: false,
 
-                        cameraFacingMode: 'user',
                         cameraActive: false,
                         cameraContext: null,
                         cameraStream: null,
@@ -977,11 +994,10 @@
                             }
                         },
 
-                        async startCamera(context, requestedFacingMode = null) {
+                        startCamera(context) {
                             this.stopCamera(false);
                             this.cameraContext = context;
                             this.cameraError = '';
-                            this.cameraFacingMode = requestedFacingMode || 'user';
 
                             if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                                 this.cameraSupported = false;
@@ -989,44 +1005,31 @@
                                 return;
                             }
 
-                            let stream = null;
-                            try {
-                                stream = await navigator.mediaDevices.getUserMedia({
-                                    video: { facingMode: this.cameraFacingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
-                                    audio: false,
-                                });
-                            } catch (primaryErr) {
-                                try {
-                                    stream = await navigator.mediaDevices.getUserMedia({
-                                        video: true,
-                                        audio: false,
+                            return navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false })
+                                .catch((err) => {
+                                    console.warn('Kamera depan gagal, mencoba kamera default...', err);
+                                    return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                                })
+                                .then((stream) => {
+                                    if (!stream) return;
+                                    this.cameraStream = stream;
+                                    this.cameraActive = true;
+
+                                    this.$nextTick(() => {
+                                        const videoEl = this.getVideoElement(context);
+                                        if (videoEl) {
+                                            videoEl.srcObject = stream;
+                                            if (typeof videoEl.play === 'function') {
+                                                videoEl.play().catch(() => {});
+                                            }
+                                        }
                                     });
-                                } catch (fallbackErr) {
-                                    console.warn('WebRTC camera unavailable, falling back to file input:', fallbackErr);
+                                })
+                                .catch((err) => {
+                                    console.error('Kamera gagal total, fallback ke file picker.', err);
                                     this.cameraError = this.i18n.errCameraUnavailable;
                                     this.cameraActive = false;
-                                    return;
-                                }
-                            }
-
-                            this.cameraStream = stream;
-                            this.cameraActive = true;
-
-                            this.$nextTick(() => {
-                                const videoEl = this.getVideoElement(context);
-                                if (videoEl) {
-                                    videoEl.srcObject = stream;
-                                    if (typeof videoEl.play === 'function') {
-                                        videoEl.play().catch(() => {});
-                                    }
-                                }
-                            });
-                        },
-
-                        async flipCamera() {
-                            if (!this.cameraContext) return;
-                            const nextFacing = this.cameraFacingMode === 'user' ? 'environment' : 'user';
-                            await this.startCamera(this.cameraContext, nextFacing);
+                                });
                         },
 
                         captureCameraPhoto(context) {
@@ -1041,10 +1044,8 @@
                             const ctx = canvas.getContext('2d');
                             if (!ctx) return;
 
-                            if (this.cameraFacingMode === 'user') {
-                                ctx.translate(canvas.width, 0);
-                                ctx.scale(-1, 1);
-                            }
+                            ctx.translate(canvas.width, 0);
+                            ctx.scale(-1, 1);
                             ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
 
                             canvas.toBlob((blob) => {
@@ -1088,7 +1089,7 @@
                             }
 
                             if (this.cameraSupported) {
-                                this.startCamera(context, this.cameraFacingMode || 'user');
+                                this.startCamera(context);
                             }
                         },
 
@@ -1226,10 +1227,9 @@
                                 return;
                             }
                             this.feedbackMessage = '';
-                            this.cameraFacingMode = 'user';
                             window.dispatchEvent(new CustomEvent('open-modal', { detail: 'dashboard-outside-attendance-modal' }));
                             if (this.cameraSupported && !this.selfiePreviewUrl) {
-                                this.$nextTick(() => this.startCamera('outside', 'user'));
+                                this.$nextTick(() => this.startCamera('outside'));
                             }
                         },
 
@@ -1434,10 +1434,9 @@
                                 URL.revokeObjectURL(this.selfieInPreviewUrl);
                                 this.selfieInPreviewUrl = null;
                             }
-                            this.cameraFacingMode = 'user';
                             window.dispatchEvent(new CustomEvent('open-modal', { detail: 'clock-in-selfie-modal' }));
                             if (this.cameraSupported) {
-                                this.$nextTick(() => this.startCamera('clock-in', 'user'));
+                                this.$nextTick(() => this.startCamera('clock-in'));
                             }
                         },
 
@@ -1449,10 +1448,12 @@
                                 URL.revokeObjectURL(this.selfieOutPreviewUrl);
                                 this.selfieOutPreviewUrl = null;
                             }
-                            this.cameraFacingMode = 'user';
+                            if (this.gpsState !== 'locked' || this.userLat === null || this.userLon === null) {
+                                this.detectLocation();
+                            }
                             window.dispatchEvent(new CustomEvent('open-modal', { detail: 'clock-out-selfie-modal' }));
                             if (this.cameraSupported) {
-                                this.$nextTick(() => this.startCamera('clock-out', 'user'));
+                                this.$nextTick(() => this.startCamera('clock-out'));
                             }
                         },
 
@@ -1492,7 +1493,7 @@
                             this.stopCamera();
                         },
 
-                        async submitSelfieAttendance(action) {
+                        async submitSelfieAttendance(action, allowGpsFallback = false) {
                             if (!this.isOnline || !navigator.onLine) {
                                 this.feedbackSuccess = false;
                                 this.feedbackMessage = this.i18n.offlineAttendanceWarning;
@@ -1509,11 +1510,23 @@
                             this.feedbackMessage = '';
 
                             const executeRequest = async (ok) => {
-                                if (!ok || this.userLat === null || this.userLon === null) {
-                                    this.submitting = false;
-                                    this.feedbackSuccess = false;
-                                    this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsDenied;
-                                    return;
+                                const hasCoords = ok && this.userLat !== null && this.userLon !== null;
+
+                                if (!hasCoords) {
+                                    if (action === 'clock-out' && allowGpsFallback) {
+                                        // Fail-safe: izinkan Clock-Out tanpa koordinat -> status pending_verification di backend
+                                    } else if (action === 'clock-out') {
+                                        this.submitting = false;
+                                        this.feedbackSuccess = false;
+                                        this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsDenied;
+                                        window.dispatchEvent(new CustomEvent('open-modal', { detail: 'clock-out-gps-warning-modal' }));
+                                        return;
+                                    } else {
+                                        this.submitting = false;
+                                        this.feedbackSuccess = false;
+                                        this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsDenied;
+                                        return;
+                                    }
                                 }
 
                                 if (action === 'clock-in' && !this.isInsideGeofence) {
@@ -1532,8 +1545,12 @@
 
                                 const targetUrl = action === 'clock-in' ? this.clockInUrl : this.clockOutUrl;
                                 const formData = new FormData();
-                                formData.append('latitude', this.userLat);
-                                formData.append('longitude', this.userLon);
+                                if (hasCoords) {
+                                    formData.append('latitude', this.userLat);
+                                    formData.append('longitude', this.userLon);
+                                } else {
+                                    formData.append('gps_denied', '1');
+                                }
                                 formData.append('photo', uploadFile);
                                 if (action === 'clock-out' && this.clockOutNotes && this.clockOutNotes.trim() !== '') {
                                     formData.append('notes', this.clockOutNotes.trim());
@@ -1577,7 +1594,9 @@
                                 }
                             };
 
-                            if (this.gpsState === 'locked' && this.userLat !== null && this.userLon !== null) {
+                            if (allowGpsFallback) {
+                                executeRequest(this.gpsState === 'locked' && this.userLat !== null && this.userLon !== null);
+                            } else if (this.gpsState === 'locked' && this.userLat !== null && this.userLon !== null) {
                                 executeRequest(true);
                             } else {
                                 this.detectLocation(executeRequest);
@@ -1930,7 +1949,7 @@
                                 <div class="text-xs font-medium text-ink-muted uppercase">{{ __('common.today_shift_status') }}</div>
                                 <button type="button"
                                         @click="$dispatch('open-modal', 'today-schedules-modal')"
-                                        class="rounded-xl border border-line bg-surface hover:bg-surface-muted text-ink text-xs font-semibold px-3.5 py-2 shadow-sm flex items-center gap-2 cursor-pointer transition-colors">
+                                        class="rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-semibold px-3.5 py-2 shadow-sm flex items-center gap-2 cursor-pointer transition-colors">
                                     <span>{{ __('dashboard.btn_view_today_schedule') }}</span>
                                 </button>
                             </div>
@@ -2030,6 +2049,7 @@
                                         $emp = $empSchedules->first()?->employee;
                                         $staffName = $emp?->user?->name ?? '-';
                                         $staffPos = $emp?->position ?? '-';
+                                        $staffAvatar = $emp?->user?->avatar_src;
                                         // Badge MOD hanya untuk shift bertipe MOD pada hari berjalan (bukan tag profil statis).
                                         $hasMod = $empSchedules->contains(fn ($schedule) => ! $schedule->isOff()
                                             && $schedule->shift !== null
@@ -2038,10 +2058,17 @@
                                     <div class="flex items-center hover:bg-surface-muted/20 transition-colors">
                                         <!-- Kolom Kiri Staf (Sticky Left) -->
                                         <div class="sticky left-0 z-20 w-36 sm:w-48 shrink-0 bg-surface border-r border-line shadow-[2px_0_6px_-2px_rgba(0,0,0,0.08)] px-2.5 sm:px-3 h-10 sm:h-12 flex items-center gap-2 border-b border-line/40">
-                                            <div class="h-6 w-6 rounded-full flex items-center justify-center text-[10px] font-bold text-accent-fg shrink-0 shadow-2xs"
-                                                 style="background-color: var(--primary-accent);">
-                                                {{ strtoupper(substr($staffName, 0, 1)) }}
-                                            </div>
+                                            @if ($staffAvatar)
+                                                <img src="{{ $staffAvatar }}"
+                                                     alt="{{ $staffName }}"
+                                                     loading="lazy"
+                                                     class="h-6 w-6 rounded-full object-cover border border-line shrink-0 shadow-2xs" />
+                                            @else
+                                                <div class="h-6 w-6 rounded-full flex items-center justify-center text-[10px] font-bold text-accent-fg shrink-0 shadow-2xs"
+                                                     style="background-color: var(--primary-accent);">
+                                                    {{ strtoupper(substr($staffName, 0, 1)) }}
+                                                </div>
+                                            @endif
                                             <div class="min-w-0 flex-1 truncate">
                                                 <div class="flex items-center gap-1">
                                                     <span class="text-xs font-semibold text-ink truncate" title="{{ $staffName }}">{{ $staffName }}</span>

@@ -44,7 +44,7 @@ class AttendanceController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        $employee = $user->employee?->load(['department', 'company']);
+        $employee = $user->employee?->load(['department', 'company', 'tags']);
         $company = $this->resolveAttendanceCompany($user, $employee);
 
         $nowWib = Carbon::now('Asia/Jakarta');
@@ -58,9 +58,11 @@ class AttendanceController extends Controller
 
         $isAdminTier = $user->isSuperAdmin() || $user->isSuperUser() || $user->isAdmin();
         $isManagerTier = $user->isSupervisorOrManager();
-        $canFilterDepartment = $isAdminTier;
-        $canSearchStaff = $isAdminTier || $isManagerTier;
-        $showEmployeeColumn = $isAdminTier || $isManagerTier;
+        $hasViewAllAttendances = $employee !== null && $employee->hasTag('VIEW_ALL_ATTENDANCES');
+        $canViewAllDepartments = $isAdminTier || $hasViewAllAttendances;
+        $canFilterDepartment = $canViewAllDepartments;
+        $canSearchStaff = $canViewAllDepartments || $isManagerTier;
+        $showEmployeeColumn = $canViewAllDepartments || $isManagerTier;
 
         $departments = collect();
         if ($canFilterDepartment && $company !== null) {
@@ -113,7 +115,7 @@ class AttendanceController extends Controller
         $user = $request->user();
         abort_unless($user !== null, 403);
 
-        $employee = $user->employee?->load(['department', 'company']);
+        $employee = $user->employee?->load(['department', 'company', 'tags']);
         $company = $this->resolveAttendanceCompany($user, $employee);
         $timezone = $company?->timezone ?: 'Asia/Jakarta';
 
@@ -215,7 +217,9 @@ class AttendanceController extends Controller
     ): Builder {
         $isAdminTier = $user->isSuperAdmin() || $user->isSuperUser() || $user->isAdmin();
         $isManagerTier = $user->isSupervisorOrManager();
-        $canSearchStaff = $isAdminTier || $isManagerTier;
+        $hasViewAllAttendances = $employee !== null && $employee->hasTag('VIEW_ALL_ATTENDANCES');
+        $canViewAllDepartments = $isAdminTier || $hasViewAllAttendances;
+        $canSearchStaff = $canViewAllDepartments || $isManagerTier;
 
         $relations = [
             'employee' => fn ($q) => $q->withoutGlobalScopes()->with([
@@ -233,10 +237,11 @@ class AttendanceController extends Controller
 
         $query = Attendance::withoutGlobalScopes()->with($relations);
 
-        // Hierarchical RBAC Scoping
-        if ($isAdminTier) {
-            if ($company !== null) {
-                $query->where('company_id', $company->id);
+        // Hierarchical RBAC Scoping (VIEW_ALL_ATTENDANCES grants read/export across departments within the same company)
+        if ($canViewAllDepartments) {
+            $scopedCompanyId = $company?->id ?? $employee?->company_id;
+            if ($scopedCompanyId !== null) {
+                $query->where('company_id', $scopedCompanyId);
             }
 
             if ($request->filled('department_id')) {
@@ -632,8 +637,9 @@ class AttendanceController extends Controller
         }
 
         $validated = $request->validate([
-            'latitude' => ['required', 'numeric', 'between:-90,90'],
-            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'gps_denied' => ['nullable', 'boolean'],
             'photo' => ['required', 'file', 'image', 'mimes:jpeg,jpg,png,webp', 'max:25600'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
@@ -657,11 +663,21 @@ class AttendanceController extends Controller
             ], 422);
         }
 
-        $geofence = $this->geofenceService->validateGeofence(
-            $company,
-            (float) $validated['latitude'],
-            (float) $validated['longitude']
-        );
+        $hasCoordinates = isset($validated['latitude'], $validated['longitude'])
+            && $validated['latitude'] !== ''
+            && $validated['longitude'] !== '';
+
+        $geofence = $hasCoordinates
+            ? $this->geofenceService->validateGeofence(
+                $company,
+                (float) $validated['latitude'],
+                (float) $validated['longitude']
+            )
+            : [
+                'is_inside' => false,
+                'distance_meters' => null,
+                'radius_limit' => (int) ($company->geofence_radius ?? 100),
+            ];
 
         try {
             $clockOutPhotoPath = $this->photoService->processAndStore(
@@ -682,19 +698,49 @@ class AttendanceController extends Controller
         $nowWib = Carbon::now('Asia/Jakarta');
         $clockOutEval = $this->geofenceService->evaluateClockOut($attendance->workSchedule, $nowWib);
 
-        $incomingNotes = trim((string) ($validated['notes'] ?? ''));
+        $noteSegments = [];
         $existingNotes = trim((string) $attendance->notes);
-        $mergedNotes = $incomingNotes !== ''
-            ? ($existingNotes !== '' ? $existingNotes."\n".$incomingNotes : $incomingNotes)
-            : $attendance->notes;
+        if ($existingNotes !== '') {
+            $noteSegments[] = $existingNotes;
+        }
+
+        $incomingNotes = trim((string) ($validated['notes'] ?? ''));
+        if ($incomingNotes !== '') {
+            $noteSegments[] = $incomingNotes;
+        }
+
+        $isOutsideGeofenceClockOut = ! $hasCoordinates || ! $geofence['is_inside'];
+        $statusToSave = $attendance->status;
+        $isOutsideFlag = (bool) $attendance->is_outside_geofence;
+        $responseMessage = __('attendance.msg_clock_out_success');
+
+        if (! $hasCoordinates) {
+            $statusToSave = 'pending_verification';
+            $isOutsideFlag = true;
+            $noteSegments[] = __('attendance.system_note_clock_out_gps_denied');
+            $responseMessage = __('attendance.msg_clock_out_gps_denied_pending');
+        } elseif (! $geofence['is_inside']) {
+            $statusToSave = 'pending_verification';
+            $isOutsideFlag = true;
+            $noteSegments[] = __('attendance.system_note_clock_out_outside', [
+                'distance' => $geofence['distance_meters'],
+            ]);
+            $responseMessage = __('attendance.msg_clock_out_outside_pending', [
+                'distance' => $geofence['distance_meters'],
+            ]);
+        }
+
+        $mergedNotes = ! empty($noteSegments) ? implode("\n", $noteSegments) : null;
 
         $attendance->update([
             'clock_out_at' => $nowWib,
-            'clock_out_latitude' => $validated['latitude'],
-            'clock_out_longitude' => $validated['longitude'],
+            'clock_out_latitude' => $hasCoordinates ? $validated['latitude'] : null,
+            'clock_out_longitude' => $hasCoordinates ? $validated['longitude'] : null,
             'clock_out_distance_meters' => $geofence['distance_meters'],
             'clock_out_photo_path' => $clockOutPhotoPath,
             'early_leave_minutes' => $clockOutEval['early_leave_minutes'],
+            'status' => $statusToSave,
+            'is_outside_geofence' => $isOutsideFlag,
             'notes' => $mergedNotes,
         ]);
 
@@ -704,14 +750,15 @@ class AttendanceController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => __('attendance.msg_clock_out_success'),
+            'message' => $responseMessage,
             'distance' => $geofence['distance_meters'],
-            'is_outside' => ! $geofence['is_inside'],
+            'is_outside' => $isOutsideGeofenceClockOut,
             'data' => [
                 'id' => $attendance->id,
                 'uuid' => $attendance->uuid,
                 'work_schedule_id' => $attendance->work_schedule_id,
                 'status' => $attendance->status,
+                'is_outside_geofence' => (bool) $attendance->is_outside_geofence,
                 'is_provisional_dp' => $attendance->is_provisional_dp,
                 'dp_committed_at' => $attendance->dp_committed_at?->timezone('Asia/Jakarta')->toIso8601String(),
                 'dp_ledger_entry_id' => $attendance->dp_ledger_entry_id,
@@ -724,6 +771,7 @@ class AttendanceController extends Controller
                 'clock_out_time' => $attendance->clock_out_at?->timezone('Asia/Jakarta')->format('H:i:s'),
                 'clock_out_distance_meters' => $attendance->clock_out_distance_meters,
                 'work_duration_hours' => $attendance->getWorkDurationInHours(),
+                'notes' => $attendance->notes,
             ],
         ]);
     }

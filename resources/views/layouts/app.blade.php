@@ -118,7 +118,7 @@
                                 </span>
                             </div>
                         @elseif ($currentCompany)
-                            <img src="{{ $currentCompany->logo_url ?: asset('storage/oatcake_logo_min.png') }}"
+                            <img src="{{ $currentCompany->logo_src ?: asset('storage/oatcake_logo_min.png') }}"
                                  alt="{{ $currentCompany->name }}"
                                  class="h-8 w-8 shrink-0 rounded-lg object-cover border border-line bg-surface shadow-2xs" />
                             <div class="flex items-center gap-2 min-w-0">
@@ -196,10 +196,16 @@
                         <x-dropdown align="right" width="48">
                             <x-slot name="trigger">
                                 <button type="button" class="inline-flex items-center gap-1.5 sm:gap-2 px-1.5 sm:px-2.5 py-1.5 border border-line text-xs font-medium rounded-lg text-ink bg-surface hover:bg-surface-muted focus:outline-none transition ease-in-out duration-150">
-                                    <span class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-accent-fg shrink-0 sm:hidden"
-                                          style="background-color: var(--primary-accent);">
-                                        {{ strtoupper(substr($authUser->name ?? 'U', 0, 1)) }}
-                                    </span>
+                                    @if ($authUser->avatar_src)
+                                        <img src="{{ $authUser->avatar_src }}"
+                                             alt="{{ $authUser->name }}"
+                                             class="h-7 w-7 sm:h-8 sm:w-8 rounded-full object-cover border border-line bg-surface-muted shrink-0" />
+                                    @else
+                                        <span class="h-7 w-7 sm:h-8 sm:w-8 rounded-full flex items-center justify-center text-xs font-bold text-accent-fg shrink-0"
+                                              style="background-color: var(--primary-accent);">
+                                            {{ strtoupper(substr($authUser->name ?? 'U', 0, 1)) }}
+                                        </span>
+                                    @endif
 
                                     <span class="hidden sm:inline truncate max-w-[130px]">{{ $authUser->name }}</span>
 

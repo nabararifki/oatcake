@@ -34,6 +34,7 @@ class Company extends Model
         'timezone',
         'allowed_email_domain',
         'logo_url',
+        'logo_path',
         'accent_color',
         'photo_retention_months',
         'auto_logout_minutes',
@@ -261,6 +262,18 @@ class Company extends Model
         $limitBytes = (int) ($this->storage_limit_mb ?? 1024) * 1048576;
 
         return ($this->getStorageUsageBytes() + $incomingBytes) > $limitBytes;
+    }
+
+    /**
+     * Resolve the public URL for the company's brand logo.
+     */
+    public function getLogoSrcAttribute(): ?string
+    {
+        if (! empty($this->logo_path)) {
+            return asset('storage/'.ltrim($this->logo_path, '/'));
+        }
+
+        return $this->logo_url ?: null;
     }
 
     /**

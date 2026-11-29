@@ -62,6 +62,7 @@ class User extends Authenticatable
         'role',
         'google_id',
         'avatar_url',
+        'avatar_path',
         'is_active',
         'theme',
         'locale',
@@ -149,6 +150,18 @@ class User extends Authenticatable
     public function userNotifications(): HasMany
     {
         return $this->hasMany(UserNotification::class);
+    }
+
+    /**
+     * Resolve the public URL for the user's profile avatar.
+     */
+    public function getAvatarSrcAttribute(): ?string
+    {
+        if (! empty($this->avatar_path)) {
+            return asset('storage/'.ltrim($this->avatar_path, '/'));
+        }
+
+        return $this->avatar_url ?: null;
     }
 
     /**

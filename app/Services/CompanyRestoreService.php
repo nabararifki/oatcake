@@ -30,7 +30,7 @@ class CompanyRestoreService
         'companies' => ['is_active', 'auto_assign_shift_on_clock_in'],
         'leave_types' => ['is_paid', 'requires_quota', 'requires_attachment', 'is_active'],
         'departments' => ['is_operational', 'is_executive_oversight', 'is_24_hours'],
-        'shifts' => ['cross_day', 'is_active'],
+        'shifts' => ['cross_day', 'is_active', 'is_auto_assignable'],
         'public_holidays' => ['is_recurring', 'is_national'],
         'users' => ['is_active'],
         'attendances' => ['is_outside_geofence', 'is_provisional_dp'],

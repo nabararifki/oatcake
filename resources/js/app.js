@@ -4,12 +4,15 @@ import Alpine from 'alpinejs';
 import collapse from '@alpinejs/collapse';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import Cropper from 'cropperjs';
+import 'cropperjs/dist/cropper.css';
 import markerIcon2xUrl from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIconUrl from 'leaflet/dist/images/marker-icon.png';
 import markerShadowUrl from 'leaflet/dist/images/marker-shadow.png';
 import { registerRosterMatrix } from './roster';
 import { registerMobileDrawerSwipe } from './mobile-drawer';
 import { registerPwaManager } from './pwa';
+import { registerImageCropper } from './image-cropper';
 import { initIdleTimeoutMonitor } from './idle-timeout';
 
 delete L.Icon.Default.prototype._getIconUrl;
@@ -19,11 +22,13 @@ L.Icon.Default.mergeOptions({
     shadowUrl: markerShadowUrl,
 });
 window.L = L;
+window.Cropper = Cropper;
 
 Alpine.plugin(collapse);
 registerRosterMatrix(Alpine);
 registerMobileDrawerSwipe(Alpine);
 registerPwaManager(Alpine);
+registerImageCropper(Alpine);
 
 const resolveThemeDark = (mode) =>
     mode === 'dark' || (mode !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);

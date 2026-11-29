@@ -151,7 +151,8 @@ class Employee extends Model
 
         if ($this->relationLoaded('tags')) {
             return $this->tags->contains(function (Tag $tag) use ($needle): bool {
-                return strtoupper(trim((string) $tag->code)) === $needle
+                return strtoupper(trim((string) $tag->system_code)) === $needle
+                    || strtoupper(trim((string) $tag->code)) === $needle
                     || strtoupper(trim((string) $tag->name)) === $needle;
             });
         }
@@ -159,7 +160,8 @@ class Employee extends Model
         return $this->tags()
             ->withoutGlobalScopes()
             ->where(function (Builder $query) use ($needle): void {
-                $query->whereRaw('UPPER(code) = ?', [$needle])
+                $query->whereRaw('UPPER(system_code) = ?', [$needle])
+                    ->orWhereRaw('UPPER(code) = ?', [$needle])
                     ->orWhereRaw('UPPER(name) = ?', [$needle]);
             })
             ->exists();

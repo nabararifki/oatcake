@@ -60,11 +60,16 @@ class GoogleAuthController extends Controller
                 ->withErrors(['login' => $message]);
         }
 
-        // Kondisi 3: Valid & Aktif
-        $user->update([
+        // Kondisi 3: Valid & Aktif — jangan timpa avatar kustom/eksisting dengan avatar bawaan Google
+        $updateData = [
             'google_id' => $googleUser->getId(),
-            'avatar_url' => $googleUser->getAvatar(),
-        ]);
+        ];
+
+        if ($user->wasRecentlyCreated || (empty($user->avatar_path) && empty($user->avatar_url))) {
+            $updateData['avatar_url'] = $googleUser->getAvatar();
+        }
+
+        $user->update($updateData);
 
         Auth::login($user, remember: true);
 

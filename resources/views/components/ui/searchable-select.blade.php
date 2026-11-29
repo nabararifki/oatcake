@@ -9,6 +9,7 @@
     'clearLabel' => null,
     'nullable' => false,
     'required' => false,
+    'autoSubmit' => false,
 ])
 
 @php
@@ -86,11 +87,23 @@
             this.open = false;
             this.search = '';
             this.highlightedIndex = -1;
+            @if ($autoSubmit)
+                this.$nextTick(() => {
+                    const form = this.$el.closest('form');
+                    if (form) form.submit();
+                });
+            @endif
         },
         clear() {
             this.selectedValue = null;
             this.search = '';
             this.highlightedIndex = -1;
+            @if ($autoSubmit)
+                this.$nextTick(() => {
+                    const form = this.$el.closest('form');
+                    if (form) form.submit();
+                });
+            @endif
         },
         moveHighlight(delta) {
             const list = this.filteredOptions;

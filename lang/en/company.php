@@ -144,4 +144,13 @@ return [
     'auto_logout_minutes_label'   => 'Auto-Logout Idle Timeout',
     'auto_logout_minutes_hint'    => 'Automatically sign out inactive users after this duration (5–1440 minutes / up to 24 hours). Default: 30 minutes.',
     'auto_logout_unit_minutes'    => 'minutes',
+    'logo_label'                  => 'Company Logo',
+    'logo_hint'                   => 'Automatically compressed to WebP format (max. 512x512 px).',
+    'tag_btn_seed_defaults'       => 'Create Default System Tags',
+    'tag_defaults_seeded_successfully' => 'Default system tags (OJT, HOD, MOD_ELIGIBLE, DW, CAS, VIEW_ALL_SCHEDULES, VIEW_ALL_ATTENDANCES) seeded idempotently.',
+    'tag_system_badge'            => 'System Tag',
+    'tag_system_protected_badge'  => 'System Protected',
+    'tag_system_edit_hint'        => 'System code cannot be modified. Only display name and badge color can be updated.',
+    'tag_system_cannot_delete'    => 'Protected system tags cannot be deleted.',
+    'tag_system_code_immutable'   => 'The system code of a system tag cannot be changed.',
 ];

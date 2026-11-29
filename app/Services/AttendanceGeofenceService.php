@@ -114,10 +114,13 @@ class AttendanceGeofenceService
             return null;
         }
 
-        $isModEligible = (bool) ($employee->getAttribute('is_mod_eligible') ?? false)
-            || $employee->tags()->withoutGlobalScopes()->where('code', 'MOD_ELIGIBLE')->exists();
+        $autoAssignableCandidates = $allCandidates->where('is_auto_assignable', true)->values();
+        $candidatePool = $autoAssignableCandidates->isNotEmpty() ? $autoAssignableCandidates : $allCandidates;
 
-        $candidates = $allCandidates->filter(function (Shift $shift) use ($isModEligible): bool {
+        $isModEligible = (bool) ($employee->getAttribute('is_mod_eligible') ?? false)
+            || $employee->hasTag('MOD_ELIGIBLE');
+
+        $candidates = $candidatePool->filter(function (Shift $shift) use ($isModEligible): bool {
             $isModShift = strtoupper((string) $shift->code) === 'MOD'
                 || (bool) ($shift->getAttribute('is_mod') ?? false);
 
@@ -129,7 +132,7 @@ class AttendanceGeofenceService
         })->values();
 
         if ($candidates->isEmpty()) {
-            $candidates = $allCandidates;
+            $candidates = $candidatePool;
         }
 
         $bestShift = null;

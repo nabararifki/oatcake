@@ -7,8 +7,10 @@ use App\Models\Company;
 use App\Models\PublicHoliday;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\BrandingMediaService;
 use App\Services\DpCommitService;
 use Carbon\Carbon;
+use Database\Seeders\DefaultTagSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -139,6 +141,8 @@ class CompanySettingsController extends Controller
             'photo_retention_months' => ['nullable', 'integer', Rule::in([1, 3, 6, 12])],
             'auto_logout_minutes' => ['nullable', 'integer', 'min:5', 'max:1440'],
             'auto_assign_shift_on_clock_in' => ['nullable', 'boolean'],
+            'logo' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+            'logo_cropped' => ['nullable', 'string', 'max:15000000'],
         ];
 
         if ($user->isSuperAdmin()) {
@@ -178,6 +182,20 @@ class CompanySettingsController extends Controller
 
         if ($request->has('auto_assign_shift_on_clock_in')) {
             $updateData['auto_assign_shift_on_clock_in'] = $request->boolean('auto_assign_shift_on_clock_in');
+        }
+
+        if ($request->filled('logo_cropped')) {
+            $updateData['logo_path'] = app(BrandingMediaService::class)->storeCompanyLogo(
+                (string) $request->input('logo_cropped'),
+                $targetCompany,
+                $targetCompany->logo_path
+            );
+        } elseif ($request->hasFile('logo')) {
+            $updateData['logo_path'] = app(BrandingMediaService::class)->storeCompanyLogo(
+                $request->file('logo'),
+                $targetCompany,
+                $targetCompany->logo_path
+            );
         }
 
         $targetCompany->update($updateData);
@@ -399,6 +417,7 @@ class CompanySettingsController extends Controller
         $tag = Tag::withoutGlobalScopes()->create([
             'company_id' => $company->id,
             'code' => $normalizedCode,
+            'system_code' => null,
             'name' => $cleanName,
             'badge_color' => strtoupper((string) ($validated['badge_color'] ?? '#6B7280')),
         ]);
@@ -434,30 +453,46 @@ class CompanySettingsController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'code' => ['nullable', 'string', 'max:50', 'regex:/^[A-Za-z0-9_-]+$/'],
+            'system_code' => ['nullable', 'string', 'max:50'],
             'badge_color' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
         ]);
 
         $cleanName = trim($validated['name']);
-        $rawCode = trim((string) ($validated['code'] ?? ''));
-        $normalizedCode = $rawCode !== '' ? strtoupper($rawCode) : $tag->code;
+        $isSystemTag = $tag->isSystemTag();
 
-        $duplicateExists = Tag::withoutGlobalScopes()
-            ->where('company_id', $company->id)
-            ->where('code', $normalizedCode)
-            ->where('id', '!=', $tag->id)
-            ->exists();
-
-        if ($duplicateExists) {
+        if ($isSystemTag && $request->has('system_code') && $request->input('system_code') !== $tag->system_code) {
             throw ValidationException::withMessages([
-                'code' => [__('company.tag_code_duplicate')],
+                'system_code' => [__('company.tag_system_code_immutable')],
             ]);
         }
 
-        $tag->update([
-            'code' => $normalizedCode,
-            'name' => $cleanName,
-            'badge_color' => strtoupper((string) ($validated['badge_color'] ?? $tag->badge_color ?? '#6B7280')),
-        ]);
+        if ($isSystemTag) {
+            $tag->update([
+                'name' => $cleanName,
+                'badge_color' => strtoupper((string) ($validated['badge_color'] ?? $tag->badge_color ?? '#6B7280')),
+            ]);
+        } else {
+            $rawCode = trim((string) ($validated['code'] ?? ''));
+            $normalizedCode = $rawCode !== '' ? strtoupper($rawCode) : $tag->code;
+
+            $duplicateExists = Tag::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->where('code', $normalizedCode)
+                ->where('id', '!=', $tag->id)
+                ->exists();
+
+            if ($duplicateExists) {
+                throw ValidationException::withMessages([
+                    'code' => [__('company.tag_code_duplicate')],
+                ]);
+            }
+
+            $tag->update([
+                'code' => $normalizedCode,
+                'name' => $cleanName,
+                'badge_color' => strtoupper((string) ($validated['badge_color'] ?? $tag->badge_color ?? '#6B7280')),
+            ]);
+        }
 
         if ($request->wantsJson()) {
             return response()->json([
@@ -487,6 +522,12 @@ class CompanySettingsController extends Controller
             abort(403);
         }
 
+        if ($tag->isSystemTag()) {
+            throw ValidationException::withMessages([
+                'tag' => [__('company.tag_system_cannot_delete')],
+            ]);
+        }
+
         DB::transaction(function () use ($tag): void {
             $tag->employees()->detach();
             $tag->delete();
@@ -502,6 +543,41 @@ class CompanySettingsController extends Controller
         return redirect()
             ->route('settings.company')
             ->with('success', __('company.tag_deleted_successfully'));
+    }
+
+    /**
+     * Idempotently seed default system tags (OJT, HOD, MOD_ELIGIBLE, DW, CAS, VIEW_ALL_SCHEDULES, VIEW_ALL_ATTENDANCES) for the active company (Admin HR+ only).
+     */
+    public function seedDefaultTags(Request $request): RedirectResponse|JsonResponse
+    {
+        $user = $request->user();
+        if (! $user || ! $user->isAdminOrAbove()) {
+            abort(403);
+        }
+
+        $company = $this->resolveActiveCompany($request);
+        if (! $company) {
+            abort(403);
+        }
+
+        DefaultTagSeeder::seedForCompany($company);
+
+        $tags = Tag::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->orderBy('name')
+            ->get();
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => __('company.tag_defaults_seeded_successfully'),
+                'tags' => $tags,
+            ]);
+        }
+
+        return redirect()
+            ->route('settings.company')
+            ->with('success', __('company.tag_defaults_seeded_successfully'));
     }
 
     /**

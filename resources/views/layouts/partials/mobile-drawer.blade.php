@@ -47,7 +47,7 @@
                     <span class="text-[10px] font-mono text-ink-muted">{{ __('common.global_root_control') }}</span>
                 </div>
             @elseif ($currentCompany)
-                <img src="{{ $currentCompany->logo_url ?: asset('storage/oatcake_logo_min.png') }}"
+                <img src="{{ $currentCompany->logo_src ?: asset('storage/oatcake_logo_min.png') }}"
                      alt="{{ $currentCompany->name }}"
                      class="w-8 h-8 shrink-0 rounded-lg object-cover border border-line bg-surface" />
                 <div class="flex flex-col min-w-0">

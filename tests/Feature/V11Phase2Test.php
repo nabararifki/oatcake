@@ -166,7 +166,17 @@ class V11Phase2Test extends TestCase
         Carbon::setTestNow(Carbon::create(2026, 11, 25, 9, 0, 0, 'Asia/Jakarta'));
         $fixture = $this->createFixture();
 
-        // 1. Create an active-month draft schedule referencing shiftMorning -> delete MUST fail with 422
+        $hrAdminUser = User::create([
+            'company_id' => $fixture['company']->id,
+            'name' => 'Rina HR Admin',
+            'username' => 'rina_hr_admin',
+            'email' => 'rina.hr@oatcake.test',
+            'password' => Hash::make('Password123!'),
+            'role' => 'admin_hr',
+            'is_active' => true,
+        ]);
+
+        // 1. Create an active-month draft schedule referencing shiftMorning -> delete MUST fail with 422 for admin_hr
         $activeDraft = WorkSchedule::withoutGlobalScopes()->create([
             'company_id' => $fixture['company']->id,
             'employee_id' => $fixture['staffEmp']->id,
@@ -178,7 +188,15 @@ class V11Phase2Test extends TestCase
             'created_by' => $fixture['managerUser']->id,
         ]);
 
+        // Manager is forbidden from deleting master shifts per ShiftPolicy::delete()
         $this->actingAs($fixture['managerUser'])
+            ->deleteJson(route('roster.shifts.destroy', $fixture['shiftMorning']), [
+                'month' => 11,
+                'year' => 2026,
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($hrAdminUser)
             ->deleteJson(route('roster.shifts.destroy', $fixture['shiftMorning']), [
                 'month' => 11,
                 'year' => 2026,
@@ -211,28 +229,28 @@ class V11Phase2Test extends TestCase
             'status' => 'on_time',
         ]);
 
-        // Cross-tenant manager cannot delete
+        // Cross-tenant admin_hr cannot delete
         $otherCompany = Company::create([
             'code' => 'OTHER-HTL',
             'name' => 'Other Hotel',
             'latitude' => -6.2,
             'longitude' => 106.8,
         ]);
-        $otherMgr = User::create([
+        $otherAdmin = User::create([
             'company_id' => $otherCompany->id,
-            'name' => 'Other Mgr',
-            'username' => 'other_mgr',
-            'email' => 'other.mgr@oatcake.test',
+            'name' => 'Other HR Admin',
+            'username' => 'other_hr_admin',
+            'email' => 'other.hr@oatcake.test',
             'password' => Hash::make('Password123!'),
-            'role' => 'manager',
+            'role' => 'admin_hr',
             'is_active' => true,
         ]);
-        $this->actingAs($otherMgr)
+        $this->actingAs($otherAdmin)
             ->deleteJson(route('roster.shifts.destroy', $fixture['shiftMorning']))
             ->assertForbidden();
 
-        // Authorized manager soft-deletes shiftMorning
-        $this->actingAs($fixture['managerUser'])
+        // Authorized admin_hr soft-deletes shiftMorning
+        $this->actingAs($hrAdminUser)
             ->deleteJson(route('roster.shifts.destroy', $fixture['shiftMorning']), [
                 'month' => 11,
                 'year' => 2026,

@@ -234,11 +234,15 @@ class V11Phase3Test extends TestCase
         $response->assertOk();
 
         $html = $response->getContent();
-        $this->assertStringContainsString("cameraFacingMode: 'user'", $html);
         $this->assertStringContainsString('navigator.mediaDevices.getUserMedia', $html);
-        $this->assertStringContainsString('facingMode: this.cameraFacingMode', $html);
+        $this->assertStringContainsString('facingMode: "user"', $html);
+        $this->assertStringContainsString('autoplay', $html);
+        $this->assertStringContainsString('playsinline', $html);
+        $this->assertStringContainsString('muted', $html);
+        $this->assertStringContainsString('pointer-events-none', $html);
+        $this->assertStringContainsString('shadow-[0_0_0_999px_rgba(0,0,0,0.5)]', $html);
         $this->assertStringContainsString('video: true', $html);
-        $this->assertStringContainsString('flipCamera()', $html);
+        $this->assertStringNotContainsString('flipCamera()', $html);
         $this->assertStringContainsString('capture="user"', $html);
         $this->assertStringContainsString('id="clock-in-camera-input"', $html);
         $this->assertStringContainsString('id="clock-out-camera-input"', $html);

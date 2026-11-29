@@ -1,8 +1,13 @@
+@php
+    $brandCompany = $currentCompany ?? $loginCompany ?? null;
+    $brandLogoUrl = $brandCompany?->logo_src ?: asset('storage/oatcake_logo_full.jpg');
+    $brandLogoAlt = $brandCompany?->name ?? config('app.name', 'OATCAKE');
+@endphp
 <x-guest-layout>
     <x-slot name="logo">
         <a href="/" class="group inline-flex items-center justify-center rounded-2xl border border-line bg-surface p-2 shadow-md transition duration-200 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-accent">
-            <img src="{{ asset('storage/oatcake_logo_full.jpg') }}"
-                 alt="{{ config('app.name', 'OATCAKE') }}"
+            <img src="{{ $brandLogoUrl }}"
+                 alt="{{ $brandLogoAlt }}"
                  class="h-28 w-28 sm:h-32 sm:w-32 rounded-xl object-contain transition-transform duration-200 group-hover:scale-[1.02]" />
         </a>
     </x-slot>

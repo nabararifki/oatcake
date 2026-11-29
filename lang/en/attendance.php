@@ -147,4 +147,12 @@ return [
     'csv_header_late_minutes'     => 'Late (Minutes)',
     'csv_header_early_leave_minutes' => 'Early Leave (Minutes)',
     'csv_header_status'           => 'Attendance Status',
+    'camera_face_guide_hint'      => 'Position your face inside the frame',
+    'system_note_clock_out_outside' => '[SYSTEM] Clock-Out outside hotel geofence radius (Distance: :distance meters).',
+    'system_note_clock_out_gps_denied' => '[SYSTEM] Clock-Out without GPS coordinates (GPS denied).',
+    'msg_clock_out_outside_pending' => 'Clock-Out recorded outside hotel radius (:distance m) and marked as pending verification.',
+    'msg_clock_out_gps_denied_pending' => 'Clock-Out recorded without GPS coordinates (GPS denied) and marked as pending verification.',
+    'modal_clock_out_gps_warning_title' => 'Clock-Out GPS Warning',
+    'modal_clock_out_gps_warning_desc' => 'GPS location could not be detected or was denied by your device. Enable location permission for normal Clock-Out, or continue with Pending Verification status.',
+    'btn_proceed_clock_out_pending' => 'Continue Clock-Out (Pending Verification)',
 ];

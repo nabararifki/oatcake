@@ -53,6 +53,9 @@ class DashboardController extends Controller
             ->where('company_id', $scheduleCompany->id)
             ->where('schedule_date', $todayDate)
             ->where('status', '!=', 'pending_delete')
+            ->whereNotNull('shift_id')
+            ->whereHas('shift', fn ($sq) => $sq->withoutGlobalScopes()->withTrashed()->whereRaw('UPPER(code) != ?', ['OFF']))
+            ->where(fn ($q) => $q->whereNull('notes')->orWhere('notes', 'not like', 'LEAVE:%'))
             ->when($user->isUser(), fn ($q) => $q->published())
             ->with([
                 'employee' => fn ($q) => $q->withoutGlobalScopes()->with([
@@ -64,7 +67,9 @@ class DashboardController extends Controller
                 'dutyTag' => fn ($q) => $q->withoutGlobalScopes(),
             ])
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->reject(fn (WorkSchedule $ws) => $ws->isOff())
+            ->values();
 
         $todaySchedulesByDepartment = $todaySchedules->groupBy(
             fn (WorkSchedule $ws) => $ws->employee?->department?->name ?? '-'
@@ -77,7 +82,8 @@ class DashboardController extends Controller
 
             return $ws->shift?->code === 'MOD'
                 || $ws->dutyTag?->code === 'MOD_ELIGIBLE'
-                || ($ws->employee?->tags?->contains('code', 'MOD_ELIGIBLE') ?? false);
+                || $ws->dutyTag?->system_code === 'MOD_ELIGIBLE'
+                || ($ws->employee?->hasTag('MOD_ELIGIBLE') ?? false);
         })->values();
 
         $todaySchedulesPayload = $todaySchedules->map(function (WorkSchedule $ws): array {
@@ -86,7 +92,8 @@ class DashboardController extends Controller
             $isMod = ! $ws->isOff() && (
                 $ws->shift?->code === 'MOD'
                 || $ws->dutyTag?->code === 'MOD_ELIGIBLE'
-                || ($ws->employee?->tags?->contains('code', 'MOD_ELIGIBLE') ?? false)
+                || $ws->dutyTag?->system_code === 'MOD_ELIGIBLE'
+                || ($ws->employee?->hasTag('MOD_ELIGIBLE') ?? false)
             );
 
             return [
@@ -95,6 +102,7 @@ class DashboardController extends Controller
                 'company_id' => $ws->company_id,
                 'employee_id' => $ws->employee_id,
                 'employee_name' => $ws->employee?->user?->name ?? '-',
+                'avatar_url' => $ws->employee?->user?->avatar_src,
                 'position' => $ws->employee?->position ?? '-',
                 'department_id' => $ws->employee?->department_id,
                 'department_code' => $ws->employee?->department?->code ?? '-',

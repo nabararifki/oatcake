@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.2.0] - 2026-11-29
+
+### Added
+- **White-Labeling Logo Perusahaan & Avatar Staf (`BrandingMediaService`)**: Penambahan kolom `companies.logo_path` dan `users.avatar_path` (`2026_11_29_000001`), kompresi citra sisi server berbasis Intervention Image GD menjadi format **WebP** maksimal `512x512 px` (pemotongan rasio 1:1 untuk avatar, *scale-down* proporsional untuk logo), serta penampilan logo di Sidebar/Login dan avatar bundar di *topbar* navigasi kanan atas, Dashboard Jadwal Hari Ini, dan matriks Roster.
+- **Client-Side Image Cropper (`Cropper.js`) & Akses Kamera Profil**: Integrasi komponen `<x-ui.image-cropper-modal>` dan modul Alpine (`resources/js/image-cropper.js`) dengan fitur *zoom*, *rotate*, *reset*, rasio `1:1` terkunci untuk avatar serta fleksibel (`Bebas`/`1:1`/`16:9`) untuk logo, dukungan tombol **Ambil Foto** (`capture="user"`/`environment`), pembatasan kanvas `512x512` untuk memori seluler, serta dekode Base64/Data URI di `BrandingMediaService`.
+- **Arsitektur 7 *System Tags* Resmi & Akses `VIEW_ALL_ATTENDANCES`**: Penambahan kolom `tags.system_code` (`2026_11_29_000002`), proteksi CRUD tag sistem di `CompanySettingsController`, pembaruan idempoten `DefaultTagSeeder` untuk 7 System Tags (`OJT`, `HOD`, `MOD_ELIGIBLE`, `DW`, `CAS`, `VIEW_ALL_SCHEDULES`, `VIEW_ALL_ATTENDANCES`), migrasi pembaruan `MOD` $\rightarrow$ `MOD_ELIGIBLE` (`2026_11_29_000004`), serta perluasan izin baca/ekspor laporan presensi lintas departemen bagi pemegang tag `VIEW_ALL_ATTENDANCES`.
+- **Modal Filter *Multi-Select* Tag & Indikator Anomali Presensi Roster**: Penggantian filter tag tunggal di `/roster` menjadi modal *multi-select* (`tag_ids[]` + `whereIn`), penambahan kolom `shifts.is_auto_assignable` (`2026_11_29_000003`) di modal tambah/ubah master shift, validasi larangan duplikat jam shift (`HTTP 422`), kebijakan hapus shift `ShiftPolicy`, serta deteksi anomali presensi kueri tunggal $O(1)$ anti-N+1 (**Terlambat**, **Lupa Absen Pulang > 12 jam**, **Mangkir**) menggunakan lencana inline SVG Heroicons.
+- **Geofence *Clock-Out* & *Fail-Safe* GPS**: Validasi koordinat geofence pada saat *Clock-Out* dengan alur Opsi B (`pending_verification` + modal peringatan di luar radius) serta penanganan *fail-safe* saat izin GPS ditolak, disertai runbook produksi `docs/UPDATE_v1.1.0_to_v1.2.0.md`.
+
+### Changed
+- **Simplifikasi WebRTC Kamera Depan & *Overlay* Swafoto Murni**: Penghapusan tombol putar kamera dan enumerasi perangkat keras (`enumerateDevices`), penyederhanaan `startCamera()` menjadi konstrain tangguh `{ video: { facingMode: "user" }, audio: false }` dengan fallback `{ video: true, audio: false }` dan *file picker* `capture="user"`, atribut iOS `autoplay`/`playsinline`/`muted`, serta bingkai panduan wajah *overlay* absolut (`pointer-events-none`) di atas video tanpa mencemari hasil tangkapan kanvas.
+- **Pembaruan Jadwal Hari Ini & Guard Google SSO Avatar**: Pengecualian jadwal `OFF` pada daftar Jadwal Hari Ini di Dashboard (dengan tombol hijau kontras), serta pembaruan `GoogleAuthController::callback()` agar avatar kustom (`avatar_path`) maupun `avatar_url` yang sudah ada tidak tertimpa avatar bawaan Google saat pengguna masuk ulang via SSO.
+
+### Fixed
+- **Perbaikan Rendering `Cropper.js` di Perangkat Seluler (*DOM Lifecycle & Forced Reflow*)**: Penundaan inisialisasi hingga dialog terbuka penuh (`$nextTick` + `setTimeout 150ms`), penghapusan pembungkus `flex`/`grid` dan `x-show` transisi skala di sekitar elemen `<img>`, penerapan blok kontainer `h-[60vh] max-h-[500px]`, pembacaan reflow paksa `void imgEl.offsetHeight`, pemicu `window.dispatchEvent(new Event('resize'))`, *cleanup* `cropper.destroy()`, dan reset input berkas agar pemilihan foto yang sama tetap memicu `@change`.
+- **Guard Skema Bootstrap Logo Perusahaan**: Penambahan penjaga `Schema::hasColumn('companies', 'logo_path')` pada `AppServiceProvider` untuk mencegah galat kueri sebelum migrasi berjalan.
+- **Suite Pengujian Otomatis v1.2**: Penambahan 5 *feature test suite* baru (`V12Phase1Test`, `V12Phase2Test`, `V12Phase25Test`, `V12Phase3Test`, `V12Phase4Test`, `V12Phase5Test`, `V12Phase6Test`) membawa total pengujian ke **297 pengujian (8.446 asersi) lulus 100%**.
+
 ## [v1.1.0] - 2026-11-26
 
 ### Added

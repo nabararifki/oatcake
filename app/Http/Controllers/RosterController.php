@@ -260,7 +260,7 @@ class RosterController extends Controller
         }
 
         $hasViewAllTag = $actor->employee !== null
-            && $actor->employee->tags->contains('code', 'VIEW_ALL_SCHEDULES');
+            && $actor->employee->hasTag('VIEW_ALL_SCHEDULES');
         $canViewAllDepartments = $actor->isSuperAdmin()
             || $actor->isSuperUser()
             || $actor->isAdmin()
@@ -296,6 +296,32 @@ class RosterController extends Controller
             }
         }
 
+        $companyTags = Tag::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->orderBy('name')
+            ->get();
+
+        $rawTagIds = $request->input('tag_ids', []);
+        if (! is_array($rawTagIds)) {
+            $rawTagIds = $rawTagIds !== null && $rawTagIds !== '' ? [$rawTagIds] : [];
+        }
+        if (empty($rawTagIds) && $request->filled('tag_id')) {
+            $rawTagIds = [$request->input('tag_id')];
+        }
+
+        $validTagIdLookup = array_flip($companyTags->pluck('id')->all());
+        $selectedTagIds = [];
+        foreach ($rawTagIds as $candidateTagId) {
+            if (! is_numeric($candidateTagId)) {
+                continue;
+            }
+            $tid = (int) $candidateTagId;
+            if (isset($validTagIdLookup[$tid]) && ! in_array($tid, $selectedTagIds, true)) {
+                $selectedTagIds[] = $tid;
+            }
+        }
+        $selectedTagId = count($selectedTagIds) === 1 ? $selectedTagIds[0] : null;
+
         $modOnly = $request->boolean('mod_only');
 
         $employeesQuery = Employee::withoutGlobalScopes()
@@ -303,7 +329,8 @@ class RosterController extends Controller
             ->active()
             ->when($selectedDepartmentId !== null, fn ($q) => $q->where('department_id', $selectedDepartmentId))
             ->when(! $canViewAllDepartments && $actor->employee !== null, fn ($q) => $q->where('department_id', $actor->employee->department_id))
-            ->when($modOnly, fn ($q) => $q->whereHas('tags', fn ($t) => $t->where('code', 'MOD_ELIGIBLE')))
+            ->when(! empty($selectedTagIds), fn ($q) => $q->whereHas('tags', fn ($t) => $t->whereIn('tags.id', $selectedTagIds)))
+            ->when(empty($selectedTagIds) && $modOnly, fn ($q) => $q->whereHas('tags', fn ($t) => $t->where(fn ($sub) => $sub->where('code', 'MOD_ELIGIBLE')->orWhere('system_code', 'MOD_ELIGIBLE'))))
             ->with([
                 'user',
                 'tags' => fn ($tq) => $tq->withoutGlobalScopes(),
@@ -327,11 +354,14 @@ class RosterController extends Controller
         $shifts = $allShifts->where('is_active', true)->whereNull('deleted_at')->values();
         $shiftsById = $allShifts->keyBy('id');
 
-        $companyTags = Tag::withoutGlobalScopes()
-            ->where('company_id', $company->id)
-            ->get();
-        $modTag = $companyTags->firstWhere('code', 'MOD_ELIGIBLE');
+        $modTag = $companyTags->firstWhere('code', 'MOD_ELIGIBLE') ?? $companyTags->firstWhere('system_code', 'MOD_ELIGIBLE');
         $tagsById = $companyTags->keyBy('id');
+        $tagFilterOptions = $companyTags->map(fn (Tag $t) => [
+            'id' => (string) $t->id,
+            'label' => $t->name,
+            'sublabel' => $t->code,
+            'displayLabel' => "{$t->code} — {$t->name}",
+        ])->values()->all();
 
         $approvedLeaves = LeaveRequest::withoutGlobalScopes()
             ->where('company_id', $company->id)
@@ -413,6 +443,41 @@ class RosterController extends Controller
         $pendingDeleteCount = 0;
         $startOfMonthStr = $startOfMonth->toDateString();
         $endOfMonthStr = $endOfMonth->toDateString();
+        $todayWibStr = Carbon::today('Asia/Jakarta')->toDateString();
+        $nowWib = Carbon::now('Asia/Jakarta');
+
+        // Single-query anti-N+1 lookup for attendance presence & anomaly flags across all displayed employees and dates
+        $employeeIds = $employees->pluck('id')->all();
+        $attendanceByScheduleId = [];
+        $attendanceRowByEmpAndDate = [];
+        $attendancesByEmpAndDate = [];
+
+        if (! empty($employeeIds)) {
+            $rangeStartUtc = $prevMonthLastDay->copy()->startOfDay()->utc();
+            $rangeEndUtc = $endOfMonth->copy()->endOfDay()->addDay()->utc();
+            $isPgsql = DB::connection()->getDriverName() === 'pgsql';
+            $appTz = (string) config('app.timezone', 'Asia/Jakarta');
+            $queryStart = $isPgsql ? $rangeStartUtc : $rangeStartUtc->copy()->timezone($appTz);
+            $queryEnd = $isPgsql ? $rangeEndUtc : $rangeEndUtc->copy()->timezone($appTz);
+
+            $attendanceRows = DB::table('attendances')
+                ->select(['id', 'employee_id', 'work_schedule_id', 'clock_in_at', 'clock_out_at', 'status', 'late_minutes'])
+                ->where('company_id', $company->id)
+                ->whereIn('employee_id', $employeeIds)
+                ->where('status', '!=', 'rejected')
+                ->whereNotNull('clock_in_at')
+                ->whereBetween('clock_in_at', [$queryStart, $queryEnd])
+                ->get();
+
+            foreach ($attendanceRows as $attRow) {
+                if ($attRow->work_schedule_id !== null) {
+                    $attendanceByScheduleId[(int) $attRow->work_schedule_id] = $attRow;
+                }
+                $attDateWib = Carbon::parse($attRow->clock_in_at)->timezone('Asia/Jakarta')->toDateString();
+                $attendanceRowByEmpAndDate[(int) $attRow->employee_id][$attDateWib] = $attRow;
+                $attendancesByEmpAndDate[(int) $attRow->employee_id][$attDateWib] = true;
+            }
+        }
 
         foreach ($employees as $emp) {
             $emp->setRelation('department', $departmentsById->get($emp->department_id));
@@ -425,6 +490,54 @@ class RosterController extends Controller
                 $dateKey = $ws->schedule_date->toDateString();
                 $payload = $ws->toMatrixPayload();
                 $inCurrentMonth = $dateKey >= $startOfMonthStr && $dateKey <= $endOfMonthStr;
+
+                $shiftCodeUpper = strtoupper((string) ($payload['shift_code'] ?? 'OFF'));
+                $isPastDate = $dateKey < $todayWibStr;
+                $isOffOrLeave = $ws->isOff()
+                    || $ws->isLockedLeave()
+                    || in_array($shiftCodeUpper, ['OFF', 'LEAVE'], true)
+                    || isset($approvedLeaveMap[$emp->id][$dateKey]);
+                $matchedAttendance = $attendanceByScheduleId[(int) $ws->id]
+                    ?? $attendanceRowByEmpAndDate[$emp->id][$dateKey]
+                    ?? null;
+                $hasAttendance = $matchedAttendance !== null;
+
+                $isLate = false;
+                $lateMinutes = 0;
+                $isMissingClockOut = false;
+
+                if (! $isOffOrLeave && $ws->status !== 'pending_delete' && $matchedAttendance !== null) {
+                    $effectiveStartDt = $ws->getEffectiveStartDateTime();
+                    $effectiveEndDt = $ws->getEffectiveEndDateTime();
+                    $graceMinutes = (int) ($ws->shift?->grace_period_minutes ?? 15);
+
+                    if ((string) $matchedAttendance->status === 'late' || (int) ($matchedAttendance->late_minutes ?? 0) > 0) {
+                        $isLate = true;
+                        $lateMinutes = max(1, (int) ($matchedAttendance->late_minutes ?? 0));
+                    } elseif ($effectiveStartDt !== null && $matchedAttendance->clock_in_at !== null) {
+                        $clockInWib = Carbon::parse($matchedAttendance->clock_in_at)->timezone('Asia/Jakarta');
+                        if ($clockInWib->greaterThan($effectiveStartDt->copy()->addMinutes($graceMinutes))) {
+                            $isLate = true;
+                            $lateMinutes = (int) $effectiveStartDt->diffInMinutes($clockInWib);
+                        }
+                    }
+
+                    if ($matchedAttendance->clock_in_at !== null
+                        && $matchedAttendance->clock_out_at === null
+                        && $effectiveEndDt !== null
+                        && $nowWib->greaterThan($effectiveEndDt->copy()->addHours(12))) {
+                        $isMissingClockOut = true;
+                    }
+                }
+
+                $payload['has_attendance'] = $hasAttendance;
+                $payload['is_late'] = $isLate;
+                $payload['late_minutes'] = $lateMinutes;
+                $payload['is_missing_clock_out'] = $isMissingClockOut;
+                $payload['is_mangkir'] = $isPastDate
+                    && ! $isOffOrLeave
+                    && $ws->status !== 'pending_delete'
+                    && ! $hasAttendance;
 
                 // Hitung statistik publikasi untuk bulan aktif
                 if ($inCurrentMonth) {
@@ -478,6 +591,7 @@ class RosterController extends Controller
                 'id' => $emp->id,
                 'uuid' => $emp->uuid,
                 'name' => $emp->user?->name ?? 'Employee #'.$emp->id,
+                'avatar_url' => $emp->user?->avatar_src,
                 'position' => $emp->position,
                 'department_id' => $emp->department_id,
                 'department_code' => $emp->department?->code ?? '-',
@@ -489,7 +603,7 @@ class RosterController extends Controller
                     'name' => $t->name,
                     'badge_color' => $t->badge_color,
                 ])->values()->all(),
-                'is_mod_eligible' => $emp->tags->contains('code', 'MOD_ELIGIBLE'),
+                'is_mod_eligible' => $emp->hasTag('MOD_ELIGIBLE'),
             ];
         }
 
@@ -524,12 +638,14 @@ class RosterController extends Controller
             'grace_period_minutes' => (int) $s->grace_period_minutes,
             'duration_hours' => $s->getDurationInHours(),
             'color_badge' => $s->color_badge,
+            'is_auto_assignable' => (bool) $s->is_auto_assignable,
         ])->values()->all();
 
         $canEdit = $this->canMutateRoster($actor);
         if ($actor->isSupervisorOrManager() && $selectedDepartmentId !== null && (int) $selectedDepartmentId !== (int) $actor->employee?->department_id) {
             $canEdit = false;
         }
+        $canDeleteShift = $actor->isAdminOrAbove();
         $rosterStatus = ($draftCount === 0 && $pendingDeleteCount === 0 && $publishedCount > 0) ? 'published' : 'draft';
 
         return view('roster.index', compact(
@@ -543,6 +659,10 @@ class RosterController extends Controller
             'canViewAllDepartments',
             'hasViewAllTag',
             'modOnly',
+            'companyTags',
+            'selectedTagId',
+            'selectedTagIds',
+            'tagFilterOptions',
             'employees',
             'employeesPayload',
             'shifts',
@@ -553,11 +673,13 @@ class RosterController extends Controller
             'formationByDate',
             'modAuditByDate',
             'approvedLeaveMap',
+            'attendancesByEmpAndDate',
             'draftCount',
             'publishedCount',
             'pendingDeleteCount',
             'rosterStatus',
-            'canEdit'
+            'canEdit',
+            'canDeleteShift'
         ));
     }
 
@@ -638,7 +760,7 @@ class RosterController extends Controller
         } elseif ($shift && $shift->code === 'MOD') {
             $modTag = Tag::withoutGlobalScopes()
                 ->where('company_id', $employee->company_id)
-                ->where('code', 'MOD_ELIGIBLE')
+                ->where(fn ($q) => $q->where('code', 'MOD_ELIGIBLE')->orWhere('system_code', 'MOD_ELIGIBLE'))
                 ->first();
             $dutyTagId = $modTag?->id;
         }

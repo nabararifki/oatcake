@@ -33,6 +33,7 @@ class Shift extends Model
         'grace_period_minutes',
         'color_badge',
         'is_active',
+        'is_auto_assignable',
     ];
 
     /**
@@ -46,6 +47,7 @@ class Shift extends Model
             'cross_day' => 'boolean',
             'grace_period_minutes' => 'integer',
             'is_active' => 'boolean',
+            'is_auto_assignable' => 'boolean',
         ];
     }
 

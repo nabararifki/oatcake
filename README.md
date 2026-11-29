@@ -4,12 +4,12 @@
 
 # OATCAKE
 
-![Version](https://img.shields.io/badge/version-v1.1.0-004F9F?style=flat-square)
+![Version](https://img.shields.io/badge/version-v1.2.0-004F9F?style=flat-square)
 ![Laravel](https://img.shields.io/badge/Laravel-12-FF2D20?style=flat-square)
 ![PHP](https://img.shields.io/badge/PHP-8.4%2B-777BB4?style=flat-square)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-336791?style=flat-square)
 
-**Hospitality HRIS & 24-Hour Roster Scheduling Platform — `v1.1.0`**
+**Hospitality HRIS & 24-Hour Roster Scheduling Platform — `v1.2.0`**
 
 OATCAKE adalah platform manajemen SDM dan penjadwalan rotasi kerja 24 jam non-stop yang dirancang khusus untuk operasional industri perhotelan dan resort berskala enterprise.
 
@@ -17,9 +17,9 @@ OATCAKE adalah platform manajemen SDM dan penjadwalan rotasi kerja 24 jam non-st
 
 ## Fitur Unggulan
 
-- **Multi-Tenant Enterprise & 5-Tier RBAC (*Strict Zero NIK*)**: Isolasi data penuh antar properti hotel dengan *branding* aksen dinamis berkontras WCAG AA, autentikasi ganda (*Google OAuth 2.0* & kredensial internal) dengan registrasi publik tertutup, serta kontrol akses 5 tingkat (*Super Admin*, *Corporate Executive*, *HR Admin*, *Department Manager*, *Staff*).
-- **24-Hour Gantt Roster & Split-Shift Engine**: Matriks penjadwalan rotasi 31 hari *dual-axis sticky* berbasis InteractJS (*drag-and-drop*, *resize* 15 menit, geser balok utuh, lintas tengah malam, dan *split-shift* dalam 1 hari) yang ramah layar sentuh mobile, lengkap dengan deteksi *turnaround* $< 8$ jam, celah formasi 24 jam, pemantauan MOD, serta siklus draf/publikasi/rollback.
-- **Presensi Geospasial, Swafoto WebP & Kebijakan Jadwal**: Validasi lokasi real-time berbasis radius Haversine (termasuk presensi dinas luar dengan inspeksi peta Leaflet.js), swafoto wajib kamera depan yang dikompresi otomatis ke WebP ($\le 250\text{ KB}$, sanitasi EXIF) sesuai kuota & retensi tenant, *Early Clock-Out Guard*, pelacakan hari libur (*Two-Phase DP Commit*), serta pengaturan toggle kebijakan presensi tanpa jadwal (`auto_assign_shift_on_clock_in`).
+- **Multi-Tenant Enterprise, *White-Labeling* & 6-Tier RBAC (*Strict Zero NIK*)**: Isolasi data penuh antar properti hotel dengan kustomisasi logo perusahaan dan avatar staf (pemotongan klien `Cropper.js` 1:1/fleksibel dan kompresi server WebP $\le 512\text{ px}$), *branding* aksen dinamis berkontras WCAG AA, autentikasi ganda (*Google OAuth 2.0* dengan proteksi avatar kustom & kredensial internal), serta kontrol akses berjenjang (*Super Admin*, *Super User*, *Admin HR*, *Manager*, *Admin Staff*, *User*).
+- **24-Hour Gantt Roster, Multi-Tag Filter & Anomali Presensi $O(1)$**: Matriks penjadwalan rotasi 31 hari *dual-axis sticky* berbasis InteractJS (*drag-and-drop*, *resize* 15 menit, mode kuas, lintas tengah malam, dan *split-shift*), filter modal *multi-select* berbasis 7 *System Tags* terproteksi (`OJT`, `HOD`, `MOD_ELIGIBLE`, `DW`, `CAS`, `VIEW_ALL_SCHEDULES`, `VIEW_ALL_ATTENDANCES`), aturan *auto-assign* master shift, serta deteksi visual **Terlambat**, **Lupa Absen Pulang**, dan **Mangkir** tanpa N+1 *query*.
+- **Presensi Geospasial, Geofence Clock-Out & Swafoto WebP**: Validasi lokasi real-time berbasis radius Haversine pada saat *Clock-In* maupun *Clock-Out* (Opsi B `pending_verification` & *fail-safe* GPS), swafoto kamera depan berpanduan *overlay* bersih yang dikompresi otomatis ke WebP ($\le 250\text{ KB}$, sanitasi EXIF) sesuai kuota & retensi tenant, *Early Clock-Out Guard*, pelacakan hari libur (*Two-Phase DP Commit*), serta pengaturan toggle kebijakan presensi tanpa jadwal (`auto_assign_shift_on_clock_in`).
 - **Manajemen Cuti, Buku Besar Append-Only (FIFO) & Persetujuan 2-Tier**: Pengajuan cuti terintegrasi kalender roster dengan satuan hari bilangan bulat (*integer days*), buku besar saldo *append-only* berkekuatan *row-level lock* (deplesi FIFO berdasar tanggal kedaluwarsa), persetujuan berjenjang Manajer $\rightarrow$ HR, penguncian otomatis jadwal `LEAVE:` pada roster, serta *append-only refund* saat pengeditan/pembatalan.
 - **SPK Metode SMART & Mode Debug Simulator**: Mesin pendukung keputusan berbasis 5 kriteria telemetri kuantitatif (`C1`–`C5`), pembobotan dinamis per departemen, evaluasi mandiri (**Mode B**) dan pemeringkatan kandidat bentrok (**Mode A**), dilengkapi konsol **Mode Debug & What-If Simulator** khusus *Super Admin*.
 - **Progressive Web App (PWA) & Web Push Real-Time (VAPID)**: Dapat diinstal sebagai aplikasi mandiri lengkap dengan mekanisme panduan HTTP non-HTTPS, *Service Worker* multi-tier beserta *Offline Snapshot* jadwal 14 hari & saldo cuti, serta pusat notifikasi real-time terenkripsi RFC 8291/8292 melalui PHP OpenSSL P-256 tanpa dependensi pihak ketiga eksternal.
@@ -33,7 +33,7 @@ OATCAKE adalah platform manajemen SDM dan penjadwalan rotasi kerja 24 jam non-st
 
 - **Backend**: Laravel 12 & PHP 8.4+ (OpenSSL Web Push RFC 8291/8292)
 - **Database**: PostgreSQL 18 (`JSONB` + Indeks `GIN` & Indeks Komposit)
-- **Frontend & PWA**: Tailwind CSS, Alpine.js, InteractJS, Leaflet.js, Service Worker & Web App Manifest
+- **Frontend & PWA**: Tailwind CSS, Alpine.js, InteractJS, Leaflet.js, Cropper.js, Service Worker & Web App Manifest
 - **Image Processing**: Intervention Image v4 (kompresi WebP & sanitasi EXIF)
 - **Autentikasi**: Laravel Socialite (Google OAuth 2.0) & Session Guard
 
@@ -87,7 +87,7 @@ OATCAKE adalah platform manajemen SDM dan penjadwalan rotasi kerja 24 jam non-st
 
 ## Pengujian
 
-Jalankan seluruh rangkaian pengujian otomatis (**271 pengujian / 7.881 asersi**):
+Jalankan seluruh rangkaian pengujian otomatis (**297 pengujian / 8.446 asersi**):
 
 ```bash
 php artisan test
@@ -97,6 +97,9 @@ Contoh eksekusi pengujian berdasarkan domain modul utama:
 ```bash
 # Autentikasi, RBAC & Kepatuhan Tema WCAG AA
 php artisan test --filter "DualAuthenticationTest|RoleAwareLayoutAndPolicyTest|AccentTest|LangParityTest"
+
+# Rilis v1.2.0 (Branding WebP, System Tags, Geofence Clock-Out, Cropper.js & Roster Anomalies)
+php artisan test --filter "V12Phase1Test|V12Phase2Test|V12Phase25Test|V12Phase3Test|V12Phase4Test|V12Phase5Test|V12Phase6Test"
 
 # Roster 24 Jam & Jadwal Dashboard
 php artisan test --filter "RosterInteractionTest|RosterBusinessLogicTest|DashboardScheduleTest|StaffProvisioningTest"

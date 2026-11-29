@@ -23,9 +23,18 @@ class Tag extends Model
         'uuid',
         'company_id',
         'code',
+        'system_code',
         'name',
         'badge_color',
     ];
+
+    /**
+     * Determine whether this tag is a protected system tag.
+     */
+    public function isSystemTag(): bool
+    {
+        return $this->system_code !== null && trim($this->system_code) !== '';
+    }
 
     /**
      * Get the columns that should receive a unique identifier.

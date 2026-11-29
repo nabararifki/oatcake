@@ -125,12 +125,17 @@ class CompanyBackupRestoreTest extends TestCase
             'is_active' => true,
         ]);
 
-        $tagModA = Tag::create([
-            'company_id' => $companyA->id,
-            'code' => 'MOD_ELIGIBLE',
-            'name' => 'Manager on Duty',
-            'badge_color' => '#D97706',
-        ]);
+        $tagModA = Tag::updateOrCreate(
+            [
+                'company_id' => $companyA->id,
+                'code' => 'MOD_ELIGIBLE',
+            ],
+            [
+                'system_code' => 'MOD_ELIGIBLE',
+                'name' => 'Manager on Duty',
+                'badge_color' => '#D97706',
+            ]
+        );
 
         $holidayA = PublicHoliday::create([
             'company_id' => $companyA->id,

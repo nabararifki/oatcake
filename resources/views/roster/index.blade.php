@@ -238,15 +238,28 @@
                     @endif
                 </div>
 
-                <!-- Sisi Kanan: Kontrol Publikasi, Filter MOD, dan Status Sinkronisasi -->
+                <!-- Sisi Kanan: Kontrol Publikasi, Filter Tag Dinamis, dan Status Sinkronisasi -->
                 <div class="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto text-2xs">
-                    <!-- Toggle Filter MOD -->
+                    <!-- Filter Tag Karyawan Dinamis (Modal Multi-Select) -->
+                    @php
+                        $selectedTagCount = count($selectedTagIds ?? []);
+                    @endphp
                     <button type="button"
-                            @click="modOnly = !modOnly"
-                            :class="modOnly ? 'bg-amber-500 text-white font-bold ring-2 ring-amber-500/50' : 'bg-surface-muted text-ink-muted hover:text-ink'"
-                            class="px-2 py-1 rounded-md text-2xs font-semibold ring-1 ring-inset ring-line flex items-center gap-1.5 transition-all cursor-pointer shrink-0">
-                        <span class="h-1.5 w-1.5 rounded-full shrink-0" :class="modOnly ? 'bg-white' : 'bg-amber-500'"></span>
-                        <span>{{ __('roster.mod_filter_label') }}</span>
+                            id="roster-tag-filter"
+                            @click="$dispatch('open-modal', 'roster-tag-filter-modal')"
+                            class="inline-flex items-center justify-between gap-2 px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl border text-2xs sm:text-xs font-semibold shadow-sm transition-colors cursor-pointer shrink-0 {{ $selectedTagCount > 0 ? 'border-accent bg-accent/10 text-accent hover:bg-accent/15' : 'border-line bg-surface hover:bg-surface-muted text-ink' }}">
+                        <span class="inline-flex items-center gap-1.5 min-w-0">
+                            <svg class="w-3.5 h-3.5 shrink-0 {{ $selectedTagCount > 0 ? 'text-accent' : 'text-ink-muted' }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3z" />
+                                <path d="M6 6h.008v.008H6V6z" />
+                            </svg>
+                            <span class="truncate">
+                                {{ $selectedTagCount > 0 ? __('roster.tag_filter_selected_count', ['count' => $selectedTagCount]) : __('roster.tag_filter_all') }}
+                            </span>
+                        </span>
+                        <svg class="w-3.5 h-3.5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                        </svg>
                     </button>
 
                     <!-- Tombol Batalkan Ubahan Draft & Publikasikan Roster -->
@@ -376,7 +389,11 @@
                                             </span>
                                         @endif
 
-                                        @if ($modOnly)
+                                        @if (! empty($selectedTagIds))
+                                            @foreach ($selectedTagIds as $tid)
+                                                <input type="hidden" name="tag_ids[]" value="{{ $tid }}" />
+                                            @endforeach
+                                        @elseif ($modOnly)
                                             <input type="hidden" name="mod_only" value="1" />
                                         @endif
                                     </form>
@@ -536,20 +553,29 @@
 
                     <tbody class="o-roster-tbody divide-y divide-line/70">
                         @forelse ($employees as $emp)
-                            <tr x-show="!modOnly || {{ $emp->tags->contains('code', 'MOD_ELIGIBLE') ? 'true' : 'false' }}"
-                                class="hover:bg-surface-muted/30 transition-colors group">
+                            <tr class="hover:bg-surface-muted/30 transition-colors group">
                                 <!-- Kolom Data Pegawai Sticky (Left-Axis: z-10, Mendukung Collapsible Rail Mode) -->
                                 <td :class="staffColumnCollapsed ? 'w-14 sm:w-16 min-w-[3.5rem] sm:min-w-[4rem] max-w-[3.5rem] sm:max-w-[4rem] px-1.5' : 'w-56 sm:w-64 min-w-[14rem] sm:min-w-[16rem] max-w-[14rem] sm:max-w-[16rem] px-3'"
                                     class="o-roster-emp-col sticky left-0 z-10 bg-surface border-b border-r border-line py-1.5 align-middle shadow-2xs transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden shrink-0">
                                     <div class="flex items-center justify-between gap-2" :class="staffColumnCollapsed ? 'justify-center' : ''">
                                         <div class="flex items-center gap-2 min-w-0" :class="staffColumnCollapsed ? 'justify-center' : 'flex-1'">
                                             <!-- Avatar Bulat Pegawai dengan Tooltip Nama Saat Mode Collapsed -->
+                                            @php
+                                                $empAvatar = $emp->user?->avatar_src;
+                                            @endphp
                                             <div class="relative group/emp shrink-0"
                                                  title="{{ $emp->user?->name ?? '-' }} ({{ $emp->department?->code ?? '-' }} • {{ $emp->position }})">
-                                                <div class="h-7 w-7 rounded-full flex items-center justify-center text-2xs font-bold text-accent-fg shrink-0 shadow-2xs"
-                                                     style="background-color: var(--primary-accent);">
-                                                    {{ strtoupper(substr($emp->user?->name ?? 'E', 0, 1)) }}
-                                                </div>
+                                                @if ($empAvatar)
+                                                    <img src="{{ $empAvatar }}"
+                                                         alt="{{ $emp->user?->name ?? '-' }}"
+                                                         loading="lazy"
+                                                         class="h-7 w-7 rounded-full object-cover border border-line shrink-0 shadow-2xs" />
+                                                @else
+                                                    <div class="h-7 w-7 rounded-full flex items-center justify-center text-2xs font-bold text-accent-fg shrink-0 shadow-2xs"
+                                                         style="background-color: var(--primary-accent);">
+                                                        {{ strtoupper(substr($emp->user?->name ?? 'E', 0, 1)) }}
+                                                    </div>
+                                                @endif
                                             </div>
 
                                             <div x-show="!staffColumnCollapsed"
@@ -567,7 +593,7 @@
                                                     <span class="text-[9px] font-mono font-semibold px-1 rounded bg-surface-muted text-ink-muted ring-1 ring-inset ring-line shrink-0">
                                                         {{ $emp->department?->code ?? '-' }}
                                                     </span>
-                                                    @if ($emp->tags->contains('code', 'MOD_ELIGIBLE'))
+                                                    @if ($emp->hasTag('MOD_ELIGIBLE'))
                                                         <span class="text-[9px] font-bold px-1 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 ring-1 ring-inset ring-amber-500/30 shrink-0"
                                                               title="{{ __('roster.tag_desc_mod_eligible') }}">
                                                             {{ __('roster.duty_mod_badge') }}
@@ -717,7 +743,7 @@
                                                          @if ($canEdit)
                                                              @click="if ($el.dataset.justSlid === '1') return; if (activePaintShiftId !== null) { handleCellClick({{ $emp->id }}, '{{ $d['date'] }}', $event); return; } if (sched.is_leave_locked) return; if (sched.status === 'pending_delete') { restoreScheduleById({{ $emp->id }}, '{{ $d['date'] }}', sched.id, $event); } else { selectedSchedule = schedule; toggleScheduleMenu(sched.id, $event); }"
                                                          @endif
-                                                         :title="sched.is_leave_locked ? ((sched.leave_remarks || sched.notes) + ' — {{ __('roster.leave_locked_tooltip') }}') : (sched.status === 'pending_delete' ? '{{ __('roster.pending_delete_badge') }}' : (sched.shift_name + ' (' + formatTimeShort(sched.effective_start_time) + ' – ' + formatTimeShort(sched.effective_end_time) + ')'))"
+                                                         :title="sched.is_leave_locked ? ((sched.leave_remarks || sched.notes) + ' — {{ __('roster.leave_locked_tooltip') }}') : (sched.status === 'pending_delete' ? '{{ __('roster.pending_delete_badge') }}' : ((sched.is_mangkir ? '{{ __('roster.mangkir_tooltip') }} — ' : '') + (sched.is_missing_clock_out ? '{{ __('roster.missing_clock_out_tooltip') }} — ' : '') + (sched.is_late ? '{{ __('roster.late_tooltip') }} — ' : '') + sched.shift_name + ' (' + formatTimeShort(sched.effective_start_time) + ' – ' + formatTimeShort(sched.effective_end_time) + ')'))"
                                                          class="o-shift-pill o-shift-pill-resizable group group/pill absolute top-0 bottom-0 rounded-md px-1.5 py-0.5 flex flex-col justify-between overflow-hidden transition-all duration-300 ease-in-out hover:z-20 touch-none"
                                                          :class="[
                                                              sched.is_leave_locked
@@ -727,6 +753,9 @@
                                                                      : (sched.status === 'draft'
                                                                          ? 'opacity-70 dark:opacity-65 border-dashed border border-amber-400/70 text-white cursor-grab active:cursor-grabbing'
                                                                          : 'opacity-100 shadow-sm border-solid border border-line-strong text-white cursor-grab active:cursor-grabbing')),
+                                                             sched.is_mangkir ? 'line-through border-red-500 text-red-500 ring-2 ring-red-500/80' : '',
+                                                             sched.is_missing_clock_out ? 'opacity-75 grayscale-[35%] border-dashed border-2 border-amber-300/90' : '',
+                                                             sched.is_late && !sched.is_missing_clock_out ? 'ring-1 ring-amber-400/90' : '',
                                                              sched.has_turnaround_warning && sched.status !== 'pending_delete' ? 'ring-2 ring-amber-400 dark:ring-amber-300' : '',
                                                              selectedSchedule && Number(selectedSchedule.id) === Number(sched.id) ? 'ring-2 ring-white shadow-lg z-20' : '',
                                                              isCrossDaySchedule(sched) ? 'border-r-4 border-r-amber-300 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(255,255,255,0.16)_6px,rgba(255,255,255,0.16)_12px)]' : ''
@@ -783,7 +812,36 @@
                                                                     </span>
                                                                 </template>
                                                                 <template x-if="!sched.is_leave_locked">
-                                                                    <span class="text-[11px] font-bold tracking-tight leading-none truncate" x-text="sched.shift_code"></span>
+                                                                    <span class="text-[11px] font-bold tracking-tight leading-none truncate"
+                                                                          :class="sched.is_mangkir ? 'line-through text-red-500 font-extrabold' : ''"
+                                                                          x-text="sched.shift_code"></span>
+                                                                </template>
+
+                                                                <template x-if="sched.is_mangkir">
+                                                                    <span class="inline-flex items-center p-0.5 rounded bg-surface/95 text-red-500 border border-red-500/50 leading-none shrink-0"
+                                                                          title="{{ __('roster.mangkir_tooltip') }}">
+                                                                        <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                            <path d="M6 18L18 6M6 6l12 12" />
+                                                                        </svg>
+                                                                    </span>
+                                                                </template>
+
+                                                                <template x-if="sched.is_late">
+                                                                    <span class="inline-flex items-center p-0.5 rounded bg-amber-400 text-zinc-950 leading-none shrink-0"
+                                                                          :title="'{{ __('roster.late_tooltip') }}' + (sched.late_minutes ? ' (' + sched.late_minutes + 'm)' : '')">
+                                                                        <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                            <path d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                                                                        </svg>
+                                                                    </span>
+                                                                </template>
+
+                                                                <template x-if="sched.is_missing_clock_out">
+                                                                    <span class="inline-flex items-center p-0.5 rounded bg-zinc-200/90 dark:bg-zinc-700/90 text-zinc-800 dark:text-zinc-100 leading-none shrink-0"
+                                                                          title="{{ __('roster.missing_clock_out_tooltip') }}">
+                                                                        <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                            <path d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9 5.25h.008v.008H12v-.008z" />
+                                                                        </svg>
+                                                                    </span>
                                                                 </template>
 
                                                                 <template x-if="sched.has_turnaround_warning && sched.status !== 'pending_delete' && !sched.is_leave_locked">
@@ -969,6 +1027,72 @@
                 </div>
             </div>
 
+            <!-- Modal Filter Multi-Select Tag Karyawan -->
+            <x-ui.modal name="roster-tag-filter-modal" :title="__('roster.tag_filter_modal_title')" maxWidth="md">
+                <form method="GET" action="{{ route('roster.index') }}" class="space-y-4">
+                    <input type="hidden" name="month" value="{{ $month }}" />
+                    <input type="hidden" name="year" value="{{ $year }}" />
+                    @if ($selectedDepartmentId !== null)
+                        <input type="hidden" name="department_id" value="{{ $selectedDepartmentId }}" />
+                    @endif
+
+                    <p class="text-xs text-ink-muted leading-relaxed">
+                        {{ __('roster.tag_filter_modal_desc') }}
+                    </p>
+
+                    @if ($companyTags->isEmpty())
+                        <div class="rounded-xl border border-dashed border-line px-4 py-6 text-center text-xs text-ink-muted">
+                            {{ __('roster.tag_filter_empty') }}
+                        </div>
+                    @else
+                        <div class="max-h-72 overflow-y-auto space-y-1.5 pr-1">
+                            @foreach ($companyTags as $tagOpt)
+                                @php
+                                    $isTagChecked = in_array($tagOpt->id, $selectedTagIds ?? [], true);
+                                @endphp
+                                <label class="flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 cursor-pointer transition-colors {{ $isTagChecked ? 'border-accent bg-accent/10' : 'border-line bg-surface hover:bg-surface-muted' }}">
+                                    <span class="flex items-center gap-2.5 min-w-0">
+                                        <input type="checkbox"
+                                               name="tag_ids[]"
+                                               value="{{ $tagOpt->id }}"
+                                               @checked($isTagChecked)
+                                               class="rounded border-line-strong bg-surface text-accent focus:ring-accent shrink-0" />
+                                        <span class="h-2.5 w-2.5 rounded-full shrink-0"
+                                              style="background-color: {{ $tagOpt->badge_color ?? '#64748B' }}"></span>
+                                        <span class="text-xs font-mono font-bold text-ink shrink-0">{{ $tagOpt->code }}</span>
+                                        <span class="text-xs font-medium text-ink truncate">{{ $tagOpt->name }}</span>
+                                    </span>
+                                    @if ($tagOpt->isSystemTag())
+                                        <span class="px-1.5 py-0.5 rounded bg-surface-muted border border-line text-[10px] font-semibold text-ink-muted shrink-0">
+                                            {{ __('roster.tag_filter_system_badge') }}
+                                        </span>
+                                    @endif
+                                </label>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-line">
+                        <a href="{{ route('roster.index', array_filter(['month' => $month, 'year' => $year, 'department_id' => $selectedDepartmentId], fn ($v) => $v !== null && $v !== '')) }}"
+                           class="px-3 py-1.5 rounded-lg text-xs font-semibold text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors">
+                            {{ __('roster.tag_filter_reset') }}
+                        </a>
+
+                        <div class="flex items-center gap-2">
+                            <button type="button"
+                                    @click="$dispatch('close-modal', 'roster-tag-filter-modal')"
+                                    class="px-4 py-2 rounded-xl border border-line bg-surface hover:bg-surface-muted text-ink text-xs font-medium transition-colors cursor-pointer">
+                                {{ __('common.cancel') }}
+                            </button>
+                            <button type="submit"
+                                    class="px-4 py-2 rounded-xl bg-accent text-accent-fg text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer">
+                                {{ __('roster.tag_filter_apply') }}
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </x-ui.modal>
+
             <!-- Modal Native HTML5 <dialog> Pengaturan Master Shift & Konfirmasi Batalkan Draf -->
             @if ($canEdit)
                 <x-ui.modal name="discard-drafts-modal" :title="__('roster.modal_discard_title')" maxWidth="md">
@@ -1028,13 +1152,20 @@
                             <div class="flex items-center justify-between">
                                 <h4 class="text-xs font-bold text-ink">{{ __('roster.add_shift_btn') }}</h4>
                                 <button type="button"
-                                        @click="showNewShiftForm = false"
+                                        @click="showNewShiftForm = false; newShiftError = ''"
                                         class="text-2xs font-semibold text-ink-muted hover:text-ink cursor-pointer">
                                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                         <path d="M6 18L18 6M6 6l12 12" />
                                     </svg>
                                 </button>
                             </div>
+
+                            <template x-if="newShiftError">
+                                <div role="alert"
+                                     class="px-3 py-2 rounded-lg bg-red-500/15 border border-red-500/30 text-red-700 dark:text-red-300 text-xs font-medium"
+                                     x-text="newShiftError"></div>
+                            </template>
+
                             <div class="grid grid-cols-2 sm:grid-cols-6 gap-2.5 items-end">
                                 <div>
                                     <label class="block text-[10px] font-semibold uppercase text-ink-muted mb-1">{{ __('roster.shift_code_col') }}</label>
@@ -1081,7 +1212,14 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="flex justify-end gap-2 pt-1">
+                            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                <label for="new-shift-auto-assignable" class="inline-flex items-center gap-2 text-xs font-medium text-ink cursor-pointer select-none">
+                                    <input id="new-shift-auto-assignable"
+                                           type="checkbox"
+                                           x-model="newShift.is_auto_assignable"
+                                           class="rounded border-line-strong bg-surface text-accent focus:ring-accent" />
+                                    <span>{{ __('roster.shift_auto_assignable_label') }}</span>
+                                </label>
                                 <button type="button"
                                         @click="createMasterShift()"
                                         :disabled="creatingShift"
@@ -1112,7 +1250,14 @@
                                                       :style="'background-color: ' + (shiftItem.color_badge || '#004F9F')"
                                                       x-text="shiftItem.code"></span>
                                             </td>
-                                            <td class="text-xs font-medium text-ink" x-text="shiftItem.name"></td>
+                                            <td class="text-xs font-medium text-ink">
+                                                <span x-text="shiftItem.name"></span>
+                                                <template x-if="shiftItem.is_auto_assignable">
+                                                    <span class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
+                                                        {{ __('roster.shift_auto_assignable_badge') }}
+                                                    </span>
+                                                </template>
+                                            </td>
                                             <td class="text-xs font-mono text-ink-muted" x-text="formatTimeShort(shiftItem.start_time)"></td>
                                             <td class="text-xs font-mono text-ink-muted" x-text="formatTimeShort(shiftItem.end_time)"></td>
                                             <td class="text-xs font-mono text-ink-muted" x-text="(shiftItem.grace_period_minutes ?? 15) + 'm'"></td>
@@ -1127,11 +1272,13 @@
                                                             class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-line bg-surface hover:bg-surface-muted text-ink text-2xs font-semibold transition-colors cursor-pointer">
                                                         <span>{{ __('roster.btn_edit_shift') }}</span>
                                                     </button>
-                                                    <button type="button"
-                                                            @click="openDeleteShiftModal(shiftItem)"
-                                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-red-500/25 bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 text-2xs font-semibold transition-colors cursor-pointer">
-                                                        <span>{{ __('roster.btn_delete_shift') }}</span>
-                                                    </button>
+                                                    @if ($canDeleteShift ?? false)
+                                                        <button type="button"
+                                                                @click="openDeleteShiftModal(shiftItem)"
+                                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-red-500/25 bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 text-2xs font-semibold transition-colors cursor-pointer">
+                                                            <span>{{ __('roster.btn_delete_shift') }}</span>
+                                                        </button>
+                                                    @endif
                                                 </div>
                                             </td>
                                         </tr>
@@ -1224,6 +1371,14 @@
                                        class="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
                             </div>
                         </div>
+
+                        <label for="edit-shift-auto-assignable" class="inline-flex items-center gap-2 text-xs font-medium text-ink cursor-pointer select-none">
+                            <input id="edit-shift-auto-assignable"
+                                   type="checkbox"
+                                   x-model="editingShift.is_auto_assignable"
+                                   class="rounded border-line-strong bg-surface text-accent focus:ring-accent" />
+                            <span>{{ __('roster.shift_auto_assignable_label') }}</span>
+                        </label>
 
                         <div class="flex items-center justify-end gap-2 pt-3 border-t border-line">
                             <button type="button"

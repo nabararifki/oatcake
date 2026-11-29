@@ -19,6 +19,7 @@
         "vite": "^7.0.7"
     },
     "dependencies": {
+        "cropperjs": "^1.7.0",
         "interactjs": "^1.10.28",
         "leaflet": "^1.9.4"
     }
