@@ -416,14 +416,14 @@
                         <label class="block text-xs font-semibold text-ink">{{ __('attendance.col_clock_in') }}</label>
                         <input type="datetime-local" step="1" x-model="edit.clockIn" required
                                class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
-                        <input type="hidden" name="clock_in_at" :value="edit.clockIn ? edit.clockIn.replace('T', ' ') : ''" />
+                        <input type="hidden" name="clock_in_at" :value="edit.clockIn ? (edit.clockIn.length === 16 ? edit.clockIn.replace('T', ' ') + ':00' : edit.clockIn.replace('T', ' ')) : ''" />
                     </div>
 
                     <div class="space-y-1.5">
                         <label class="block text-xs font-semibold text-ink">{{ __('attendance.col_clock_out') }}</label>
                         <input type="datetime-local" step="1" x-model="edit.clockOut"
                                class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
-                        <input type="hidden" name="clock_out_at" :value="edit.clockOut ? edit.clockOut.replace('T', ' ') : ''" />
+                        <input type="hidden" name="clock_out_at" :value="edit.clockOut ? (edit.clockOut.length === 16 ? edit.clockOut.replace('T', ' ') + ':00' : edit.clockOut.replace('T', ' ')) : ''" />
                     </div>
 
                     <div class="space-y-1.5">

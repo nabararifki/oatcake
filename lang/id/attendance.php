@@ -23,6 +23,7 @@ return [
     'err_no_employee_profile'     => 'Akun Anda tidak terhubung dengan profil kepegawaian aktif.',
     'err_unauthorized_self_only'  => 'Akses ditolak: Anda hanya diizinkan melakukan presensi untuk diri sendiri.',
     'err_already_clocked_in'      => 'Anda sudah melakukan Clock-In aktif yang belum di-Clock-Out.',
+    'err_already_completed_schedule' => 'Presensi untuk jadwal shift aktif hari ini sudah tercatat selesai.',
     'err_no_active_clock_in'      => 'Tidak ditemukan sesi Clock-In aktif untuk dilakukan Clock-Out.',
     'btn_outside_attendance'      => 'Ajukan Presensi Dinas Luar',
     'modal_outside_title'         => 'Formulir Presensi Dinas Luar',

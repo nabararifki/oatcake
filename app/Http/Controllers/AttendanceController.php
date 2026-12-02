@@ -382,6 +382,17 @@ class AttendanceController extends Controller
             ], 422);
         }
 
+        if (
+            $preResolvedSchedule !== null
+            && ! $preResolvedSchedule->isOff()
+            && $this->geofenceService->hasExistingAttendanceForSchedule($employee, $preResolvedSchedule)
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => __('attendance.err_already_completed_schedule'),
+            ], 422);
+        }
+
         try {
             $clockInPhotoPath = $this->photoService->processAndStore(
                 $request->file('photo'),
@@ -509,6 +520,17 @@ class AttendanceController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => __('attendance.unscheduled_clock_in_disabled'),
+            ], 422);
+        }
+
+        if (
+            $preResolvedSchedule !== null
+            && ! $preResolvedSchedule->isOff()
+            && $this->geofenceService->hasExistingAttendanceForSchedule($employee, $preResolvedSchedule)
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => __('attendance.err_already_completed_schedule'),
             ], 422);
         }
 
@@ -782,6 +804,13 @@ class AttendanceController extends Controller
     public function update(Request $request, Attendance $attendance): JsonResponse|RedirectResponse
     {
         Gate::authorize('update', $attendance);
+
+        foreach (['clock_in_at', 'clock_out_at'] as $field) {
+            $val = $request->input($field);
+            if (is_string($val) && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', trim($val)) === 1) {
+                $request->merge([$field => trim($val) . ':00']);
+            }
+        }
 
         $validated = $request->validate([
             'clock_in_at' => ['required', 'date_format:Y-m-d H:i:s'],

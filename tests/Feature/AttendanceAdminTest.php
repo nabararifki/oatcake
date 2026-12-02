@@ -14,6 +14,7 @@ use Database\Seeders\CompanySeeder;
 use Database\Seeders\NovotelOrganizationSeeder;
 use Database\Seeders\NovotelShiftSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -214,5 +215,79 @@ class AttendanceAdminTest extends TestCase
         $this->actingAs($manager)->get(route('attendance.index'))
             ->assertOk()
             ->assertDontSee('edit-attendance-modal', false);
+    }
+
+    /**
+     * Skenario 5 (v1.2.4): Super User memiliki otorisasi darurat untuk mengedit/memperbarui/menghapus
+     * data presensi di perusahaannya sendiri, namun tetap terblokir lintas tenant (Multi-Tenant Guard).
+     */
+    public function test_scenario_5_super_user_can_override_own_company_attendance_but_is_blocked_cross_tenant(): void
+    {
+        $ownSuperUser = $this->makeUser('su.own', 'super_user');
+
+        $this->assertTrue(Gate::forUser($ownSuperUser)->allows('update', $this->attendance));
+        $this->assertTrue(Gate::forUser($ownSuperUser)->allows('edit', $this->attendance));
+        $this->assertTrue(Gate::forUser($ownSuperUser)->allows('delete', $this->attendance));
+
+        // Pastikan tombol & modal edit muncul untuk super_user pada halaman /attendance
+        $this->actingAs($ownSuperUser)->get(route('attendance.index', [
+            'date_from' => '2026-11-01',
+            'date_to' => '2026-11-30',
+        ]))
+            ->assertOk()
+            ->assertSee('edit-attendance-modal', false)
+            ->assertSee('delete-attendance-modal', false);
+
+        // Intervensi darurat jam clock-out (termasuk format Y-m-d H:i dari input datetime-local)
+        $this->actingAs($ownSuperUser)
+            ->putJson(route('attendance.update', $this->attendance->uuid), $this->payload([
+                'clock_in_at' => '2026-11-04 07:00',
+                'clock_out_at' => '2026-11-04 15:10',
+                'status' => 'on_time',
+                'notes' => 'Emergency override oleh Super User',
+            ]))
+            ->assertOk()
+            ->assertJson(['success' => true, 'data' => ['status' => 'on_time']]);
+
+        $fresh = $this->attendance->fresh();
+        $this->assertSame('15:10:00', $fresh->clock_out_at->timezone('Asia/Jakarta')->format('H:i:s'));
+        $this->assertStringContainsString('Emergency override oleh Super User', $fresh->notes);
+
+        // Multi-Tenant Guard: super_user perusahaan B WAJIB ditolak (403) pada presensi perusahaan A
+        $otherCompany = Company::create([
+            'code' => 'OTHER-RESORT',
+            'name' => 'Other Resort',
+            'latitude' => -6.2,
+            'longitude' => 106.8,
+        ]);
+        $foreignSuperUser = $this->makeUser('su.foreign', 'super_user', $otherCompany);
+
+        $this->assertFalse(Gate::forUser($foreignSuperUser)->allows('update', $this->attendance));
+        $this->assertFalse(Gate::forUser($foreignSuperUser)->allows('edit', $this->attendance));
+        $this->assertFalse(Gate::forUser($foreignSuperUser)->allows('delete', $this->attendance));
+
+        $this->actingAs($foreignSuperUser)
+            ->putJson(route('attendance.update', $this->attendance->uuid), $this->payload())
+            ->assertForbidden();
+
+        $this->actingAs($foreignSuperUser)
+            ->deleteJson(route('attendance.destroy', $this->attendance->uuid))
+            ->assertForbidden();
+
+        // Akun super_user nonaktif juga ditolak (403)
+        $ownSuperUser->forceFill(['is_active' => false])->save();
+        $this->assertFalse(Gate::forUser($ownSuperUser)->allows('update', $this->attendance));
+        $this->actingAs($ownSuperUser)
+            ->putJson(route('attendance.update', $this->attendance->uuid), $this->payload())
+            ->assertForbidden();
+
+        // Aktifkan kembali untuk menguji hak hapus darurat oleh super_user perusahaan sendiri
+        $ownSuperUser->forceFill(['is_active' => true])->save();
+        $this->actingAs($ownSuperUser)
+            ->deleteJson(route('attendance.destroy', $this->attendance->uuid))
+            ->assertOk()
+            ->assertJson(['success' => true]);
+
+        $this->assertDatabaseMissing('attendances', ['id' => $this->attendance->id]);
     }
 }

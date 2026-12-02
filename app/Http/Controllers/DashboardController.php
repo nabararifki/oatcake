@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Attendance;
 use App\Models\Company;
 use App\Models\Department;
 use App\Models\Employee;
@@ -15,7 +14,6 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -174,29 +172,9 @@ class DashboardController extends Controller
         }
 
         if (! $isSuperAdmin && $employee) {
-            $todayAttendance = Attendance::withoutGlobalScopes()
-                ->with(['workSchedule.shift'])
-                ->where('employee_id', $employee->id)
-                ->where('status', '!=', 'rejected')
-                ->whereNotNull('clock_in_at')
-                ->whereNull('clock_out_at')
-                ->latest('clock_in_at')
-                ->first();
-
-            if (! $todayAttendance) {
-                [$dayStart, $dayEnd] = $this->resolveDayClockInBounds($todayWib->toDateString(), $company);
-
-                $todayAttendance = Attendance::withoutGlobalScopes()
-                    ->with(['workSchedule.shift'])
-                    ->where('employee_id', $employee->id)
-                    ->where('status', '!=', 'rejected')
-                    ->whereBetween('clock_in_at', [$dayStart, $dayEnd])
-                    ->latest('clock_in_at')
-                    ->first();
-            }
-
             $todaySchedule = $this->geofenceService->resolveTodaySchedule($employee, $nowWib, false);
             $todaySessionsState = $this->geofenceService->resolveTodaySessionsState($employee, $nowWib);
+            $todayAttendance = $this->geofenceService->resolveTodayAttendance($employee, $nowWib, $todaySchedule);
         }
 
         $hasActiveScheduleToday = $employee !== null
@@ -360,28 +338,5 @@ class DashboardController extends Controller
         return redirect()
             ->route('dashboard')
             ->with('status', __('company.context_switched_successfully'));
-    }
-
-    /**
-     * Resolve timezone-safe clock_in_at boundaries for a calendar date in the active company's timezone.
-     *
-     * @return array{0: Carbon, 1: Carbon}
-     */
-    private function resolveDayClockInBounds(string $dateString, ?Company $company): array
-    {
-        $timezone = $company?->timezone ?: 'Asia/Jakarta';
-        $startUtc = Carbon::parse($dateString, $timezone)->startOfDay()->utc();
-        $endUtc = Carbon::parse($dateString, $timezone)->endOfDay()->utc();
-
-        if (DB::connection()->getDriverName() === 'pgsql') {
-            return [$startUtc, $endUtc];
-        }
-
-        $appTimezone = (string) config('app.timezone', 'Asia/Jakarta');
-
-        return [
-            $startUtc->copy()->timezone($appTimezone),
-            $endUtc->copy()->timezone($appTimezone),
-        ];
     }
 }

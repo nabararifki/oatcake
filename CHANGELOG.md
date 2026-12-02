@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.2.4] - 2026-12-02
+
+### Fixed
+- **Bugfix (Engine)**: Memperbaiki logika tumpang-tindih batas hari shift malam (*Night Shift Boundary Overlap*) agar staf yang absen pulang di pagi hari tetap bisa absen masuk pada malam harinya untuk jadwal hari yang sama.
+- **Bugfix (Security)**: Membuka otorisasi pembaruan dan perubahan data presensi bagi `super_user` untuk kebutuhan manipulasi/intervensi darurat operasional.
+
 ## [v1.2.3] - 2026-11-29
 
 ### Fixed

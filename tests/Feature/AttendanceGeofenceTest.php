@@ -624,5 +624,154 @@ class AttendanceGeofenceTest extends TestCase
             ->assertSee('15:00 WIB')
             ->assertSee('active:scale-[0.99]', false);
     }
+
+    /**
+     * Skenario 10 (v1.2.4): Batas shift malam (Night Shift Boundary) —
+     * Staf yang absen pulang pukul 07:00 pagi dari shift malam kemarin (D-1)
+     * tetap dapat absen masuk pukul 22:00 malam untuk shift malam hari ini (D).
+     */
+    public function test_scenario_10_night_shift_morning_clock_out_does_not_block_same_day_evening_clock_in(): void
+    {
+        $niShift = Shift::withoutGlobalScopes()
+            ->where('company_id', $this->company->id)
+            ->where('code', 'NI')
+            ->firstOrFail();
+
+        $yesterdaySchedule = WorkSchedule::withoutGlobalScopes()->create([
+            'company_id' => $this->company->id,
+            'employee_id' => $this->employee->id,
+            'shift_id' => $niShift->id,
+            'schedule_date' => '2026-11-11',
+            'status' => 'published',
+        ]);
+
+        $todaySchedule = WorkSchedule::withoutGlobalScopes()->create([
+            'company_id' => $this->company->id,
+            'employee_id' => $this->employee->id,
+            'shift_id' => $niShift->id,
+            'schedule_date' => '2026-11-12',
+            'status' => 'published',
+        ]);
+
+        // Kasus A: Clock-in kemarin 22:00, Clock-out pagi ini 07:00 (2026-11-12)
+        Carbon::setTestNow(Carbon::create(2026, 11, 11, 22, 0, 0, 'Asia/Jakarta'));
+        $this->actingAs($this->employee->user)->postJson(route('attendance.clockIn'), [
+            'latitude' => -7.9043753,
+            'longitude' => 110.0572110,
+            'photo' => UploadedFile::fake()->image('ni_day1_in.jpg'),
+        ])->assertOk()->assertJsonPath('data.work_schedule_id', $yesterdaySchedule->id);
+
+        Carbon::setTestNow(Carbon::create(2026, 11, 12, 7, 0, 0, 'Asia/Jakarta'));
+        $this->actingAs($this->employee->user)->postJson(route('attendance.clockOut'), [
+            'latitude' => -7.9043753,
+            'longitude' => 110.0572110,
+            'photo' => UploadedFile::fake()->image('ni_day1_out.jpg'),
+        ])->assertOk()->assertJsonPath('data.work_schedule_id', $yesterdaySchedule->id);
+
+        // Pukul 22:00 malam di tanggal fisik yang sama (2026-11-12):
+        // Dashboard TIDAK boleh menganggap shift hari ini sudah selesai dan tombol Clock-In harus tersedia
+        Carbon::setTestNow(Carbon::create(2026, 11, 12, 22, 0, 0, 'Asia/Jakarta'));
+
+        $this->actingAs($this->employee->user)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('hasCompletedToday: false', false)
+            ->assertSee(__('dashboard.clock_in_now'));
+
+        $clockInDay2 = $this->actingAs($this->employee->user)->postJson(route('attendance.clockIn'), [
+            'latitude' => -7.9043753,
+            'longitude' => 110.0572110,
+            'photo' => UploadedFile::fake()->image('ni_day2_in.jpg'),
+        ]);
+
+        $clockInDay2->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.work_schedule_id', $todaySchedule->id)
+            ->assertJsonPath('data.status', 'on_time');
+
+        $this->assertSame(
+            2,
+            Attendance::withoutGlobalScopes()->where('employee_id', $this->employee->id)->count()
+        );
+    }
+
+    /**
+     * Skenario 11 (v1.2.4): Kasus ekstrem — Shift malam D-1 baru di-Clock-In setelah lewat tengah malam
+     * (clock_in_at & clock_out_at keduanya jatuh di tanggal fisik D), lalu Clock-In lagi malam harinya untuk jadwal D,
+     * serta penjagaan anti-duplikasi ketika jadwal D sendiri sudah selesai.
+     */
+    public function test_scenario_11_post_midnight_clock_in_does_not_block_tonight_schedule_and_duplicate_same_schedule_is_blocked(): void
+    {
+        $niShift = Shift::withoutGlobalScopes()
+            ->where('company_id', $this->company->id)
+            ->where('code', 'NI')
+            ->firstOrFail();
+
+        $yesterdaySchedule = WorkSchedule::withoutGlobalScopes()->create([
+            'company_id' => $this->company->id,
+            'employee_id' => $this->employee->id,
+            'shift_id' => $niShift->id,
+            'schedule_date' => '2026-11-11',
+            'status' => 'published',
+        ]);
+
+        $todaySchedule = WorkSchedule::withoutGlobalScopes()->create([
+            'company_id' => $this->company->id,
+            'employee_id' => $this->employee->id,
+            'shift_id' => $niShift->id,
+            'schedule_date' => '2026-11-12',
+            'status' => 'published',
+        ]);
+
+        // Shift D-1 di-clock-in lewat tengah malam (00:10 tanggal 12) dan clock-out 07:00 tanggal 12
+        Carbon::setTestNow(Carbon::create(2026, 11, 12, 0, 10, 0, 'Asia/Jakarta'));
+        $this->actingAs($this->employee->user)->postJson(route('attendance.clockIn'), [
+            'latitude' => -7.9043753,
+            'longitude' => 110.0572110,
+            'photo' => UploadedFile::fake()->image('late_midnight_in.jpg'),
+        ])->assertOk()->assertJsonPath('data.work_schedule_id', $yesterdaySchedule->id);
+
+        Carbon::setTestNow(Carbon::create(2026, 11, 12, 7, 0, 0, 'Asia/Jakarta'));
+        $this->actingAs($this->employee->user)->postJson(route('attendance.clockOut'), [
+            'latitude' => -7.9043753,
+            'longitude' => 110.0572110,
+            'photo' => UploadedFile::fake()->image('late_midnight_out.jpg'),
+        ])->assertOk()->assertJsonPath('data.work_schedule_id', $yesterdaySchedule->id);
+
+        // Malam harinya pukul 22:00 tanggal 12: jadwal D belum terisi -> Dashboard & Clock-In wajib diizinkan
+        Carbon::setTestNow(Carbon::create(2026, 11, 12, 22, 0, 0, 'Asia/Jakarta'));
+        $this->actingAs($this->employee->user)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('hasCompletedToday: false', false)
+            ->assertSee(__('dashboard.clock_in_now'));
+
+        $this->actingAs($this->employee->user)->postJson(route('attendance.clockIn'), [
+            'latitude' => -7.9043753,
+            'longitude' => 110.0572110,
+            'photo' => UploadedFile::fake()->image('tonight_in.jpg'),
+        ])->assertOk()->assertJsonPath('data.work_schedule_id', $todaySchedule->id);
+
+        // Selesaikan shift malam D lebih awal pukul 23:30 tanggal 12
+        Carbon::setTestNow(Carbon::create(2026, 11, 12, 23, 30, 0, 'Asia/Jakarta'));
+        $this->actingAs($this->employee->user)->postJson(route('attendance.clockOut'), [
+            'latitude' => -7.9043753,
+            'longitude' => 110.0572110,
+            'photo' => UploadedFile::fake()->image('tonight_out.jpg'),
+        ])->assertOk()->assertJsonPath('data.work_schedule_id', $todaySchedule->id);
+
+        // Percobaan Clock-In ulang untuk work_schedule_id hari ini yang sudah selesai wajib ditolak 422
+        Carbon::setTestNow(Carbon::create(2026, 11, 12, 23, 45, 0, 'Asia/Jakarta'));
+        $this->actingAs($this->employee->user)->postJson(route('attendance.clockIn'), [
+            'latitude' => -7.9043753,
+            'longitude' => 110.0572110,
+            'photo' => UploadedFile::fake()->image('duplicate_in.jpg'),
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', __('attendance.err_already_completed_schedule'));
+
+        $this->assertSame(
+            2,
+            Attendance::withoutGlobalScopes()->where('employee_id', $this->employee->id)->count()
+        );
+    }
 }
 

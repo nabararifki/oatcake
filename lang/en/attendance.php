@@ -23,6 +23,7 @@ return [
     'err_no_employee_profile'     => 'Your account is not linked to an active employee profile.',
     'err_unauthorized_self_only'  => 'Access denied: You may only record attendance for yourself.',
     'err_already_clocked_in'      => 'You already have an active Clock-In session that has not been Clocked-Out.',
+    'err_already_completed_schedule' => 'Attendance for the active work schedule today has already been completed.',
     'err_no_active_clock_in'      => 'No active Clock-In session found to perform Clock-Out.',
     'btn_outside_attendance'      => 'Submit Outside Duty Attendance',
     'modal_outside_title'         => 'Outside Duty Attendance Form',

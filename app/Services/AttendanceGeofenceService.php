@@ -9,6 +9,7 @@ use App\Models\LeaveRequest;
 use App\Models\Shift;
 use App\Models\WorkSchedule;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class AttendanceGeofenceService
 {
@@ -251,6 +252,7 @@ class AttendanceGeofenceService
                     'dutyTag' => fn ($tq) => $tq->withoutGlobalScopes(),
                 ]),
             ])
+            ->where('company_id', $employee->company_id)
             ->where('employee_id', $employee->id)
             ->where('status', '!=', 'rejected')
             ->whereNotNull('work_schedule_id')
@@ -264,6 +266,7 @@ class AttendanceGeofenceService
         }
 
         $completedScheduleIds = Attendance::withoutGlobalScopes()
+            ->where('company_id', $employee->company_id)
             ->where('employee_id', $employee->id)
             ->where('status', '!=', 'rejected')
             ->whereNotNull('work_schedule_id')
@@ -420,6 +423,7 @@ class AttendanceGeofenceService
             ->values();
 
         $openAttendance = Attendance::withoutGlobalScopes()
+            ->where('company_id', $employee->company_id)
             ->where('employee_id', $employee->id)
             ->where('status', '!=', 'rejected')
             ->whereNotNull('clock_in_at')
@@ -428,6 +432,7 @@ class AttendanceGeofenceService
             ->first();
 
         $completedScheduleIds = Attendance::withoutGlobalScopes()
+            ->where('company_id', $employee->company_id)
             ->where('employee_id', $employee->id)
             ->where('status', '!=', 'rejected')
             ->whereNotNull('work_schedule_id')
@@ -470,6 +475,102 @@ class AttendanceGeofenceService
             'is_waiting_next_session' => $isWaitingNextSession,
             'next_session_index' => $nextSessionIndex,
             'next_session_start_time' => $nextSessionStartTime,
+        ];
+    }
+
+    /**
+     * Determine whether the employee already has a non-rejected attendance bound to the given schedule.
+     */
+    public function hasExistingAttendanceForSchedule(Employee $employee, WorkSchedule $schedule): bool
+    {
+        return Attendance::withoutGlobalScopes()
+            ->where('company_id', $employee->company_id)
+            ->where('employee_id', $employee->id)
+            ->where('work_schedule_id', $schedule->id)
+            ->where('status', '!=', 'rejected')
+            ->exists();
+    }
+
+    /**
+     * Resolve the active or today-schedule-bound attendance record without leaking a completed previous-day
+     * cross-midnight shift into today's Clock-In state.
+     */
+    public function resolveTodayAttendance(
+        Employee $employee,
+        ?Carbon $referenceTime = null,
+        ?WorkSchedule $resolvedSchedule = null
+    ): ?Attendance {
+        $openAttendance = Attendance::withoutGlobalScopes()
+            ->with(['workSchedule.shift'])
+            ->where('company_id', $employee->company_id)
+            ->where('employee_id', $employee->id)
+            ->where('status', '!=', 'rejected')
+            ->whereNotNull('clock_in_at')
+            ->whereNull('clock_out_at')
+            ->latest('clock_in_at')
+            ->first();
+
+        if ($openAttendance !== null) {
+            return $openAttendance;
+        }
+
+        $nowWib = ($referenceTime ?? Carbon::now('Asia/Jakarta'))->copy()->timezone('Asia/Jakarta');
+        $todayDate = $nowWib->toDateString();
+        $targetSchedule = $resolvedSchedule ?? $this->resolveTodaySchedule($employee, $nowWib, false);
+
+        if ($targetSchedule !== null && ! $targetSchedule->isOff()) {
+            return Attendance::withoutGlobalScopes()
+                ->with(['workSchedule.shift'])
+                ->where('company_id', $employee->company_id)
+                ->where('employee_id', $employee->id)
+                ->where('status', '!=', 'rejected')
+                ->where('work_schedule_id', $targetSchedule->id)
+                ->latest('clock_in_at')
+                ->first();
+        }
+
+        $company = $employee->relationLoaded('company')
+            ? $employee->company
+            : Company::withoutGlobalScopes()->find($employee->company_id);
+        [$dayStart, $dayEnd] = $this->resolveDayClockInBounds($todayDate, $company);
+
+        return Attendance::withoutGlobalScopes()
+            ->with(['workSchedule.shift'])
+            ->where('company_id', $employee->company_id)
+            ->where('employee_id', $employee->id)
+            ->where('status', '!=', 'rejected')
+            ->where(function ($query) use ($todayDate, $dayStart, $dayEnd): void {
+                $query->whereHas('workSchedule', function ($wq) use ($todayDate): void {
+                    $wq->withoutGlobalScopes()->whereDate('schedule_date', $todayDate);
+                })->orWhere(function ($unscheduled) use ($dayStart, $dayEnd): void {
+                    $unscheduled->whereNull('work_schedule_id')
+                        ->whereBetween('clock_in_at', [$dayStart, $dayEnd]);
+                });
+            })
+            ->latest('clock_in_at')
+            ->first();
+    }
+
+    /**
+     * Resolve timezone-safe clock_in_at boundaries for a calendar date in the active company's timezone.
+     *
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    protected function resolveDayClockInBounds(string $dateString, ?Company $company): array
+    {
+        $timezone = $company?->timezone ?: 'Asia/Jakarta';
+        $startUtc = Carbon::parse($dateString, $timezone)->startOfDay()->utc();
+        $endUtc = Carbon::parse($dateString, $timezone)->endOfDay()->utc();
+
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            return [$startUtc, $endUtc];
+        }
+
+        $appTimezone = (string) config('app.timezone', 'Asia/Jakarta');
+
+        return [
+            $startUtc->copy()->timezone($appTimezone),
+            $endUtc->copy()->timezone($appTimezone),
         ];
     }
 

@@ -66,7 +66,8 @@ class AttendancePolicy
             return true;
         }
 
-        if ($user->company_id === null || (int) $user->company_id !== (int) $attendance->company_id) {
+        $userCompanyId = $user->company_id ?? $user->employee?->company_id;
+        if ($userCompanyId === null || (int) $userCompanyId !== (int) $attendance->company_id) {
             return false;
         }
 
@@ -114,7 +115,8 @@ class AttendancePolicy
             return true;
         }
 
-        if ($user->company_id === null || (int) $user->company_id !== (int) $attendance->company_id) {
+        $userCompanyId = $user->company_id ?? $user->employee?->company_id;
+        if ($userCompanyId === null || (int) $userCompanyId !== (int) $attendance->company_id) {
             return false;
         }
 
@@ -137,7 +139,7 @@ class AttendancePolicy
      */
     public function update(User $user, Attendance $attendance): bool
     {
-        if (! $user->is_active || ! $user->isAdminOrAbove()) {
+        if (! $user->is_active) {
             return false;
         }
 
@@ -149,8 +151,22 @@ class AttendancePolicy
             return true;
         }
 
-        return $user->company_id !== null
-            && (int) $attendance->company_id === (int) $user->company_id;
+        if (in_array($user->role, ['super_user', 'admin_hr'], true)) {
+            $userCompanyId = $user->company_id ?? $user->employee?->company_id;
+
+            return $userCompanyId !== null
+                && (int) $attendance->company_id === (int) $userCompanyId;
+        }
+
+        return false;
+    }
+
+    /**
+     * Determine whether the user can open or perform an emergency edit on an attendance record.
+     */
+    public function edit(User $user, Attendance $attendance): bool
+    {
+        return $this->update($user, $attendance);
     }
 
     /**
