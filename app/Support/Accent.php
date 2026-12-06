@@ -4,7 +4,7 @@ namespace App\Support;
 
 final class Accent
 {
-    public const DEFAULT_BRAND_HEX = '#16a34a';
+    public const DEFAULT_BRAND_HEX = '#1A5FB4';
 
     public static function normalizeHex(?string $hex, string $default = self::DEFAULT_BRAND_HEX): string
     {

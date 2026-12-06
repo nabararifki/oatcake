@@ -125,7 +125,7 @@ class V13Phase1Test extends TestCase
             $this->assertStringNotContainsString($fixture['company']->name, $html);
             $this->assertStringNotContainsString('37 99 235', $html);
             $this->assertStringContainsString('oatcake_logo_full.jpg', $html);
-            $this->assertStringContainsString('--color-brand: 22 163 74;', $html);
+            $this->assertStringContainsString('--color-brand: 26 95 180;', $html);
         }
 
         // Authenticated dashboard DOES render the company's custom logo
@@ -139,11 +139,11 @@ class V13Phase1Test extends TestCase
     {
         $fixture = $this->createFixture();
 
-        // 1. Default (#16a34a -> 22 163 74) when both user and company theme_color are null
+        // 1. Default (#1A5FB4 -> 26 95 180) when both user and company theme_color are null
         $this->actingAs($fixture['staffUser'])
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('--color-brand: 22 163 74;', escape: false);
+            ->assertSee('--color-brand: 26 95 180;', escape: false);
 
         // 2. Company theme_color via CompanySettingsController (#2563eb -> 37 99 235)
         $this->actingAs($fixture['adminUser'])

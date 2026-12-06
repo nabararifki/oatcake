@@ -86,4 +86,16 @@ class AccentTest extends TestCase
             $this->assertGreaterThanOrEqual(4.5, $this->contrastRatio($palette['text_dark'], [24, 24, 27]));
         }
     }
+
+    public function test_default_brand_hex_is_novotel_blue_with_expected_rgb_channels(): void
+    {
+        $this->assertSame('#1A5FB4', Accent::DEFAULT_BRAND_HEX);
+        $this->assertSame('26 95 180', Accent::hexToRgbChannels(null));
+        $this->assertSame('26 95 180', Accent::hexToRgbChannels('#1A5FB4'));
+
+        $brandPalette = Accent::brandPalette(null);
+        $this->assertSame('#1a5fb4', $brandPalette['hex']);
+        $this->assertSame('26 95 180', $brandPalette['rgb']);
+        $this->assertSame('#ffffff', $brandPalette['fg']);
+    }
 }

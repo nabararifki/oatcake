@@ -68,7 +68,7 @@
         </div>
 
         @php
-            $effectiveUserThemeColor = old('theme_color', $user->theme_color ?? $user->company?->theme_color ?? '#16a34a');
+            $effectiveUserThemeColor = old('theme_color', $user->theme_color ?? $user->company?->theme_color ?? \App\Support\Accent::DEFAULT_BRAND_HEX);
         @endphp
         <div class="pt-2 border-t border-line" x-data="{ color: '{{ $effectiveUserThemeColor }}' }">
             <x-input-label for="theme_color" :value="__('common.profile_theme_color_label')" />

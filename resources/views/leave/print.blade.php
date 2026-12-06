@@ -53,9 +53,24 @@
         }
 
         .btn-action--primary {
-            background: #16a34a;
-            border-color: #16a34a;
+            background: #1A5FB4;
+            border-color: #1A5FB4;
             color: #ffffff;
+        }
+
+        html.in-iframe,
+        html.in-iframe body {
+            background: #ffffff;
+        }
+
+        html.in-iframe .no-print {
+            display: none !important;
+        }
+
+        html.in-iframe .sheet {
+            margin: 0 auto;
+            border: 0;
+            box-shadow: none;
         }
 
         .sheet {
@@ -472,9 +487,9 @@
     </main>
 
     <script>
-        window.onload = function() {
-            window.print();
-        };
+        if (window.self !== window.top) {
+            document.documentElement.classList.add('in-iframe');
+        }
     </script>
 </body>
 </html>

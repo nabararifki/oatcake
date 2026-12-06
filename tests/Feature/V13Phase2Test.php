@@ -260,13 +260,18 @@ class V13Phase2Test extends TestCase
         $leaveRequest = $leaveApprovalService->approveTier1($leaveRequest, $fixture['managerUser'], 'Disetujui operasional FO');
         $leaveRequest = $leaveApprovalService->approveTier2($leaveRequest, $fixture['adminUser'], 'Disetujui HR final');
 
-        // /leave table action column includes "Cetak Bukti" link
+        // /leave table action column includes "Cetak Bukti" modal trigger without target="_blank"
         $leaveHtml = $this->actingAs($fixture['staffUser'])
             ->get(route('leave.index'))
             ->assertOk()
             ->getContent();
         $this->assertStringContainsString('Cetak Bukti', $leaveHtml);
+        $this->assertStringContainsString('open-receipt-modal', $leaveHtml);
+        $this->assertStringContainsString('receipt-iframe', $leaveHtml);
+        $this->assertStringContainsString('bg-white', $leaveHtml);
+        $this->assertStringContainsString('printReceipt()', $leaveHtml);
         $this->assertStringContainsString(route('leave.print', $leaveRequest), $leaveHtml);
+        $this->assertStringNotContainsString('href="'.route('leave.print', $leaveRequest).'"', $leaveHtml);
 
         // Standalone print view works by numeric ID and UUID
         foreach ([$leaveRequest->id, $leaveRequest->uuid] as $identifier) {
@@ -275,8 +280,9 @@ class V13Phase2Test extends TestCase
                 ->assertOk()
                 ->getContent();
 
-            // Pure standalone HTML (no app sidebar/topbar), print CSS & window.print()
+            // Pure standalone HTML (no app sidebar/topbar), print CSS & manual window.print() (no auto-print onload flash)
             $this->assertStringNotContainsString('Sidebar Navigation', $printHtml);
+            $this->assertStringNotContainsString('window.onload', $printHtml);
             $this->assertStringContainsString('@media print', $printHtml);
             $this->assertStringContainsString('.no-print', $printHtml);
             $this->assertStringContainsString('window.print()', $printHtml);

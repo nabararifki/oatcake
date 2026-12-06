@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.3.1] - 2026-12-06
+
+### Changed
+- **Tema Bawaan Novotel Blue (`#1A5FB4` / `26 95 180`)**:
+  - Mengubah konstanta *fallback* warna merek utama `Accent::DEFAULT_BRAND_HEX` di `app/Support/Accent.php` dari `#16a34a` menjadi `#1A5FB4` (Novotel Blue), sehingga seluruh injeksi `--color-brand` di `layouts/app.blade.php` dan `layouts/guest.blade.php` secara *default* menghasilkan kanal RGB `26 95 180` beserta teks kontras `#ffffff`.
+  - Memperbarui nilai *fallback* tema pada `resources/views/profile/partials/update-profile-information-form.blade.php`, `resources/views/settings/company.blade.php`, `resources/views/attendance/verifications/index.blade.php`, dan tombol aksi primer di `resources/views/leave/print.blade.php`.
+- **UX Modal Pratinjau Cetak Bukti Cuti (`<x-ui.receipt-modal>`)**:
+  - Menghapus skrip *auto-print* (`window.onload = function() { window.print(); };`) pada `resources/views/leave/print.blade.php` dan menambahkan styling khusus `.in-iframe` agar pratinjau dokumen tampil bersih di atas latar belakang putih (`bg-white`) tanpa memicu dialog cetak otomatis atau tombol toolbar ganda.
+  - Mengubah tombol "Cetak Bukti" di `resources/views/leave/index.blade.php` dari tautan `target="_blank"` menjadi tombol pemicu *event* Alpine (`open-receipt-modal`).
+  - Menambahkan komponen `<x-ui.receipt-modal>` (`resources/views/components/ui/receipt-modal.blade.php`) yang memuat `<iframe id="receipt-iframe" class="w-full h-[70vh] bg-white">`, lengkap dengan tombol footer **Cetak Dokumen** (`contentWindow.print()`), **Unduh / Simpan sebagai PDF** (`contentWindow.print()` dengan petunjuk simpan PDF karena tidak ada generator PDF backend), dan **Tutup**, serta paritas kamus 100% di `lang/id/leave.php` & `lang/en/leave.php`.
+
+### Verified
+- Pembaruan asersi tema default & modal pratinjau cetak pada `tests/Unit/AccentTest.php`, `tests/Feature/V13Phase1Test.php`, dan `tests/Feature/V13Phase2Test.php`; **338 pengujian (9.248 asersi) lulus 100%**.
+
 ## [v1.3.0] - 2026-12-06
 
 ### Added

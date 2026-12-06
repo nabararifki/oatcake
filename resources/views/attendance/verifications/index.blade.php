@@ -493,7 +493,7 @@
                     this.mapLayerGroup.addLayer(hotelMarker);
 
                     // 2. Lingkaran Radius Aman
-                    const brandHex = getComputedStyle(document.documentElement).getPropertyValue('--color-brand-hex').trim() || '#16a34a';
+                    const brandHex = getComputedStyle(document.documentElement).getPropertyValue('--color-brand-hex').trim() || '#1A5FB4';
                     const geofenceCircle = window.L.circle(hotelCoords, {
                         radius: this.radiusLimit,
                         color: brandHex,

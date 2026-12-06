@@ -4,12 +4,12 @@
 
 # OATCAKE
 
-![Version](https://img.shields.io/badge/version-v1.3.0-16a34a?style=flat-square)
+![Version](https://img.shields.io/badge/version-v1.3.1-1A5FB4?style=flat-square)
 ![Laravel](https://img.shields.io/badge/Laravel-12-FF2D20?style=flat-square)
 ![PHP](https://img.shields.io/badge/PHP-8.4%2B-777BB4?style=flat-square)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-336791?style=flat-square)
 
-**Hospitality HRIS & 24-Hour Roster Scheduling Platform — `v1.3.0`**
+**Hospitality HRIS & 24-Hour Roster Scheduling Platform — `v1.3.1`**
 
 OATCAKE adalah platform manajemen SDM dan penjadwalan rotasi kerja 24 jam non-stop yang dirancang khusus untuk operasional industri perhotelan dan resort berskala enterprise.
 
@@ -87,7 +87,7 @@ OATCAKE adalah platform manajemen SDM dan penjadwalan rotasi kerja 24 jam non-st
 
 ## Pengujian
 
-Jalankan seluruh rangkaian pengujian otomatis (**337 pengujian / 9.223 asersi**):
+Jalankan seluruh rangkaian pengujian otomatis (**338 pengujian / 9.248 asersi**):
 
 ```bash
 php artisan test

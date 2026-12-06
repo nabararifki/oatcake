@@ -354,7 +354,7 @@
                         </div>
 
                         <div class="pt-4 border-t border-line"
-                             x-data="{ color: '{{ old('theme_color', $company->theme_color ?? '#16a34a') }}' }">
+                             x-data="{ color: '{{ old('theme_color', $company->theme_color ?? '#1A5FB4') }}' }">
                             <label for="company-theme-color" class="block text-xs font-semibold text-ink mb-1">
                                 {{ __('company.theme_color_label') }}
                             </label>
@@ -363,7 +363,7 @@
                                        type="color"
                                        name="theme_color"
                                        x-model="color"
-                                       value="{{ old('theme_color', $company->theme_color ?? '#16a34a') }}"
+                                       value="{{ old('theme_color', $company->theme_color ?? '#1A5FB4') }}"
                                        class="h-10 w-14 rounded-xl border border-line bg-surface p-1 cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand" />
                                 <span class="inline-flex items-center gap-2 rounded-xl border border-line bg-surface-muted px-3 py-1.5 text-xs font-mono font-semibold text-ink">
                                     <span class="h-3 w-3 rounded-full border border-line" :style="`background-color: ${color};`"></span>
