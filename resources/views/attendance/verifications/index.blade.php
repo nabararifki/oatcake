@@ -157,12 +157,15 @@
                             ? $item->workSchedule->shift->code . ' (' . substr($item->workSchedule->getEffectiveStartTime(), 0, 5) . '–' . substr($item->workSchedule->getEffectiveEndTime(), 0, 5) . ')'
                             : __('attendance.no_shift');
                         $submittedAtFormatted = $item->clock_in_at?->timezone('Asia/Jakarta')->format('Y-m-d H:i:s') ?? '—';
-                        $categoryLabel = $categoryLabels[$item->outside_category] ?? $item->outside_category ?? '—';
+                        $categoryLabel = $item->isAutoClosedMissingClockOut() && blank($item->outside_category)
+                            ? __('roster.missing_clock_out_tooltip')
+                            : ($categoryLabels[$item->outside_category] ?? $item->outside_category ?? '—');
                         $distMeters = (int) ($item->clock_in_distance_meters ?? 0);
                         $distFormatted = $distMeters >= 1000
                             ? number_format($distMeters / 1000, 1) . ' km ' . __('attendance.from_hotel_label')
                             : $distMeters . ' m ' . __('attendance.from_hotel_label');
-                        $proofUrl = route('attendance.proof', $item);
+                        $hasProofPhoto = filled($item->clock_in_photo_path) || filled($item->proof_photo_path);
+                        $proofUrl = $hasProofPhoto ? route('attendance.proof', $item) : null;
                         $approveUrl = route('attendance.verifications.approve', $item);
                         $rejectUrl = route('attendance.verifications.reject', $item);
 
@@ -194,11 +197,17 @@
                         <td>
                             <button type="button"
                                     @click="openSpatialModal({{ Js::from($modalPayload) }})"
-                                    class="block w-11 h-11 rounded-lg overflow-hidden border border-line bg-surface-muted hover:ring-2 hover:ring-accent transition cursor-pointer">
-                                <img src="{{ $proofUrl }}"
-                                     alt="{{ $empName }}"
-                                     loading="lazy"
-                                     class="w-full h-full object-cover" />
+                                    class="flex items-center justify-center w-11 h-11 rounded-lg overflow-hidden border border-line bg-surface-muted hover:ring-2 hover:ring-accent transition cursor-pointer">
+                                @if ($hasProofPhoto)
+                                    <img src="{{ $proofUrl }}"
+                                         alt="{{ $empName }}"
+                                         loading="lazy"
+                                         class="w-full h-full object-cover" />
+                                @else
+                                    <svg class="w-5 h-5 text-ink-muted" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                                    </svg>
+                                @endif
                             </button>
                         </td>
                         <td>
@@ -317,9 +326,18 @@
                             <div class="space-y-3">
                                 <!-- Foto Swafoto Asli Beresolusi Optimal -->
                                 <div class="rounded-xl overflow-hidden border border-line bg-surface-muted aspect-4/3 flex items-center justify-center">
-                                    <img :src="activeItem.proof_url"
-                                         :alt="activeItem.employee_name"
-                                         class="w-full h-full object-cover max-h-56" />
+                                    <template x-if="activeItem.proof_url">
+                                        <img :src="activeItem.proof_url"
+                                             :alt="activeItem.employee_name"
+                                             class="w-full h-full object-cover max-h-56" />
+                                    </template>
+                                    <template x-if="!activeItem.proof_url">
+                                        <div class="flex flex-col items-center justify-center gap-2 p-6 text-ink-muted">
+                                            <svg class="w-10 h-10" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                                            </svg>
+                                        </div>
+                                    </template>
                                 </div>
 
                                 <!-- Rincian Penugasan Staf -->
@@ -474,11 +492,12 @@
                         .bindTooltip(`${this.companyName} (${this.hotelCenterLabel})`, { permanent: false, direction: 'top' });
                     this.mapLayerGroup.addLayer(hotelMarker);
 
-                    // 2. Lingkaran Radius Aman (100 meter)
+                    // 2. Lingkaran Radius Aman
+                    const brandHex = getComputedStyle(document.documentElement).getPropertyValue('--color-brand-hex').trim() || '#16a34a';
                     const geofenceCircle = window.L.circle(hotelCoords, {
                         radius: this.radiusLimit,
-                        color: '#004F9F',
-                        fillColor: '#004F9F',
+                        color: brandHex,
+                        fillColor: brandHex,
                         fillOpacity: 0.15,
                         weight: 2,
                     });

@@ -28,6 +28,10 @@ class ProfileUpdateRequest extends FormRequest
             ],
             'avatar' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
             'avatar_cropped' => ['nullable', 'string', 'max:15000000'],
+            'signature' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+            'signature_cropped' => ['nullable', 'string', 'max:15000000'],
+            'theme_color' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'reset_theme_color' => ['nullable', 'boolean'],
         ];
     }
 }

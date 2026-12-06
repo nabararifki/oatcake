@@ -14,7 +14,10 @@
                 @if (($ledgerEmployees ?? collect())->isNotEmpty())
                     <button type="button"
                             @click="$dispatch('open-modal', 'leave-ledger-modal'); window.dispatchEvent(new CustomEvent('load-leave-ledger'))"
-                            class="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-muted transition cursor-pointer">
+                            class="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-muted focus:outline-none focus:ring-2 focus:ring-brand transition cursor-pointer">
+                        <svg class="w-4 h-4 shrink-0 text-ink-muted" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25" />
+                        </svg>
                         <span>{{ __('leave.btn_ledger_console') }}</span>
                     </button>
                 @endif
@@ -22,7 +25,10 @@
                 @if ($canManageLeaveTypeSettings ?? false)
                     <button type="button"
                             @click="$dispatch('open-modal', 'leave-type-settings-modal')"
-                            class="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-muted transition cursor-pointer">
+                            class="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-muted focus:outline-none focus:ring-2 focus:ring-brand transition cursor-pointer">
+                        <svg class="w-4 h-4 shrink-0 text-ink-muted" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75" />
+                        </svg>
                         <span>{{ __('leave.btn_leave_type_settings') }}</span>
                     </button>
                 @endif
@@ -30,7 +36,7 @@
                 @if (($canDebugSmart ?? false) && in_array(auth()->user()?->role, ['super_admin', 'super_user'], true))
                     <button type="button"
                             @click="$dispatch('open-modal', 'smart-debug-modal')"
-                            class="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 transition cursor-pointer">
+                            class="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 focus:outline-none focus:ring-2 focus:ring-brand transition cursor-pointer">
                         <svg class="w-4 h-4 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 3.104v5.714a2.25 2.25 0 0 1-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 0 1 4.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0 1 12 15a9.065 9.065 0 0 0-6.23-.693L5 14.5m14.8.8 1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0 1 12 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5" />
                         </svg>
@@ -41,7 +47,10 @@
                 @if ($canManageSmartWeights ?? false)
                     <button type="button"
                             @click="$dispatch('open-modal', 'smart-weights-modal')"
-                            class="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-muted transition cursor-pointer">
+                            class="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-muted focus:outline-none focus:ring-2 focus:ring-brand transition cursor-pointer">
+                        <svg class="w-4 h-4 shrink-0 text-ink-muted" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" />
+                        </svg>
                         <span>{{ __('leave.btn_smart_weights') }}</span>
                     </button>
                 @endif
@@ -49,8 +58,8 @@
                 @if ($employee !== null)
                     <button type="button"
                             @click="$dispatch('open-modal', 'create-leave-request-modal')"
-                            class="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-accent-fg shadow-sm hover:opacity-95 transition cursor-pointer">
-                        <svg class="w-4 h-4 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            class="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-xs font-bold text-[var(--color-brand-fg,#ffffff)] shadow-sm hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-brand transition cursor-pointer">
+                        <svg class="w-4 h-4 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                         </svg>
                         <span>{{ __('leave.btn_create_request') }}</span>
@@ -61,7 +70,7 @@
     </x-slot>
 
     @php
-        $leaveTypesPayload = $leaveTypes->map(function ($lt) use ($alQuota, $dpQuota, $eoQuota) {
+        $leaveTypesPayload = $leaveTypes->map(function ($lt) use ($alQuota, $dpQuota, $eoQuota, $currentCompany) {
             $avail = null;
             if ($lt->code === 'AL') {
                 $avail = $alQuota['available_balance'];
@@ -77,11 +86,14 @@
                 'name' => $lt->name,
                 'requires_quota' => (bool) $lt->requires_quota,
                 'requires_attachment' => (bool) $lt->requires_attachment,
+                'validity_days' => $lt->getEffectiveValidityDays($currentCompany?->id),
+                'validity_months' => $lt->getEffectiveValidityMonths($currentCompany?->id),
                 'available_balance' => $avail,
             ];
         })->values()->all();
 
         $defaultTypeId = $leaveTypes->first()?->id ?? '';
+        $defaultAdjustLeaveTypeId = ($adjustableLeaveTypes ?? $quotaLeaveTypes ?? collect())->first()?->id ?? '';
         $defaultWeightDeptId = $departments->first()?->id ?? ($employee?->department_id ?? '');
 
         $ledgerEmployeesList = ($ledgerEmployees ?? collect())->map(fn ($emp) => [
@@ -94,6 +106,14 @@
         ])->values()->all();
 
         $defaultLedgerEmployeeId = $employee?->id ?? ($ledgerEmployeesList[0]['id'] ?? '');
+
+        $ledgerEmployeeOptions = collect($ledgerEmployeesList)->map(fn ($emp) => [
+            'id' => (string) $emp['id'],
+            'label' => $emp['name'],
+            'sublabel' => trim($emp['department'] . ' — ' . $emp['position']),
+            'displayLabel' => "{$emp['name']} ({$emp['department']} — {$emp['position']})",
+            'searchText' => trim("{$emp['name']} {$emp['department']} {$emp['position']}"),
+        ])->values()->all();
     @endphp
 
     <div class="space-y-6"
@@ -101,6 +121,8 @@
          x-data="leaveRequestConsole({
              leaveTypes: {{ Js::from($leaveTypesPayload) }},
              defaultTypeId: {{ Js::from($defaultTypeId) }},
+             defaultAdjustLeaveTypeId: {{ Js::from($defaultAdjustLeaveTypeId) }},
+             todayDate: {{ Js::from(\Carbon\Carbon::today('Asia/Jakarta')->toDateString()) }},
              calculateDaysUrl: {{ Js::from(route('leave.calculateDays')) }},
              oldLeaveTypeId: {{ Js::from(old('leave_type_id', $defaultTypeId)) }},
              oldStartDate: {{ Js::from(old('start_date', '')) }},
@@ -139,7 +161,7 @@
                         <span class="text-xs font-bold uppercase tracking-wider text-ink-muted">
                             {{ __('leave.card_al_title') }}
                         </span>
-                        <span class="inline-flex items-center rounded-md bg-accent/10 px-2.5 py-0.5 text-2xs font-mono font-bold text-accent border border-accent/20">
+                        <span class="inline-flex items-center rounded-md bg-brand/10 px-2.5 py-0.5 text-2xs font-mono font-bold text-brand border border-brand/20">
                             AL
                         </span>
                     </div>
@@ -260,7 +282,7 @@
                            id="filter_date_from"
                            name="date_from"
                            value="{{ $filterDateFrom }}"
-                           class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                           class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                 </div>
 
                 <div class="lg:col-span-2 space-y-1">
@@ -271,7 +293,7 @@
                            id="filter_date_to"
                            name="date_to"
                            value="{{ $filterDateTo }}"
-                           class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                           class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                 </div>
 
                 @if ($canFilterDepartment)
@@ -281,7 +303,7 @@
                         </label>
                         <select id="filter_department_id"
                                 name="department_id"
-                                class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-accent">
+                                class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand">
                             <option value="">{{ __('leave.filter_all_departments') }}</option>
                             @foreach ($departments as $dept)
                                 <option value="{{ $dept->id }}" @selected((string) $filterDepartmentId === (string) $dept->id)>
@@ -298,7 +320,7 @@
                     </label>
                     <select id="filter_leave_type_id"
                             name="leave_type_id"
-                            class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-accent">
+                            class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand">
                         <option value="">{{ __('leave.filter_all_types') }}</option>
                         @foreach ($leaveTypes as $lt)
                             <option value="{{ $lt->id }}" @selected((string) $filterLeaveTypeId === (string) $lt->id)>
@@ -314,7 +336,7 @@
                     </label>
                     <select id="filter_status"
                             name="status"
-                            class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-accent">
+                            class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand">
                         <option value="all" @selected($filterStatus === 'all')>{{ __('leave.filter_all_statuses') }}</option>
                         <option value="pending_manager" @selected($filterStatus === 'pending_manager')>{{ __('leave.status_pending_manager') }}</option>
                         <option value="pending_hr" @selected($filterStatus === 'pending_hr')>{{ __('leave.status_pending_hr') }}</option>
@@ -334,13 +356,13 @@
                                name="search"
                                value="{{ $filterSearch }}"
                                placeholder="{{ __('leave.filter_search_placeholder') }}"
-                               class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:ring-accent" />
+                               class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                     </div>
                 @endif
 
                 <div class="lg:col-span-2 flex items-center gap-2">
                     <button type="submit"
-                            class="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-xs font-bold text-accent-fg shadow-2xs hover:opacity-90 transition cursor-pointer">
+                            class="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-bold text-[var(--color-brand-fg,#ffffff)] shadow-2xs hover:opacity-90 transition cursor-pointer">
                         <span>{{ __('leave.btn_filter') }}</span>
                     </button>
                     <a href="{{ route('leave.index') }}"
@@ -380,6 +402,7 @@
                         $canRejectReq = $req->isPending() && auth()->user()->can('reject', $req);
                         $canEditReq = $req->canBeEdited() && auth()->user()->can('update', $req);
                         $canCancelReq = $req->canBeCancelled() && auth()->user()->can('cancel', $req);
+                        $canPrintReq = auth()->user()->can('viewPrint', $req);
                     @endphp
                     <tr>
                         <td class="font-mono text-xs text-ink whitespace-nowrap">
@@ -503,12 +526,24 @@
 
                         <td class="whitespace-nowrap">
                             @if ($req->hasAttachment() && auth()->user()->can('viewAttachment', $req))
-                                <a href="{{ route('leave.attachment', $req) }}"
-                                   target="_blank"
-                                   rel="noopener noreferrer"
-                                   class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface-muted px-2.5 py-1 text-2xs font-semibold text-ink hover:bg-surface transition">
+                                @php
+                                    $attFilename = basename((string) $req->attachment_path);
+                                    $attExt = strtolower(pathinfo($attFilename, PATHINFO_EXTENSION));
+                                @endphp
+                                <button type="button"
+                                        @click="$dispatch('open-attachment-modal', {
+                                            url: {{ Js::from(route('leave.attachment', $req)) }},
+                                            downloadUrl: {{ Js::from(route('leave.attachment', ['leaveRequest' => $req, 'download' => 1])) }},
+                                            filename: {{ Js::from($attFilename) }},
+                                            extension: {{ Js::from($attExt) }},
+                                            title: {{ Js::from(__('leave.modal_attachment_title')) }}
+                                        })"
+                                        class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface-muted px-2.5 py-1 text-2xs font-semibold text-ink hover:bg-surface focus:outline-none focus:ring-2 focus:ring-brand transition cursor-pointer">
+                                    <svg class="w-3.5 h-3.5 text-ink-muted shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="m18.375 12.739-7.693 7.693a4.5 4.5 0 0 1-6.364-6.364l10.94-10.94A3 3 0 1 1 19.5 7.372L8.552 18.32m.009-.01-.01.01m5.699-9.941-7.81 7.81a1.5 1.5 0 0 0 2.112 2.13" />
+                                    </svg>
                                     <span>{{ __('leave.btn_view_attachment') }}</span>
-                                </a>
+                                </button>
                             @else
                                 <span class="text-xs text-ink-muted">—</span>
                             @endif
@@ -555,7 +590,7 @@
                                                 status: {{ Js::from($req->status) }},
                                                 hasAttachment: {{ Js::from($req->hasAttachment()) }},
                                             })"
-                                            class="rounded-lg border border-accent/30 bg-accent/10 px-2.5 py-1 text-2xs font-semibold text-accent hover:bg-accent/20 transition cursor-pointer">
+                                            class="rounded-lg border border-brand/30 bg-brand/10 px-2.5 py-1 text-2xs font-semibold text-brand hover:bg-brand/20 transition cursor-pointer">
                                         {{ __('leave.btn_edit_request') }}
                                     </button>
                                 @endif
@@ -568,7 +603,19 @@
                                     </button>
                                 @endif
 
-                                @if (! $canTier1 && ! $canTier2 && ! $canRejectReq && ! $canEditReq && ! $canCancelReq)
+                                @if ($canPrintReq)
+                                    <a href="{{ route('leave.print', $req) }}"
+                                       target="_blank"
+                                       rel="noopener noreferrer"
+                                       class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface-muted px-2.5 py-1 text-2xs font-semibold text-ink hover:bg-surface transition">
+                                        <svg class="w-3.5 h-3.5 text-ink-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Z" />
+                                        </svg>
+                                        <span>{{ __('leave.btn_print_receipt') }}</span>
+                                    </a>
+                                @endif
+
+                                @if (! $canTier1 && ! $canTier2 && ! $canRejectReq && ! $canEditReq && ! $canCancelReq && ! $canPrintReq)
                                     <span class="text-xs text-ink-muted">—</span>
                                 @endif
                             </div>
@@ -619,7 +666,7 @@
                             name="leave_type_id"
                             x-model="selectedTypeId"
                             required
-                            class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-accent">
+                            class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand">
                         @foreach ($leaveTypes as $lt)
                             <option value="{{ $lt->id }}">
                                 {{ $lt->code }} — {{ $lt->name }}
@@ -640,7 +687,7 @@
                                x-model="startDate"
                                @change="fetchEffectiveDays()"
                                required
-                               class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                               class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                     </div>
 
                     <div class="space-y-1.5">
@@ -653,7 +700,7 @@
                                x-model="endDate"
                                @change="fetchEffectiveDays()"
                                required
-                               class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                               class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                     </div>
                 </div>
 
@@ -663,7 +710,7 @@
                         <span class="text-2xs font-bold uppercase tracking-wider text-ink-muted">
                             {{ __('leave.preview_title') }}
                         </span>
-                        <span x-show="calculating" x-cloak class="text-2xs text-accent font-medium">
+                        <span x-show="calculating" x-cloak class="text-2xs text-brand font-medium">
                             {{ __('leave.preview_calculating') }}
                         </span>
                     </div>
@@ -698,7 +745,7 @@
                               maxlength="1000"
                               required
                               placeholder="{{ __('leave.field_reason_placeholder') }}"
-                              class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:ring-accent">{{ old('reason') }}</textarea>
+                              class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand">{{ old('reason') }}</textarea>
                 </div>
 
                 <!-- Input Lampiran Bukti (Gambar / PDF) -->
@@ -723,7 +770,7 @@
                            name="attachment"
                            accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
                            :required="selectedType && selectedType.requires_attachment"
-                           class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-accent file:px-3 file:py-1 file:text-xs file:font-semibold file:text-accent-fg cursor-pointer" />
+                           class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-brand file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[var(--color-brand-fg,#ffffff)] cursor-pointer" />
 
                     <p class="text-2xs text-ink-muted">
                         {{ __('leave.attachment_hint') }}
@@ -737,7 +784,7 @@
                         {{ __('common.cancel') }}
                     </button>
                     <button type="submit"
-                            class="rounded-xl bg-accent px-4 py-2 text-xs font-bold text-accent-fg shadow-sm hover:opacity-95 transition cursor-pointer">
+                            class="rounded-xl bg-brand px-4 py-2 text-xs font-bold text-[var(--color-brand-fg,#ffffff)] shadow-sm hover:opacity-95 transition cursor-pointer">
                         {{ __('leave.btn_submit_request') }}
                     </button>
                 </div>
@@ -771,7 +818,7 @@
                             name="leave_type_id"
                             x-model="editForm.leaveTypeId"
                             required
-                            class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-accent">
+                            class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand">
                         @foreach ($leaveTypes as $lt)
                             <option value="{{ $lt->id }}">
                                 {{ $lt->code }} — {{ $lt->name }}
@@ -792,7 +839,7 @@
                                x-model="editForm.startDate"
                                @change="fetchEditEffectiveDays()"
                                required
-                               class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                               class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                     </div>
 
                     <div class="space-y-1.5">
@@ -805,7 +852,7 @@
                                x-model="editForm.endDate"
                                @change="fetchEditEffectiveDays()"
                                required
-                               class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                               class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                     </div>
                 </div>
 
@@ -815,7 +862,7 @@
                         <span class="text-2xs font-bold uppercase tracking-wider text-ink-muted">
                             {{ __('leave.preview_title') }}
                         </span>
-                        <span x-show="editForm.calculating" x-cloak class="text-2xs text-accent font-medium">
+                        <span x-show="editForm.calculating" x-cloak class="text-2xs text-brand font-medium">
                             {{ __('leave.preview_calculating') }}
                         </span>
                     </div>
@@ -851,7 +898,7 @@
                               required
                               x-model="editForm.reason"
                               placeholder="{{ __('leave.field_reason_placeholder') }}"
-                              class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:ring-accent"></textarea>
+                              class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand"></textarea>
                 </div>
 
                 <!-- Input Lampiran Bukti (Gambar / PDF) -->
@@ -868,7 +915,7 @@
                            name="attachment"
                            accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
                            :required="selectedEditType && selectedEditType.requires_attachment && !editForm.hasAttachment"
-                           class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-accent file:px-3 file:py-1 file:text-xs file:font-semibold file:text-accent-fg cursor-pointer" />
+                           class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-brand file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[var(--color-brand-fg,#ffffff)] cursor-pointer" />
 
                     <p class="text-2xs text-ink-muted">
                         {{ __('leave.attachment_hint') }}
@@ -882,7 +929,7 @@
                         {{ __('common.cancel') }}
                     </button>
                     <button type="submit"
-                            class="rounded-xl bg-accent px-4 py-2 text-xs font-bold text-accent-fg shadow-sm hover:opacity-95 transition cursor-pointer">
+                            class="rounded-xl bg-brand px-4 py-2 text-xs font-bold text-[var(--color-brand-fg,#ffffff)] shadow-sm hover:opacity-95 transition cursor-pointer">
                         {{ __('leave.btn_save_changes') }}
                     </button>
                 </div>
@@ -906,7 +953,7 @@
                               rows="2"
                               maxlength="500"
                               placeholder="{{ __('leave.field_cancellation_placeholder') }}"
-                              class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:ring-accent"></textarea>
+                              class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand"></textarea>
                 </div>
 
                 <div class="pt-2 flex items-center justify-end gap-2">
@@ -942,7 +989,7 @@
                               maxlength="500"
                               required
                               placeholder="{{ __('leave.field_rejection_placeholder') }}"
-                              class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:ring-accent"></textarea>
+                              class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand"></textarea>
                 </div>
 
                 <div class="pt-2 flex items-center justify-end gap-2">
@@ -973,7 +1020,7 @@
                             <div class="rounded-2xl border border-line bg-surface-muted/60 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                 <div class="space-y-1">
                                     <div class="flex items-center gap-2">
-                                        <span class="inline-flex items-center rounded-md bg-accent/10 px-2.5 py-0.5 text-2xs font-mono font-bold text-accent border border-accent/20"
+                                        <span class="inline-flex items-center rounded-md bg-brand/10 px-2.5 py-0.5 text-2xs font-mono font-bold text-brand border border-brand/20"
                                               x-text="smartAnalysisData.mode_label"></span>
                                         <span class="text-xs font-semibold text-ink" x-text="smartAnalysisData.department_name"></span>
                                     </div>
@@ -1039,7 +1086,7 @@
                                             </thead>
                                             <tbody class="divide-y divide-line">
                                                 <template x-for="cand in smartAnalysisData.candidates" :key="cand.leave_request_id">
-                                                    <tr :class="cand.is_target ? 'bg-accent/5' : ''">
+                                                    <tr :class="cand.is_target ? 'bg-brand/5' : ''">
                                                         <td class="px-3 py-2 font-mono font-bold text-ink" x-text="`#${cand.rank}`"></td>
                                                         <td class="px-3 py-2">
                                                             <div class="font-semibold text-ink" x-text="cand.employee_name"></div>
@@ -1123,14 +1170,18 @@
                         <label for="ledger_employee_select" class="block text-xs font-semibold text-ink">
                             {{ __('leave.ledger_select_employee') }}
                         </label>
-                        <select id="ledger_employee_select"
-                                x-model="selectedLedgerEmployeeId"
-                                @change="fetchLedgerHistory()"
-                                class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-accent">
-                            <template x-for="emp in ledgerEmployees" :key="emp.id">
-                                <option :value="String(emp.id)" x-text="`${emp.name} (${emp.department} — ${emp.position})`"></option>
-                            </template>
-                        </select>
+                        <x-ui.searchable-select
+                            name="employee_id"
+                            id="ledger_employee_select"
+                            :options="$ledgerEmployeeOptions"
+                            :selected="(string) $defaultLedgerEmployeeId"
+                            :placeholder="__('leave.ledger_select_employee')"
+                            :search-placeholder="__('leave.ledger_search_employee')"
+                            :empty-text="__('leave.ledger_employee_empty')"
+                            :nullable="false"
+                            :required="true"
+                            @searchable-select-change="selectedLedgerEmployeeId = $event.detail.value ?? ''; fetchLedgerHistory()"
+                        />
                     </div>
 
                     <!-- Ringkasan Saldo Real-Time Karyawan Terpilih -->
@@ -1183,8 +1234,8 @@
                         </div>
                     </template>
 
-                    <!-- Form Penyesuaian Saldo Manual (Khusus Admin, Super User, Super Admin) -->
-                    @if ($isAdminTier ?? false)
+                    <!-- Form Penyesuaian Saldo Manual (Admin HR, Super User, Super Admin & Admin Staff per Departemen) -->
+                    @if ($canAdjustLedger ?? ($isAdminTier ?? false))
                         <form method="POST"
                               action="{{ route('leave.ledger.adjust') }}"
                               class="rounded-2xl border border-line bg-surface-muted/50 p-4 space-y-3">
@@ -1199,10 +1250,16 @@
                                 <div class="space-y-1">
                                     <label class="block text-2xs font-semibold text-ink-muted">{{ __('leave.field_leave_type') }}</label>
                                     <select name="leave_type_id"
+                                            x-model="adjustLeaveTypeId"
+                                            @change="syncAdjustExpiresAt()"
                                             required
-                                            class="w-full rounded-xl border border-line bg-surface px-3 py-1.5 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-accent">
-                                        @foreach ($quotaLeaveTypes ?? [] as $qlt)
-                                            <option value="{{ $qlt->id }}">{{ $qlt->code }} — {{ $qlt->name }}</option>
+                                            class="w-full rounded-xl border border-line bg-surface px-3 py-1.5 text-xs text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand">
+                                        @foreach ($adjustableLeaveTypes ?? $quotaLeaveTypes ?? [] as $qlt)
+                                            <option value="{{ $qlt->id }}"
+                                                    data-validity-days="{{ $qlt->getEffectiveValidityDays($currentCompany?->id) ?? '' }}"
+                                                    data-validity-months="{{ $qlt->getEffectiveValidityMonths($currentCompany?->id) ?? '' }}">
+                                                {{ $qlt->code }} — {{ $qlt->name }}
+                                            </option>
                                         @endforeach
                                     </select>
                                 </div>
@@ -1216,14 +1273,15 @@
                                            max="365"
                                            required
                                            placeholder="+1 / -1"
-                                           class="w-full rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                           class="w-full rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                                 </div>
 
                                 <div class="space-y-1">
                                     <label class="block text-2xs font-semibold text-ink-muted">{{ __('leave.field_adjust_expires_at') }}</label>
                                     <input type="date"
                                            name="expires_at"
-                                           class="w-full rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                           x-model="adjustExpiresAt"
+                                           class="w-full rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                                 </div>
                             </div>
 
@@ -1235,12 +1293,12 @@
                                        maxlength="500"
                                        required
                                        placeholder="{{ __('leave.field_adjust_notes_placeholder') }}"
-                                       class="w-full rounded-xl border border-line bg-surface px-3 py-1.5 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                       class="w-full rounded-xl border border-line bg-surface px-3 py-1.5 text-xs text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                             </div>
 
                             <div class="flex justify-end">
                                 <button type="submit"
-                                        class="rounded-xl bg-accent px-4 py-1.5 text-xs font-bold text-accent-fg shadow-2xs hover:opacity-95 transition cursor-pointer">
+                                        class="rounded-xl bg-brand px-4 py-1.5 text-xs font-bold text-[var(--color-brand-fg,#ffffff)] shadow-2xs hover:opacity-95 transition cursor-pointer">
                                     {{ __('leave.btn_submit_adjustment') }}
                                 </button>
                             </div>
@@ -1331,7 +1389,7 @@
                                 x-model="selectedWeightDeptId"
                                 @change="loadDeptWeights()"
                                 @if (! ($isAdminTier ?? false)) disabled @endif
-                                class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-accent">
+                                class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand">
                             @foreach ($departments as $dept)
                                 <option value="{{ $dept->id }}">{{ $dept->code }} — {{ $dept->name }}</option>
                             @endforeach
@@ -1389,7 +1447,7 @@
                                        :value="weightForm['{{ $cCode }}']"
                                        :disabled="weightLocks['{{ $cCode }}']"
                                        @input="onSliderChange('{{ $cCode }}', $event.target.value, $event.target)"
-                                       class="w-full h-2 rounded-lg accent-accent cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" />
+                                       class="w-full h-2 rounded-lg accent-brand cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" />
 
                                 <input type="hidden"
                                        id="weight_{{ $cCode }}"
@@ -1415,7 +1473,7 @@
                             {{ __('common.cancel') }}
                         </button>
                         <button type="submit"
-                                class="rounded-xl bg-accent px-4 py-2 text-xs font-bold text-accent-fg shadow-sm hover:opacity-95 transition cursor-pointer">
+                                class="rounded-xl bg-brand px-4 py-2 text-xs font-bold text-[var(--color-brand-fg,#ffffff)] shadow-sm hover:opacity-95 transition cursor-pointer">
                             {{ __('leave.btn_save_weights') }}
                         </button>
                     </div>
@@ -1425,11 +1483,15 @@
 
         <!-- Modal Pengaturan Tipe Cuti & Masa Kedaluwarsa (Admin+ Only) -->
         @if ($canManageLeaveTypeSettings ?? false)
-            <x-ui.modal name="leave-type-settings-modal" :title="__('leave.modal_type_settings_title')" maxWidth="2xl">
+            <x-ui.modal name="leave-type-settings-modal" :title="__('leave.modal_type_settings_title')" maxWidth="3xl">
                 <div class="space-y-4">
                     <p class="text-xs text-ink-muted">
                         {{ __('leave.modal_type_settings_desc') }}
                     </p>
+
+                    <div class="rounded-xl border border-brand/20 bg-brand/5 px-3.5 py-2.5 text-2xs text-ink">
+                        {{ __('leave.validity_priority_hint') }}
+                    </div>
 
                     <div class="space-y-3">
                         @foreach ($leaveTypes as $lt)
@@ -1439,7 +1501,7 @@
                                 @csrf
                                 @method('PUT')
 
-                                <div class="sm:col-span-4">
+                                <div class="sm:col-span-3">
                                     <div class="text-xs font-bold text-ink">
                                         <span class="font-mono">{{ $lt->code }}</span> &mdash; {{ $lt->name }}
                                     </div>
@@ -1448,7 +1510,20 @@
                                     </div>
                                 </div>
 
-                                <div class="sm:col-span-3 space-y-1">
+                                <div class="sm:col-span-2 space-y-1">
+                                    <label class="block text-2xs font-semibold text-ink-muted">
+                                        {{ __('leave.field_validity_days') }}
+                                    </label>
+                                    <input type="number"
+                                           name="validity_days"
+                                           min="1"
+                                           max="1095"
+                                           value="{{ $lt->getEffectiveValidityDays($currentCompany?->id) }}"
+                                           placeholder="{{ __('leave.field_validity_days_placeholder') }}"
+                                           class="w-full rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
+                                </div>
+
+                                <div class="sm:col-span-2 space-y-1">
                                     <label class="block text-2xs font-semibold text-ink-muted">
                                         {{ __('leave.field_validity_months') }}
                                     </label>
@@ -1457,8 +1532,8 @@
                                            min="1"
                                            max="36"
                                            value="{{ $lt->getEffectiveValidityMonths($currentCompany?->id) }}"
-                                           placeholder="{{ __('leave.field_validity_never') }}"
-                                           class="w-full rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                           placeholder="{{ __('leave.field_validity_days_placeholder') }}"
+                                           class="w-full rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                                 </div>
 
                                 <div class="sm:col-span-3 space-y-1">
@@ -1471,12 +1546,12 @@
                                            max="365"
                                            step="1"
                                            value="{{ $lt->getEffectiveAnnualQuota($currentCompany?->id) }}"
-                                           class="w-full rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                           class="w-full rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                                 </div>
 
                                 <div class="sm:col-span-2 flex justify-end">
                                     <button type="submit"
-                                            class="w-full rounded-xl bg-accent px-3 py-1.5 text-xs font-bold text-accent-fg shadow-2xs hover:opacity-95 transition cursor-pointer">
+                                            class="w-full rounded-xl bg-brand px-3 py-1.5 text-xs font-bold text-[var(--color-brand-fg,#ffffff)] shadow-2xs hover:opacity-95 transition cursor-pointer">
                                         {{ __('leave.btn_save_settings') }}
                                     </button>
                                 </div>
@@ -1630,7 +1705,7 @@
                                                :value="debugForm.weights['{{ $cCode }}']"
                                                :disabled="debugWeightLocks['{{ $cCode }}']"
                                                @input="onDebugSliderChange('{{ $cCode }}', $event.target.value, $event.target)"
-                                               class="w-full h-2 rounded-lg accent-accent cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" />
+                                               class="w-full h-2 rounded-lg accent-brand cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" />
                                     </div>
                                 @endforeach
                             </div>
@@ -1655,7 +1730,7 @@
                                         <select id="debug_department_select"
                                                 x-model="debugSelectedDeptId"
                                                 @change="loadDebugDeptWeights()"
-                                                class="w-full rounded-xl border border-line bg-surface-muted px-2.5 py-1.5 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-accent">
+                                                class="w-full rounded-xl border border-line bg-surface-muted px-2.5 py-1.5 text-xs text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand">
                                             <option value="">{{ __('leave.debug_select_department') }}</option>
                                             <template x-for="dept in debugDepartments" :key="dept.id">
                                                 <option :value="String(dept.id)" x-text="`${dept.code} — ${dept.name}`"></option>
@@ -1677,7 +1752,7 @@
                                                max="500"
                                                step="1"
                                                x-model.number="debugForm.min_staff_per_shift"
-                                               class="w-full rounded-xl border border-line bg-surface-muted px-2.5 py-1.5 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                               class="w-full rounded-xl border border-line bg-surface-muted px-2.5 py-1.5 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                                     </div>
                                     <div class="space-y-1">
                                         <label class="block text-2xs font-semibold text-ink-muted">
@@ -1688,7 +1763,7 @@
                                                max="2000"
                                                step="1"
                                                x-model.number="debugForm.total_department_staff"
-                                               class="w-full rounded-xl border border-line bg-surface-muted px-2.5 py-1.5 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                               class="w-full rounded-xl border border-line bg-surface-muted px-2.5 py-1.5 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                                     </div>
                                 </div>
 
@@ -1699,7 +1774,7 @@
                                     <select id="debug_request_select"
                                             x-model="debugForm.leave_request_id"
                                             @change="onDebugRequestChange()"
-                                            class="w-full rounded-xl border border-line bg-surface-muted px-2.5 py-1.5 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-accent">
+                                            class="w-full rounded-xl border border-line bg-surface-muted px-2.5 py-1.5 text-xs text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand">
                                         <option value="">{{ __('leave.debug_select_request') }}</option>
                                         <template x-for="reqItem in debugRequests" :key="reqItem.id">
                                             <option :value="reqItem.id"
@@ -1779,7 +1854,7 @@
                                                 <input type="text"
                                                        x-model="cand.name"
                                                        aria-label="{{ __('leave.debug_candidate_name') }}"
-                                                       class="w-full rounded-lg border border-line bg-surface-muted px-2.5 py-1 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                                       class="w-full rounded-lg border border-line bg-surface-muted px-2.5 py-1 text-xs text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                                             </td>
                                             @foreach ($debugCriteriaMeta as $cCode => $meta)
                                                 <td class="px-1.5 py-2 w-24">
@@ -1811,7 +1886,7 @@
                         <button type="button"
                                 @click="runSmartDebug()"
                                 :disabled="debugLoading || debugWeightSum !== 100"
-                                class="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-accent-fg shadow-sm hover:opacity-95 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                                class="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-xs font-bold text-[var(--color-brand-fg,#ffffff)] shadow-sm hover:opacity-95 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
                             <span x-show="!debugLoading">{{ __('leave.debug_btn_run_simulation') }}</span>
                             <span x-show="debugLoading" x-cloak>{{ __('leave.debug_running_simulation') }}</span>
                         </button>
@@ -1823,7 +1898,7 @@
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <span class="text-xs font-bold text-ink">{{ __('leave.debug_results_section') }}</span>
                                 <div class="flex flex-wrap items-center gap-2 text-2xs font-mono">
-                                    <span class="rounded-full border border-accent/30 bg-accent/10 px-2.5 py-0.5 font-bold text-accent"
+                                    <span class="rounded-full border border-brand/30 bg-brand/10 px-2.5 py-0.5 font-bold text-brand"
                                           x-text="debugResult.mode_label"></span>
                                     <span class="rounded-full border border-line bg-surface-muted px-2.5 py-0.5 text-ink-muted"
                                           x-text="`${debugResult.formation?.min_staff_per_shift} / ${debugResult.formation?.total_department_staff}`"></span>
@@ -1835,7 +1910,7 @@
                                     <div class="rounded-2xl border border-line bg-surface-muted/30 p-3.5 space-y-2.5">
                                         <div class="flex flex-wrap items-center justify-between gap-2">
                                             <div class="flex items-center gap-2">
-                                                <span class="inline-flex items-center rounded-lg bg-accent px-2 py-0.5 text-2xs font-mono font-bold text-accent-fg"
+                                                <span class="inline-flex items-center rounded-lg bg-brand px-2 py-0.5 text-2xs font-mono font-bold text-[var(--color-brand-fg,#ffffff)]"
                                                       x-text="`#${res.rank}`"></span>
                                                 <span class="text-sm font-bold text-ink" x-text="res.name"></span>
                                             </div>
@@ -1901,6 +1976,8 @@
                 </div>
             </x-ui.modal>
         @endif
+
+        <x-ui.attachment-modal />
     </div>
 
     <script>
@@ -1949,6 +2026,9 @@
                 ledgerEmployees: config.ledgerEmployees || [],
                 selectedLedgerEmployeeId: String(config.defaultLedgerEmployeeId || ''),
                 ledgerData: null,
+                todayDate: config.todayDate || new Date().toISOString().slice(0, 10),
+                adjustLeaveTypeId: String(config.defaultAdjustLeaveTypeId || ''),
+                adjustExpiresAt: '',
                 smartDebugUrl: config.smartDebugUrl || '',
                 csrfToken: config.csrfToken || '',
                 debugDepartments: config.debugDepartments || [],
@@ -1998,6 +2078,43 @@
                     }
                     this.loadDeptWeights();
                     this.debugForm.weights = this.normalizeWeightsTo100(this.debugForm.weights);
+                    this.syncAdjustExpiresAt();
+                },
+
+                computeDefaultExpiresAt(leaveTypeId) {
+                    const lt = this.leaveTypes.find(t => String(t.id) === String(leaveTypeId));
+                    if (!lt || !this.todayDate) {
+                        return '';
+                    }
+
+                    const parts = String(this.todayDate).split('-').map(Number);
+                    if (parts.length !== 3 || parts.some(Number.isNaN)) {
+                        return '';
+                    }
+
+                    const [year, month, day] = parts;
+                    const validityDays = Number(lt.validity_days);
+                    if (Number.isFinite(validityDays) && validityDays > 0) {
+                        const dt = new Date(Date.UTC(year, month - 1, day + validityDays));
+                        return dt.toISOString().slice(0, 10);
+                    }
+
+                    const validityMonths = Number(lt.validity_months);
+                    if (Number.isFinite(validityMonths) && validityMonths > 0) {
+                        const targetTotalMonths = (year * 12 + (month - 1)) + validityMonths;
+                        const targetYear = Math.floor(targetTotalMonths / 12);
+                        const targetMonthIndex = targetTotalMonths % 12;
+                        const lastDayOfMonth = new Date(Date.UTC(targetYear, targetMonthIndex + 1, 0)).getUTCDate();
+                        const targetDay = Math.min(day, lastDayOfMonth);
+                        const dt = new Date(Date.UTC(targetYear, targetMonthIndex, targetDay));
+                        return dt.toISOString().slice(0, 10);
+                    }
+
+                    return '';
+                },
+
+                syncAdjustExpiresAt() {
+                    this.adjustExpiresAt = this.computeDefaultExpiresAt(this.adjustLeaveTypeId);
                 },
 
                 normalizeWeightsTo100(rawSource) {

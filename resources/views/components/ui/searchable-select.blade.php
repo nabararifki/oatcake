@@ -87,6 +87,10 @@
             this.open = false;
             this.search = '';
             this.highlightedIndex = -1;
+            this.$dispatch('searchable-select-change', {
+                name: {{ Js::from($name) }},
+                value: this.selectedValue,
+            });
             @if ($autoSubmit)
                 this.$nextTick(() => {
                     const form = this.$el.closest('form');
@@ -98,6 +102,10 @@
             this.selectedValue = null;
             this.search = '';
             this.highlightedIndex = -1;
+            this.$dispatch('searchable-select-change', {
+                name: {{ Js::from($name) }},
+                value: null,
+            });
             @if ($autoSubmit)
                 this.$nextTick(() => {
                     const form = this.$el.closest('form');
@@ -125,7 +133,7 @@
     }"
      @click.outside="open = false"
      @keydown.escape.window="open = false"
-     class="relative w-full">
+     {{ $attributes->merge(['class' => 'relative w-full']) }}>
 
     <input type="hidden" id="{{ $inputId }}" name="{{ $name }}" :value="selectedValue ?? ''" @if($required) required @endif />
 
@@ -134,7 +142,7 @@
                 @click="toggle()"
                 aria-haspopup="listbox"
                 :aria-expanded="open.toString()"
-                class="w-full flex items-center justify-between gap-2 rounded-xl border border-line-strong bg-canvas text-ink text-sm px-3.5 py-2.5 text-left focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent transition-all shadow-sm cursor-pointer {{ $nullable ? 'pr-14' : '' }}">
+                class="w-full flex items-center justify-between gap-2 rounded-xl border border-line-strong bg-canvas text-ink text-sm px-3.5 py-2.5 text-left focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand transition-all shadow-sm cursor-pointer {{ $nullable ? 'pr-14' : '' }}">
             <span class="truncate"
                   :class="selectedOption ? 'text-ink' : 'text-ink-muted'"
                   x-text="selectedOption ? selectedOption.displayLabel : placeholderText">
@@ -189,7 +197,7 @@
                        @keydown.arrow-up.prevent="moveHighlight(-1)"
                        @keydown.enter.prevent="selectHighlighted()"
                        placeholder="{{ $resolvedSearchPlaceholder }}"
-                       class="w-full rounded-lg border border-line bg-canvas text-ink placeholder:text-ink-faint text-xs pl-8 pr-3 py-2 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent" />
+                       class="w-full rounded-lg border border-line bg-canvas text-ink placeholder:text-ink-faint text-xs pl-8 pr-3 py-2 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand" />
             </div>
         </div>
 
@@ -198,10 +206,10 @@
                 <li>
                     <button type="button"
                             @click="select(null)"
-                            :class="selectedValue === null ? 'bg-accent/10 text-accent font-semibold' : 'text-ink-muted hover:bg-surface-muted hover:text-ink'"
+                            :class="selectedValue === null ? 'bg-brand/10 text-brand font-semibold' : 'text-ink-muted hover:bg-surface-muted hover:text-ink'"
                             class="w-full flex items-center justify-between px-3.5 py-2 text-left transition-colors cursor-pointer">
                         <span>{{ $resolvedPlaceholder }}</span>
-                        <svg x-show="selectedValue === null" class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <svg x-show="selectedValue === null" class="w-4 h-4 text-brand shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M20 6 9 17l-5-5" />
                         </svg>
                     </button>
@@ -213,7 +221,7 @@
                     <button type="button"
                             @click="select(opt.id)"
                             :class="{
-                                'bg-accent/10 text-accent font-semibold': String(selectedValue) === String(opt.id),
+                                'bg-brand/10 text-brand font-semibold': String(selectedValue) === String(opt.id),
                                 'bg-surface-muted': highlightedIndex === idx && String(selectedValue) !== String(opt.id),
                                 'text-ink hover:bg-surface-muted': String(selectedValue) !== String(opt.id)
                             }"
@@ -224,7 +232,7 @@
                                 <div class="truncate text-2xs text-ink-muted" x-text="opt.sublabel"></div>
                             </template>
                         </div>
-                        <svg x-show="String(selectedValue) === String(opt.id)" class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <svg x-show="String(selectedValue) === String(opt.id)" class="w-4 h-4 text-brand shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M20 6 9 17l-5-5" />
                         </svg>
                     </button>

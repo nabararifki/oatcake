@@ -94,7 +94,7 @@ class LeaveLedgerTest extends TestCase
         $this->assertSame('2026-12-31', $accrualEntry->expires_at?->toDateString());
         $this->assertSame(12, $this->ledgerService->getBalance($this->employee, 'AL'));
 
-        // 2. Kredit DP pertama (+1 hari) dengan validity_months default (3 bulan -> 2026-04-10)
+        // 2. Kredit DP pertama (+1 hari) dengan validity_days default (60 hari -> 2026-03-11)
         $dpCredit1 = $this->ledgerService->recordCredit($this->employee, 'DP', 1, [
             'reference_type' => 'attendance',
             'reference_id' => 101,
@@ -104,7 +104,7 @@ class LeaveLedgerTest extends TestCase
         $this->assertSame(1, $dpCredit1->amount);
         $this->assertSame(1, $dpCredit1->remaining_amount);
         $this->assertSame(1, $dpCredit1->balance_after);
-        $this->assertSame('2026-04-10', $dpCredit1->expires_at?->toDateString());
+        $this->assertSame('2026-03-11', $dpCredit1->expires_at?->toDateString());
 
         // 3. Kredit DP kedua (+2 hari)
         $dpCredit2 = $this->ledgerService->recordCredit($this->employee, 'DP', 2, [
@@ -218,14 +218,14 @@ class LeaveLedgerTest extends TestCase
     }
 
     /**
-     * Skenario 4: Command leave:accrue-annual memberikan kuota cuti tahunan secara idempoten
-     * (eksekusi kedua di tahun yang sama tidak menambah saldo ganda) dan terisolasi per tenant.
+     * Skenario 4: Command leave:accrue-anniversary memberikan kuota cuti tahunan berdasarkan ulang tahun pekerjaan
+     * secara idempoten (eksekusi kedua di tahun yang sama tidak menambah saldo ganda) dengan masa berlaku 18 bulan.
      */
     public function test_scenario_4_accrue_annual_command_grants_quota_idempotently_and_respects_tenant_isolation(): void
     {
-        Carbon::setTestNow(Carbon::create(2026, 1, 2, 6, 0, 0, 'Asia/Jakarta'));
+        Carbon::setTestNow(Carbon::create(2026, 3, 15, 6, 0, 0, 'Asia/Jakarta'));
 
-        // Buat tenant kedua (Company B) beserta karyawan aktifnya
+        // Buat tenant kedua (Company B) beserta karyawan aktifnya (join_date 2025-02-01 -> tidak anniversary pada 15 Mar)
         $secondCompany = Company::create([
             'code' => 'IBIS-YIA',
             'name' => 'Ibis Yogyakarta International Airport',
@@ -251,21 +251,21 @@ class LeaveLedgerTest extends TestCase
             'status' => 'active',
         ]);
 
-        // Buat karyawan non-aktif (resigned) yang tidak boleh menerima akrual
+        // Buat karyawan non-aktif (resigned) dengan tanggal anniversary sama -> tidak boleh menerima akrual
         $resignedEmployee = Employee::withoutGlobalScopes()->create([
             'company_id' => $this->company->id,
             'department_id' => $this->foDept->id,
             'position' => 'Former Bellboy',
-            'join_date' => '2024-01-10',
+            'join_date' => '2024-03-15',
             'status' => 'resigned',
         ]);
 
-        // Eksekusi pertama command leave:accrue-annual --year=2026
-        $this->artisan('leave:accrue-annual', ['--year' => 2026])
+        // Eksekusi command leave:accrue-anniversary pada 2026-03-15 (anniversary $this->employee: 2024-03-15)
+        $this->artisan('leave:accrue-anniversary')
             ->assertExitCode(0);
 
         $this->assertSame(12, $this->ledgerService->getBalance($this->employee, 'AL'));
-        $this->assertSame(12, $this->ledgerService->getBalance($secondEmployee, 'AL'));
+        $this->assertSame(0, $this->ledgerService->getBalance($secondEmployee, 'AL'));
         $this->assertSame(0, $this->ledgerService->getBalance($resignedEmployee, 'AL'));
 
         $emp1Entry = LeaveLedgerEntry::withoutGlobalScopes()
@@ -273,21 +273,28 @@ class LeaveLedgerTest extends TestCase
             ->where('accrual_year', 2026)
             ->firstOrFail();
 
+        $this->assertSame($this->company->id, $emp1Entry->company_id);
+        $this->assertSame('2027-09-15', $emp1Entry->expires_at?->toDateString());
+
+        // Eksekusi kedua pada hari yang sama (Idempotency Check)
+        $this->artisan('leave:accrue-anniversary')
+            ->assertExitCode(0);
+
+        $this->assertSame(12, $this->ledgerService->getBalance($this->employee, 'AL'));
+
+        // Majukan ke 2026-02-01 (via --date) untuk anniversary $secondEmployee -> hanya tenant B yang bertambah
+        $this->artisan('leave:accrue-anniversary', ['--date' => '2026-02-01'])
+            ->assertExitCode(0);
+
+        $this->assertSame(12, $this->ledgerService->getBalance($secondEmployee, 'AL'));
+
         $emp2Entry = LeaveLedgerEntry::withoutGlobalScopes()
             ->where('employee_id', $secondEmployee->id)
             ->where('accrual_year', 2026)
             ->firstOrFail();
 
-        $this->assertSame($this->company->id, $emp1Entry->company_id);
         $this->assertSame($secondCompany->id, $emp2Entry->company_id);
-        $this->assertSame('2026-12-31', $emp1Entry->expires_at?->toDateString());
-
-        // Eksekusi kedua pada tahun yang sama (Idempotency Check)
-        $this->artisan('leave:accrue-annual', ['--year' => 2026])
-            ->assertExitCode(0);
-
-        $this->assertSame(12, $this->ledgerService->getBalance($this->employee, 'AL'));
-        $this->assertSame(12, $this->ledgerService->getBalance($secondEmployee, 'AL'));
+        $this->assertSame('2027-08-01', $emp2Entry->expires_at?->toDateString());
 
         $this->assertSame(
             1,

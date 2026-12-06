@@ -3,7 +3,13 @@
     $currentCompany = $currentCompany ?? ($authUser?->isSuperAdmin() && session('active_company_id')
         ? \App\Models\Company::find(session('active_company_id'))
         : $authUser?->company);
-    $accentPalette = $accentPalette ?? \App\Support\Accent::palette($currentCompany?->accent_color ?? null);
+    $customThemeHex = $authUser?->theme_color
+        ?: ($currentCompany?->theme_color ?: $authUser?->company?->theme_color);
+    $resolvedThemeHex = $customThemeHex ?: \App\Support\Accent::DEFAULT_BRAND_HEX;
+    $brandPalette = \App\Support\Accent::brandPalette($resolvedThemeHex);
+    $accentPalette = $customThemeHex
+        ? \App\Support\Accent::palette($customThemeHex)
+        : ($accentPalette ?? \App\Support\Accent::palette($currentCompany?->accent_color ?? null));
     $accentColor = $accentPalette['hex'];
 
     $deptCode = $authUser?->employee?->department?->code;
@@ -28,7 +34,8 @@
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}"
       class="{{ ($userTheme ?? 'system') === 'dark' ? 'dark' : '' }}"
       data-theme="{{ $userTheme ?? 'system' }}"
-      data-sidebar="{{ $sidebarCollapsed ? 'collapsed' : 'expanded' }}">
+      data-sidebar="{{ $sidebarCollapsed ? 'collapsed' : 'expanded' }}"
+      style="--color-brand: {{ $brandPalette['rgb'] }}; --color-brand-hex: {{ $brandPalette['hex'] }}; --color-brand-fg: {{ $brandPalette['fg'] }}; --primary-accent-rgb: {{ $accentPalette['rgb'] }}; --primary-accent-fg: {{ $accentPalette['fg'] }};">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -69,19 +76,22 @@
             })();
         </script>
 
-        <!-- Dynamic Tenant Accent Color Injection -->
+        <!-- Scripts -->
+        @vite(['resources/css/app.css', 'resources/js/app.js'])
+
+        <!-- Dynamic Tenant & User Brand Theme Injection (loaded after Vite CSS to prevent cascade override) -->
         <style>
-            :root {
-                --primary-accent: {{ $currentCompany?->accent_color ?? $accentPalette['hex'] }};
+            html:root {
+                --color-brand: {{ $brandPalette['rgb'] }};
+                --color-brand-hex: {{ $brandPalette['hex'] }};
+                --color-brand-fg: {{ $brandPalette['fg'] }};
+                --primary-accent: {{ $customThemeHex ? $accentPalette['hex'] : ($currentCompany?->accent_color ?? $accentPalette['hex']) }};
                 --primary-accent-rgb: {{ $accentPalette['rgb'] }};
                 --primary-accent-fg: {{ $accentPalette['fg'] }};
                 --primary-accent-text-light: {{ $accentPalette['text_light'] }};
                 --primary-accent-text-dark: {{ $accentPalette['text_dark'] }};
             }
         </style>
-
-        <!-- Scripts -->
-        @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="font-sans h-dvh w-screen w-full max-w-full overflow-hidden bg-surface text-ink antialiased">
         <!-- Unified Monolithic Outer Chrome Frame -->
@@ -91,14 +101,14 @@
              @keydown.escape.window="mobileMenuOpen = false; if ($store.ui) $store.ui.mobileDrawerOpen = false"
              class="h-dvh w-screen overflow-hidden flex flex-col bg-surface text-ink antialiased w-full max-w-full">
             <!-- Top Accent Hairline -->
-            <div class="h-0.5 w-full shrink-0" style="background-color: var(--primary-accent);"></div>
+            <div class="h-0.5 w-full shrink-0 bg-brand"></div>
 
             <!-- Baris 1: Topbar Terintegrasi Tanpa Garis Pemisah Bawah (Monolithic Seamless Frame) -->
             <header style="view-transition-name: app-topbar;" class="relative z-50 h-14 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 bg-surface">
                 <!-- Sisi Kiri: Hamburger Mobile + Brand Tenant (Logo / Inisial + Nama Perusahaan + Badge Kode Properti) -->
                 <div class="flex items-center gap-1.5 sm:gap-3 min-w-0">
                     <button @click="mobileMenuOpen = true" type="button" aria-label="Open Mobile Menu"
-                            class="lg:hidden p-2 -ml-1.5 mr-2 rounded-lg text-ink-muted hover:text-ink hover:bg-surface-muted focus:outline-none focus:ring-2 focus:ring-accent">
+                            class="lg:hidden p-2 -ml-1.5 mr-2 rounded-lg text-ink-muted hover:text-ink hover:bg-surface-muted focus:outline-none focus:ring-2 focus:ring-brand">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
                         </svg>
@@ -145,7 +155,7 @@
                             <select name="company_id"
                                     onchange="this.form.submit()"
                                     aria-label="Company Context Switcher"
-                                    class="max-w-[110px] truncate sm:max-w-xs bg-surface-muted border border-line text-ink text-xs font-medium rounded-lg px-2 py-1.5 sm:px-2.5 focus:outline-none focus:ring-1 focus:ring-accent">
+                                    class="max-w-[110px] truncate sm:max-w-xs bg-surface-muted border border-line text-ink text-xs font-medium rounded-lg px-2 py-1.5 sm:px-2.5 focus:outline-none focus:ring-1 focus:ring-brand">
                                 <option value="">{{ __('common.all_tenants_global') }}</option>
                                 @foreach ($allCompanies as $tenant)
                                     <option value="{{ $tenant->id }}" @selected((int) session('active_company_id') === (int) $tenant->id)>
@@ -201,16 +211,14 @@
                                              alt="{{ $authUser->name }}"
                                              class="h-7 w-7 sm:h-8 sm:w-8 rounded-full object-cover border border-line bg-surface-muted shrink-0" />
                                     @else
-                                        <span class="h-7 w-7 sm:h-8 sm:w-8 rounded-full flex items-center justify-center text-xs font-bold text-accent-fg shrink-0"
-                                              style="background-color: var(--primary-accent);">
+                                        <span class="h-7 w-7 sm:h-8 sm:w-8 rounded-full flex items-center justify-center text-xs font-bold bg-brand text-[var(--color-brand-fg,#ffffff)] shrink-0">
                                             {{ strtoupper(substr($authUser->name ?? 'U', 0, 1)) }}
                                         </span>
                                     @endif
 
                                     <span class="hidden sm:inline truncate max-w-[130px]">{{ $authUser->name }}</span>
 
-                                    <span class="hidden sm:inline-flex px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide rounded-md text-accent-fg"
-                                          style="background-color: var(--primary-accent);">
+                                    <span class="hidden sm:inline-flex px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide rounded-md bg-brand text-[var(--color-brand-fg,#ffffff)]">
                                         {{ $roleBadgeLabel }}
                                     </span>
 
@@ -260,7 +268,7 @@
                     <button type="button"
                             @click="$store.pwa.openSnapshotModal()"
                             class="inline-flex items-center gap-1.5 rounded-lg bg-surface border border-line px-2.5 py-1 text-2xs font-bold text-ink hover:bg-surface-muted transition cursor-pointer">
-                        <svg class="w-3.5 h-3.5 text-accent" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                        <svg class="w-3.5 h-3.5 text-brand" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
                         </svg>
                         <span>{{ __('pwa.btn_view_saved_schedule') }}</span>
@@ -337,12 +345,12 @@
                     </div>
 
                     <!-- Metode 1: Aktifkan PWA Penuh & Kamera via Chrome Flags -->
-                    <div class="rounded-xl border border-accent/30 bg-accent/5 p-3.5 space-y-3">
+                    <div class="rounded-xl border border-brand/30 bg-brand/5 p-3.5 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="text-xs font-bold text-ink">
                                 {{ __('pwa.http_method_1_title') }}
                             </h3>
-                            <span class="inline-flex items-center rounded-md bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent-text">
+                            <span class="inline-flex items-center rounded-md bg-brand/15 px-2 py-0.5 text-[10px] font-semibold text-brand">
                                 {{ __('pwa.http_method_1_badge') }}
                             </span>
                         </div>
@@ -359,7 +367,7 @@
                                 <code class="text-[11px] font-mono text-ink break-all select-all">chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>
                                 <button type="button"
                                         @click="$store.pwa.copyToClipboard($store.pwa.chromeFlagsUrl, 'flags')"
-                                        class="inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-2xs font-bold text-accent-fg shadow-2xs hover:opacity-95 transition cursor-pointer shrink-0">
+                                        class="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-2xs font-bold text-[var(--color-brand-fg,#ffffff)] shadow-2xs hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-brand transition cursor-pointer shrink-0">
                                     <svg x-show="$store.pwa.copiedTarget !== 'flags'" class="w-3.5 h-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 0 1-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 0 1 1.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 0 0-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 0 1-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 0 0-3.375-3.375h-1.5a1.125 1.125 0 0 1-1.125-1.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H9.75" />
                                     </svg>
@@ -376,7 +384,7 @@
                                 <button type="button"
                                         @click="$store.pwa.copyToClipboard($store.pwa.currentOrigin, 'origin')"
                                         class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-line bg-surface-muted px-3 py-1.5 text-2xs font-bold text-ink hover:bg-surface-muted/80 transition cursor-pointer shrink-0">
-                                    <svg x-show="$store.pwa.copiedTarget !== 'origin'" class="w-3.5 h-3.5 text-accent" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                    <svg x-show="$store.pwa.copiedTarget !== 'origin'" class="w-3.5 h-3.5 text-brand" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 0 1-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 0 1 1.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 0 0-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 0 1-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 0 0-3.375-3.375h-1.5a1.125 1.125 0 0 1-1.125-1.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H9.75" />
                                     </svg>
                                     <svg x-cloak x-show="$store.pwa.copiedTarget === 'origin'" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor" aria-hidden="true">
@@ -412,7 +420,7 @@
                     <!-- Panduan Manual Google Chrome Android -->
                     <div class="rounded-xl border border-line bg-surface-muted/50 p-3.5 space-y-2.5">
                         <div class="flex items-start gap-2.5">
-                            <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-accent/10 text-accent shrink-0">
+                            <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-brand/10 text-brand shrink-0">
                                 <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 18.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z" />
                                 </svg>
@@ -431,7 +439,7 @@
                     <!-- Panduan Safari iOS / iPadOS -->
                     <div class="rounded-xl border border-line bg-surface-muted/50 p-3.5 space-y-2.5">
                         <div class="flex items-start gap-2.5">
-                            <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-accent/10 text-accent shrink-0">
+                            <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-brand/10 text-brand shrink-0">
                                 <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 8.25H7.5a2.25 2.25 0 0 0-2.25 2.25v9a2.25 2.25 0 0 0 2.25 2.25h9a2.25 2.25 0 0 0 2.25-2.25v-9a2.25 2.25 0 0 0-2.25-2.25H15m0-3-3-3m0 0-3 3m3-3V15" />
                                 </svg>
@@ -456,7 +464,7 @@
                 <div class="flex justify-end pt-1">
                     <button type="button"
                             @click="$dispatch('close-modal', 'pwa-install-guide-modal')"
-                            class="rounded-xl bg-accent px-4 py-2 text-xs font-bold text-accent-fg shadow-sm hover:opacity-95 transition cursor-pointer">
+                            class="rounded-xl bg-brand px-4 py-2 text-xs font-bold text-[var(--color-brand-fg,#ffffff)] shadow-sm hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-brand transition cursor-pointer">
                         {{ __('pwa.btn_close') }}
                     </button>
                 </div>
@@ -474,7 +482,7 @@
                 <!-- Baris Status Web Push Perangkat -->
                 <div class="rounded-xl border border-line bg-surface-muted/50 p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div class="flex items-start gap-2.5 min-w-0">
-                        <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-accent/10 text-accent shrink-0">
+                        <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-brand/10 text-brand shrink-0">
                             <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
                             </svg>
@@ -497,7 +505,7 @@
                                 :disabled="$store.pwa.pushBusy || !$store.pwa.isOnline"
                                 :class="$store.pwa.isPushSubscribed
                                     ? 'border border-line bg-surface text-ink hover:bg-surface-muted'
-                                    : 'bg-accent text-accent-fg hover:opacity-95'"
+                                    : 'bg-brand text-[var(--color-brand-fg,#ffffff)] hover:opacity-95'"
                                 class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-2xs font-bold shadow-2xs transition cursor-pointer disabled:opacity-50">
                             <span x-text="$store.pwa.isPushSubscribed ? '{{ __('pwa.btn_disable_push') }}' : '{{ __('pwa.btn_enable_push') }}'"></span>
                         </button>
@@ -506,7 +514,7 @@
                                 @click="$store.pwa.sendTestNotification()"
                                 :disabled="$store.pwa.pushBusy || !$store.pwa.isOnline"
                                 class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-2xs font-semibold text-ink hover:bg-surface-muted transition cursor-pointer disabled:opacity-50">
-                            <svg class="w-3.5 h-3.5 text-accent" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                            <svg class="w-3.5 h-3.5 text-brand" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5" />
                             </svg>
                             <span>{{ __('pwa.btn_test_push') }}</span>
@@ -532,7 +540,7 @@
                             x-show="$store.pwa.unreadCount > 0"
                             x-cloak
                             @click="$store.pwa.markAllNotificationsRead()"
-                            class="text-2xs font-semibold text-accent-text hover:underline cursor-pointer">
+                            class="text-2xs font-semibold text-brand hover:underline cursor-pointer">
                         {{ __('pwa.btn_mark_all_read') }}
                     </button>
                 </div>
@@ -549,10 +557,10 @@
                         <template x-for="item in $store.pwa.notifications" :key="item.uuid">
                             <button type="button"
                                     @click="$store.pwa.markNotificationRead(item)"
-                                    :class="item.read_at ? 'border-line bg-surface hover:bg-surface-muted/50' : 'border-accent/40 bg-accent/5 hover:bg-accent/10'"
+                                    :class="item.read_at ? 'border-line bg-surface hover:bg-surface-muted/50' : 'border-brand/40 bg-brand/5 hover:bg-brand/10'"
                                     class="w-full text-left rounded-xl border p-3 transition flex items-start gap-3 cursor-pointer">
                                 <span class="mt-1.5 w-2 h-2 rounded-full shrink-0"
-                                      :class="item.read_at ? 'bg-line-strong' : 'bg-accent'"></span>
+                                      :class="item.read_at ? 'bg-line-strong' : 'bg-brand'"></span>
                                 <div class="min-w-0 flex-1 space-y-1">
                                     <div class="flex items-center justify-between gap-2">
                                         <p class="text-xs font-bold text-ink truncate" x-text="item.title"></p>

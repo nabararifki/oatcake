@@ -5,6 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.3.0] - 2026-12-06
+
+### Added
+- **Arsitektur Buku Besar Cuti *Multi-Bucket* & Alokasi FIFO (`LeaveLedgerAllocation`, `LeaveLedgerService`)**:
+  - Penambahan tabel pivot `leave_ledger_allocations` melalui migrasi `2026_12_07_000001_leave_system_phase1_foundation` untuk melacak pemotongan debit per *source bucket* (`debit_entry_id`, `source_entry_id`, `allocated_amount`), serta penambahan `refund` pada constraint CHECK `leave_ledger_entries.transaction_type` di PostgreSQL.
+  - Perombakan `LeaveLedgerService::recordDebit()` dan `recordCancellationRefund()` untuk mendukung pemotongan multi-bucket **Earliest-Expiry-First (FIFO)** lintas *batch* kuota beserta pengembalian (*refund*) akurat tepat ke masing-masing *source bucket* saat cuti dibatalkan.
+- **Akrual Cuti Tahunan Berbasis Ulang Tahun Kerja & Aturan 18 Bulan (`AccrueAnniversaryLeaveCommand`)**:
+  - Penggantian command `leave:accrue-annual` dengan `leave:accrue-anniversary` (`app/Console/Commands/AccrueAnniversaryLeaveCommand.php`, terjadwal `00:15 WIB` di `routes/console.php`) termasuk fallback tahun non-kabisat untuk tanggal masuk 29 Februari serta penghitungan kedaluwarsa idempoten.
+  - Penyesuaian masa berlaku Cuti Tahunan (`AL`) dari 12 menjadi **18 bulan** via migrasi `2026_12_07_000002_update_al_validity_to_18_months`.
+- **Masa Berlaku Cuti Dinamis (`validity_days` & `validity_months`) & Default DP 60 Hari**:
+  - Penambahan kolom `validity_days` pada `leave_types` dan `company_leave_type_settings` serta penetapan bawaan `DP` = **60 hari** via migrasi `2026_12_07_000003_set_dp_default_validity_days_60`.
+  - Pembaruan `LeaveType::getEffectiveValidityDays()`, `getEffectiveValidityMonths()`, dan `resolveDefaultExpiresAt()` dengan prioritas `validity_days` atas `validity_months`, serta pembukaan input konfigurasi dinamis `validity_days` dan pengisian otomatis tanggal kedaluwarsa di modal buku besar (`resources/views/leave/index.blade.php`, `LeaveRequestController::updateTypeSettings()`).
+- **Delegasi Penyesuaian Buku Besar & Hierarki Peran (`LeaveLedgerPolicy`, `User::ROLE_RANKS`)**:
+  - Penambahan `LeaveLedgerPolicy::adjust()` yang mengizinkan `manager` dan `admin_staff` melakukan *Manual Grant* / *Adjustment* khusus untuk tipe cuti non-`AL` (`DP`, `EO`) bagi staf di departemen yang sama dengan peringkat peran setara atau lebih rendah (`$actorRank >= $targetRank` via `User::roleRank()` / `User::rankForRole()`).
+  - Pembatasan mutlak penyesuaian saldo `AL` hanya untuk `admin_hr`, `super_user`, dan `super_admin` di Policy, Controller (`LeaveRequestController::adjustLedger()`), dan UI.
+  - Pemberian akses otonomi Manajemen Staf (`/staff`) bagi `admin_staff` terisolasi pada departemen dan hierarki perannya (`EmployeePolicy`, `StaffProvisioningController`, `StoreEmployeeUserRequest`, `UpdateEmployeeRequest`).
+- **White-labeling, Tema Dinamis, E-Signature PNG & Cetak Bukti Cuti**:
+  - Kustomisasi warna tema hierarkis (**Pengguna > Perusahaan > Sistem `#16a34a`**) dengan *Native Color Picker*, *CSS Variables* (`--color-brand`), utilitas Tailwind `brand`, helper kontras WCAG AA (`Accent::hexToRgbChannels()`), serta proteksi penuh privasi logo OATCAKE di halaman tamu/login.
+  - Tanda tangan digital transparan berformat PNG (`BrandingMediaService::storeUserSignature()`, kolom `users.theme_color`, `companies.theme_color`, `users.signature_path` via `2026_12_06_000001_add_theme_and_signature_columns`), pratinjau lampiran `<x-ui.attachment-modal>`, dan pembangkitan **Cetak Bukti Cuti A4** (`GET /leave/{id}/print`, `resources/views/leave/print.blade.php`) dengan matriks 3 tanda tangan.
+  - Integrasi `<x-ui.searchable-select>` dan penyematan cerdas `OFF`/`LIBUR` (`LeaveApprovalService::resolveOrCreateOffShift()`).
+- **Attendance Engine — The 12-Hour Breaker**:
+  - Mesin otomatis pemutus *Clock-Out* (`AttendanceGeofenceService::resolveHangingAttendances()`) yang menutup sesi presensi menggantung lebih dari 12 jam dari akhir shift menjadi `pending_verification` dengan catatan sistem terlokalisasi, serta penandaan anomali di matriks Roster.
+- **Cakupan Uji Otomatis Rilis v1.3.0**:
+  - Penambahan 7 suite pengujian fitur baru (`V13Phase1Test`, `V13Phase2Test`, `V13Phase3Test`, `LeaveMultiBucketFifoTest`, `LeaveAnniversaryAccrualTest`, `LeaveManualGrantAuthorizationTest`, `Phase45RbacAutonomyTest`), total **337 pengujian (9.223 asersi) lulus 100%**.
+
+### Changed
+- **Eliminasi *Phantom Balance* Buku Besar**: `LeaveLedgerService::getBalance()` kini menghitung total `remaining_amount` dari *bucket* aktif (`expires_at IS NULL OR expires_at >= today`), sehingga saldo dari batch yang telah kedaluwarsa otomatis gugur secara *real-time*.
+- **Pembersihan UI Tema Dinamis**: Penggantian kelas statis hijau/biru/indigo menjadi token `brand` dan `accent` yang konsisten di seluruh layout, komponen input, sidebar, mobile drawer, dan konsol cuti.
+
+### Fixed
+- **Konsol Verifikasi Presensi & Koreksi Admin**: Memastikan presensi `pending_verification` akibat lupa *clock-out* muncul di konsol verifikasi (`AttendanceVerificationController::index()`), serta mencegah status koreksi/persetujuan Admin (dengan `clock_out_at = null`) dikembalikan ke `pending_verification` oleh *12-Hour Breaker* (`Attendance::isAutoClosedMissingClockOut()`, `scopeExcludeAutoClosedHanging()`, `AttendanceGeofenceService::isClosedWithoutClockOut()`, dan `AttendanceController::update()`).
+- **Widget Dashboard & Pembukaan Ulang Clock-In**: Menampilkan pemberitahuan penutupan shift otomatis tanpa tombol Clock-Out saat shift ditutup sistem (`DashboardController`, `resources/views/dashboard.blade.php`), serta memastikan tombol Clock-In otomatis terbuka kembali saat tersedia jadwal shift berikutnya (*split-shift*, lintas tengah malam, maupun hari berikutnya) melalui `AttendanceGeofenceService::resolveCompletedScheduleIds()`.
+
 ## [v1.2.4] - 2026-12-02
 
 ### Fixed

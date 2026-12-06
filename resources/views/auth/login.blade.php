@@ -1,13 +1,8 @@
-@php
-    $brandCompany = $currentCompany ?? $loginCompany ?? null;
-    $brandLogoUrl = $brandCompany?->logo_src ?: asset('storage/oatcake_logo_full.jpg');
-    $brandLogoAlt = $brandCompany?->name ?? config('app.name', 'OATCAKE');
-@endphp
 <x-guest-layout>
     <x-slot name="logo">
-        <a href="/" class="group inline-flex items-center justify-center rounded-2xl border border-line bg-surface p-2 shadow-md transition duration-200 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-accent">
-            <img src="{{ $brandLogoUrl }}"
-                 alt="{{ $brandLogoAlt }}"
+        <a href="/" class="group inline-flex items-center justify-center rounded-2xl border border-line bg-surface p-2 shadow-md transition duration-200 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-brand">
+            <img src="{{ asset('storage/oatcake_logo_full.jpg') }}"
+                 alt="{{ config('app.name', 'OATCAKE') }}"
                  class="h-28 w-28 sm:h-32 sm:w-32 rounded-xl object-contain transition-transform duration-200 group-hover:scale-[1.02]" />
         </a>
     </x-slot>
@@ -54,7 +49,7 @@
         <!-- Opsi Utama (Atas): Google OAuth Login -->
         <div>
             <a href="{{ route('auth.google') }}"
-               class="w-full h-12 rounded-xl border border-line bg-surface hover:bg-surface-muted text-ink font-semibold shadow-sm flex items-center justify-center gap-3 text-sm transition duration-150 focus:outline-none focus:ring-2 focus:ring-accent">
+               class="w-full h-12 rounded-xl border border-line bg-surface hover:bg-surface-muted text-ink font-semibold shadow-sm flex items-center justify-center gap-3 text-sm transition duration-150 focus:outline-none focus:ring-2 focus:ring-brand">
                 <!-- Official Google Logo SVG -->
                 <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                     <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
@@ -100,7 +95,7 @@
                     <div>
                         <x-input-label for="login" :value="__('common.login_identity_label')" class="text-xs font-medium text-ink" />
                         <x-text-input id="login"
-                                      class="block mt-1.5 w-full text-sm px-3.5 py-2.5 rounded-xl border-line-strong bg-canvas text-ink placeholder:text-ink-faint focus:border-accent focus:ring-2 focus:ring-accent"
+                                      class="block mt-1.5 w-full text-sm px-3.5 py-2.5 rounded-xl border-line-strong bg-canvas text-ink placeholder:text-ink-faint focus:border-brand focus:ring-2 focus:ring-brand"
                                       type="text"
                                       name="login"
                                       :value="old('login')"
@@ -114,7 +109,7 @@
                     <div>
                         <x-input-label for="password" :value="__('common.login_password_label')" class="text-xs font-medium text-ink" />
                         <x-text-input id="password"
-                                      class="block mt-1.5 w-full text-sm px-3.5 py-2.5 rounded-xl border-line-strong bg-canvas text-ink placeholder:text-ink-faint focus:border-accent focus:ring-2 focus:ring-accent"
+                                      class="block mt-1.5 w-full text-sm px-3.5 py-2.5 rounded-xl border-line-strong bg-canvas text-ink placeholder:text-ink-faint focus:border-brand focus:ring-2 focus:ring-brand"
                                       type="password"
                                       name="password"
                                       placeholder="••••••••"
@@ -128,7 +123,7 @@
                         <label for="remember_me" class="inline-flex items-center cursor-pointer">
                             <input id="remember_me"
                                    type="checkbox"
-                                   class="rounded-md border-line-strong bg-canvas text-accent shadow-sm focus:ring-accent"
+                                   class="rounded-md border-line-strong bg-canvas text-brand shadow-sm focus:ring-brand"
                                    name="remember">
                             <span class="ms-2 text-xs text-ink-muted">{{ __('common.login_remember_me') }}</span>
                         </label>
@@ -144,7 +139,7 @@
                     <!-- Submit Manual Login -->
                     <div class="pt-1">
                         <button type="submit"
-                                class="w-full h-11 rounded-xl bg-accent text-accent-fg font-semibold shadow-md text-sm hover:opacity-95 transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent">
+                                class="w-full h-11 rounded-xl bg-brand text-[var(--color-brand-fg,#ffffff)] font-semibold shadow-md text-sm hover:opacity-95 transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand">
                             {{ __('common.login_submit_button') }}
                         </button>
                     </div>

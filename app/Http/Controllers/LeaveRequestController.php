@@ -8,7 +8,9 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Models\LeaveLedgerEntry;
 use App\Models\LeaveRequest;
+use App\Models\LeaveRequestApproval;
 use App\Models\LeaveType;
+use App\Models\User;
 use App\Services\AuditTrailService;
 use App\Services\LeaveApprovalService;
 use App\Services\LeaveLedgerService;
@@ -231,7 +233,9 @@ class LeaveRequestController extends Controller
                     $activeIdsByDept[(int) $emp->department_id][] = (int) $emp->id;
                 }
             }
-        } elseif ($isManagerTier && $employee !== null) {
+        } elseif ($isManagerTier && $employee !== null && $employee->department_id !== null) {
+            $actorRank = $user->roleRank();
+
             $ledgerEmployees = Employee::withoutGlobalScopes()
                 ->with([
                     'user' => fn ($uq) => $uq->withoutGlobalScopes(),
@@ -242,7 +246,9 @@ class LeaveRequestController extends Controller
                 ->where('department_id', $employee->department_id)
                 ->where('status', 'active')
                 ->orderBy('id')
-                ->get();
+                ->get()
+                ->filter(fn (Employee $emp): bool => User::rankForRole($emp->user?->role ?? 'user') <= $actorRank)
+                ->values();
         } elseif ($employee !== null) {
             $employee->loadMissing([
                 'user',
@@ -419,11 +425,18 @@ class LeaveRequestController extends Controller
             })->values()->all()
             : [];
 
+        $canAdjustLedger = $user->can('adjust', LeaveLedgerEntry::class);
+        $quotaLeaveTypes = $leaveTypes->where('requires_quota', true)->values();
+        $adjustableLeaveTypes = $quotaLeaveTypes
+            ->filter(fn (LeaveType $lt): bool => $user->can('adjust', [LeaveLedgerEntry::class, null, $lt]))
+            ->values();
+
         return view('leave.index', [
             'currentCompany' => $company,
             'employee' => $employee,
             'leaveTypes' => $leaveTypes,
-            'quotaLeaveTypes' => $leaveTypes->where('requires_quota', true)->values(),
+            'quotaLeaveTypes' => $quotaLeaveTypes,
+            'adjustableLeaveTypes' => $adjustableLeaveTypes,
             'ledgerEmployees' => $ledgerEmployees,
             'alQuota' => $alQuota,
             'dpQuota' => $dpQuota,
@@ -436,6 +449,7 @@ class LeaveRequestController extends Controller
             'showEmployeeColumn' => $showEmployeeColumn,
             'isManagerTier' => $isManagerTier,
             'isAdminTier' => $isAdminTier,
+            'canAdjustLedger' => $canAdjustLedger,
             'canManageSmartWeights' => $canManageSmartWeights,
             'canManageLeaveTypeSettings' => $canManageLeaveTypeSettings,
             'canDebugSmart' => $canDebugSmart,
@@ -829,7 +843,7 @@ class LeaveRequestController extends Controller
      */
     public function adjustLedger(Request $request): JsonResponse|RedirectResponse
     {
-        Gate::authorize('adjustLedger', LeaveRequest::class);
+        Gate::authorize('adjust', LeaveLedgerEntry::class);
 
         $user = $request->user();
 
@@ -854,8 +868,8 @@ class LeaveRequestController extends Controller
             ]);
         }
 
-        // Enforce strict tenant isolation on target employee
-        Gate::authorize('viewLedger', [LeaveRequest::class, $targetEmployee]);
+        // Enforce strict tenant & department-scoped adjustment policy on target employee
+        Gate::authorize('adjust', [LeaveLedgerEntry::class, $targetEmployee]);
 
         $leaveType = null;
         if (! empty($validated['leave_type_id'])) {
@@ -878,13 +892,15 @@ class LeaveRequestController extends Controller
             ]);
         }
 
+        Gate::authorize('adjust', [LeaveLedgerEntry::class, $targetEmployee, $leaveType]);
+
         $meta = [
             'reference_type' => 'manual_adjustment',
             'notes' => trim($validated['notes']),
             'created_by' => $user->id,
         ];
 
-        if (array_key_exists('expires_at', $validated) && $validated['expires_at'] !== null) {
+        if (filled($validated['expires_at'] ?? null)) {
             $meta['expires_at'] = $validated['expires_at'];
         }
 
@@ -1025,36 +1041,55 @@ class LeaveRequestController extends Controller
             abort(422);
         }
 
+        foreach (['validity_months', 'validity_days', 'default_annual_quota'] as $nullableIntField) {
+            if ($request->has($nullableIntField) && trim((string) $request->input($nullableIntField)) === '') {
+                $request->merge([$nullableIntField => null]);
+            }
+        }
+
         $validated = $request->validate([
             'validity_months' => ['nullable', 'integer', 'min:1', 'max:36'],
+            'validity_days' => ['nullable', 'integer', 'min:1', 'max:1095'],
             'default_annual_quota' => ['nullable', 'integer', 'min:0', 'max:365'],
         ]);
 
-        $validityMonths = array_key_exists('validity_months', $validated) && $validated['validity_months'] !== null
+        $validityMonths = filled($validated['validity_months'] ?? null)
             ? (int) $validated['validity_months']
             : null;
 
-        $defaultAnnualQuota = array_key_exists('default_annual_quota', $validated) && $validated['default_annual_quota'] !== null
+        $defaultAnnualQuota = filled($validated['default_annual_quota'] ?? null)
             ? (int) $validated['default_annual_quota']
             : $leaveType->getEffectiveAnnualQuota((int) $companyId);
+
+        $settingPayload = [
+            'validity_months' => $validityMonths,
+            'default_annual_quota' => $defaultAnnualQuota,
+            'updated_by' => $user->id,
+        ];
+
+        if (array_key_exists('validity_days', $validated)) {
+            $settingPayload['validity_days'] = filled($validated['validity_days'])
+                ? (int) $validated['validity_days']
+                : null;
+        }
 
         $setting = CompanyLeaveTypeSetting::withoutGlobalScopes()->updateOrCreate(
             [
                 'company_id' => (int) $companyId,
                 'leave_type_id' => $leaveType->id,
             ],
-            [
-                'validity_months' => $validityMonths,
-                'default_annual_quota' => $defaultAnnualQuota,
-                'updated_by' => $user->id,
-            ]
+            $settingPayload
         );
 
         if ($leaveType->company_id !== null && (int) $leaveType->company_id === (int) $companyId) {
-            $leaveType->update([
+            $typeUpdate = [
                 'validity_months' => $validityMonths,
                 'default_annual_quota' => $defaultAnnualQuota,
-            ]);
+            ];
+            if (array_key_exists('validity_days', $validated)) {
+                $typeUpdate['validity_days'] = $settingPayload['validity_days'];
+            }
+            $leaveType->update($typeUpdate);
         }
 
         if ($request->expectsJson()) {
@@ -1066,6 +1101,7 @@ class LeaveRequestController extends Controller
                     'leave_type_code' => $leaveType->code,
                     'company_id' => (int) $companyId,
                     'validity_months' => $setting->validity_months !== null ? (int) $setting->validity_months : null,
+                    'validity_days' => $setting->validity_days !== null ? (int) $setting->validity_days : null,
                     'default_annual_quota' => $setting->default_annual_quota !== null ? (int) $setting->default_annual_quota : null,
                 ],
             ]);
@@ -1155,7 +1191,7 @@ class LeaveRequestController extends Controller
     }
 
     /**
-     * Stream the private leave attachment file for authorized users.
+     * Stream or download the private leave attachment file for authorized users.
      */
     public function streamAttachment(Request $request, LeaveRequest $leaveRequest): BinaryFileResponse
     {
@@ -1170,18 +1206,143 @@ class LeaveRequestController extends Controller
 
         $fullPath = Storage::disk('local')->path($path);
         $lowerPath = strtolower($path);
+        $filename = basename($path);
 
         if (str_ends_with($lowerPath, '.webp')) {
             $mimeType = 'image/webp';
+        } elseif (str_ends_with($lowerPath, '.png')) {
+            $mimeType = 'image/png';
+        } elseif (str_ends_with($lowerPath, '.jpg') || str_ends_with($lowerPath, '.jpeg')) {
+            $mimeType = 'image/jpeg';
         } elseif (str_ends_with($lowerPath, '.pdf')) {
             $mimeType = 'application/pdf';
         } else {
             $mimeType = Storage::disk('local')->mimeType($path) ?: 'application/octet-stream';
         }
 
+        if ($request->boolean('download')) {
+            return response()->download($fullPath, $filename, [
+                'Content-Type' => $mimeType,
+                'Cache-Control' => 'private, max-age=3600',
+            ]);
+        }
+
         return response()->file($fullPath, [
             'Content-Type' => $mimeType,
+            'Content-Disposition' => 'inline; filename="'.$filename.'"',
             'Cache-Control' => 'private, max-age=3600',
+        ]);
+    }
+
+    /**
+     * Render a standalone A4 printable leave receipt with applicant, Tier 1, and Tier 2/HR e-signatures.
+     */
+    public function print(Request $request, LeaveRequest $leaveRequest): View
+    {
+        $leaveRequest->loadMissing([
+            'company',
+            'leaveType',
+            'ledgerEntry',
+            'employee' => fn ($q) => $q->withoutGlobalScopes()->with([
+                'user',
+                'department' => fn ($dq) => $dq->withoutGlobalScopes(),
+                'tags' => fn ($tq) => $tq->withoutGlobalScopes(),
+            ]),
+            'approvals' => fn ($q) => $q->withoutGlobalScopes()
+                ->with(['approver.employee' => fn ($eq) => $eq->withoutGlobalScopes()])
+                ->orderBy('acted_at')
+                ->orderBy('id'),
+            'managerApprover.employee' => fn ($q) => $q->withoutGlobalScopes(),
+            'hrApprover.employee' => fn ($q) => $q->withoutGlobalScopes(),
+        ]);
+
+        Gate::authorize('viewPrint', $leaveRequest);
+
+        $company = $leaveRequest->company;
+        $employee = $leaveRequest->employee;
+        $leaveType = $leaveRequest->leaveType;
+        $requestedDays = (int) $leaveRequest->total_days;
+
+        if ($leaveType !== null && $leaveType->requires_quota && $employee !== null) {
+            if ($leaveRequest->ledgerEntry !== null) {
+                $endingBalance = (int) $leaveRequest->ledgerEntry->balance_after;
+                $startingBalance = $endingBalance + abs((int) $leaveRequest->ledgerEntry->amount);
+            } else {
+                $startingBalance = $this->leaveLedgerService->getBalance($employee, $leaveType);
+                $endingBalance = in_array($leaveRequest->status, [
+                    LeaveRequest::STATUS_PENDING_MANAGER,
+                    LeaveRequest::STATUS_PENDING_HR,
+                ], true)
+                    ? max(0, $startingBalance - $requestedDays)
+                    : $startingBalance;
+            }
+        } else {
+            $startingBalance = null;
+            $endingBalance = null;
+        }
+
+        $roleLabel = static function ($user): string {
+            return match ($user?->role) {
+                'super_admin' => __('staff.role_super_admin'),
+                'super_user' => __('staff.role_super_user'),
+                'admin_hr' => __('staff.role_admin_hr'),
+                'manager' => __('staff.role_manager'),
+                'admin_staff' => __('staff.role_admin_staff'),
+                default => __('staff.role_user'),
+            };
+        };
+
+        $isHod = $leaveRequest->isHodApplicant();
+        $applicantUser = $employee?->user;
+
+        $applicantSignature = [
+            'name' => $applicantUser?->name ?? '—',
+            'position' => $employee?->position ?? ($applicantUser ? $roleLabel($applicantUser) : '—'),
+            'signature_src' => $applicantUser?->signature_src,
+            'signed_at' => $leaveRequest->created_at,
+        ];
+
+        $tier1Approval = $leaveRequest->approvals
+            ->where('action', LeaveRequestApproval::ACTION_APPROVED)
+            ->where('tier', LeaveRequestApproval::TIER_MANAGER)
+            ->last();
+
+        $tier1User = $tier1Approval?->approver
+            ?? ($isHod ? $leaveRequest->hrApprover : $leaveRequest->managerApprover);
+
+        $tier1Signature = [
+            'name' => $tier1User?->name,
+            'position' => $tier1User?->employee?->position ?? ($tier1User ? $roleLabel($tier1User) : null),
+            'signature_src' => $tier1User?->signature_src,
+            'signed_at' => $tier1Approval?->acted_at ?? ($isHod ? $leaveRequest->hr_approved_at : $leaveRequest->manager_approved_at),
+        ];
+
+        $tier2Approval = $leaveRequest->approvals
+            ->where('action', LeaveRequestApproval::ACTION_APPROVED)
+            ->where('tier', LeaveRequestApproval::TIER_HR)
+            ->last();
+
+        $tier2User = $tier2Approval?->approver
+            ?? ($isHod ? $leaveRequest->managerApprover : $leaveRequest->hrApprover);
+
+        $tier2Signature = [
+            'name' => $tier2User?->name,
+            'position' => $tier2User?->employee?->position ?? ($tier2User ? $roleLabel($tier2User) : null),
+            'signature_src' => $tier2User?->signature_src,
+            'signed_at' => $tier2Approval?->acted_at ?? ($isHod ? $leaveRequest->manager_approved_at : $leaveRequest->hr_approved_at),
+        ];
+
+        return view('leave.print', [
+            'leaveRequest' => $leaveRequest,
+            'company' => $company,
+            'employee' => $employee,
+            'leaveType' => $leaveType,
+            'startingBalance' => $startingBalance,
+            'requestedDays' => $requestedDays,
+            'endingBalance' => $endingBalance,
+            'applicantSignature' => $applicantSignature,
+            'tier1Signature' => $tier1Signature,
+            'tier2Signature' => $tier2Signature,
         ]);
     }
 }

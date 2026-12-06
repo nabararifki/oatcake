@@ -153,4 +153,7 @@ return [
     'tag_system_edit_hint'        => 'Kode sistem tidak dapat diubah. Anda hanya dapat mengubah nama tampilan dan warna badge.',
     'tag_system_cannot_delete'    => 'Tag sistem bawaan tidak boleh dihapus.',
     'tag_system_code_immutable'   => 'Kode sistem pada tag bawaan tidak boleh diubah.',
+    'theme_color_label'           => 'Warna Tema Utama Perusahaan',
+    'theme_color_hint'            => 'Mengatur warna brand utama (tombol, menu aktif, dan indikator fokus) untuk seluruh karyawan kecuali ditimpa oleh preferensi pribadi pengguna. Bawaan: #16A34A.',
+    'theme_color_reset_default'   => 'Kembalikan ke bawaan (#16A34A)',
 ];

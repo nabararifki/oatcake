@@ -13,7 +13,7 @@ Schedule::command('attendance:prune-photos')
     ->timezone('Asia/Jakarta')
     ->withoutOverlapping();
 
-Schedule::command('leave:accrue-annual')
+Schedule::command('leave:accrue-anniversary')
     ->dailyAt('00:15')
     ->timezone('Asia/Jakarta')
     ->withoutOverlapping();

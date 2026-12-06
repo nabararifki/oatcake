@@ -25,6 +25,253 @@ class AttendanceGeofenceService
     public const DEFAULT_LONGITUDE = 110.0572110;
 
     /**
+     * Hours after shift end before an unclosed attendance is forcibly transitioned to pending_verification.
+     */
+    public const HANGING_ATTENDANCE_HOURS = 12;
+
+    /**
+     * Automatically close hanging open attendances (clock_in_at != null, clock_out_at == null)
+     * whose effective shift end time + 12 hours has elapsed in the company timezone.
+     */
+    public function resolveHangingAttendances(int $employeeId, ?Carbon $referenceTime = null, ?string $timezone = null): int
+    {
+        $openAttendances = Attendance::withoutGlobalScopes()
+            ->with([
+                'workSchedule' => fn ($q) => $q->withoutGlobalScopes()->with([
+                    'shift' => fn ($sq) => $sq->withoutGlobalScopes()->withTrashed(),
+                ]),
+            ])
+            ->where('employee_id', $employeeId)
+            ->where('status', '!=', 'rejected')
+            ->whereNotNull('clock_in_at')
+            ->whereNull('clock_out_at')
+            ->excludeAutoClosedHanging()
+            ->orderBy('id')
+            ->get();
+
+        if ($openAttendances->isEmpty()) {
+            return 0;
+        }
+
+        $tz = is_string($timezone) && trim($timezone) !== ''
+            ? trim($timezone)
+            : (Employee::withoutGlobalScopes()->with('company')->find($employeeId)?->company?->timezone ?: 'Asia/Jakarta');
+
+        $now = ($referenceTime ?? Carbon::now($tz))->copy()->timezone($tz);
+        $resolvedCount = 0;
+
+        foreach ($openAttendances as $attendance) {
+            if ($this->isClosedWithoutClockOut($attendance, $now, $tz)) {
+                continue;
+            }
+
+            $effectiveEndTime = $this->resolveAttendanceEffectiveEndDateTime($attendance, $tz);
+            $cutoff = $effectiveEndTime->copy()->addHours(self::HANGING_ATTENDANCE_HOURS);
+
+            if (! $now->greaterThan($cutoff)) {
+                continue;
+            }
+
+            $closed = DB::transaction(function () use ($attendance, $cutoff, $tz): bool {
+                $locked = Attendance::withoutGlobalScopes()
+                    ->with([
+                        'workSchedule' => fn ($q) => $q->withoutGlobalScopes()->with([
+                            'shift' => fn ($sq) => $sq->withoutGlobalScopes()->withTrashed(),
+                        ]),
+                    ])
+                    ->whereKey($attendance->id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (
+                    $locked === null
+                    || $locked->clock_out_at !== null
+                    || $locked->status === 'rejected'
+                    || $this->isClosedWithoutClockOut($locked, null, $tz)
+                    || ($locked->verified_at !== null && $locked->verified_at->copy()->timezone($tz)->greaterThanOrEqualTo($cutoff))
+                ) {
+                    return false;
+                }
+
+                $systemNote = __('attendance.system_note_forgot_clock_out');
+                $existingNotes = trim((string) ($locked->notes ?? ''));
+
+                $locked->status = 'pending_verification';
+                $locked->clock_out_at = null;
+                $locked->notes = $existingNotes !== ''
+                    ? "{$existingNotes}\n{$systemNote}"
+                    : $systemNote;
+                $locked->save();
+
+                return true;
+            });
+
+            if ($closed) {
+                $resolvedCount++;
+            }
+        }
+
+        return $resolvedCount;
+    }
+
+    /**
+     * Determine whether an attendance without a clock-out timestamp is permanently closed
+     * (auto-closed by the 12-hour breaker or verified/corrected at or after the 12-hour cutoff).
+     * Active same-day sessions approved early (before cutoff) return false so clock-out remains enabled.
+     */
+    public function isClosedWithoutClockOut(
+        Attendance $attendance,
+        ?Carbon $referenceTime = null,
+        ?string $timezone = null
+    ): bool {
+        if ($attendance->clock_out_at !== null) {
+            return false;
+        }
+
+        if ($attendance->isAutoClosedMissingClockOut()) {
+            return true;
+        }
+
+        if ($attendance->verified_at === null) {
+            return false;
+        }
+
+        $tz = is_string($timezone) && trim($timezone) !== ''
+            ? trim($timezone)
+            : ($attendance->relationLoaded('employee')
+                ? ($attendance->employee?->company?->timezone ?: 'Asia/Jakarta')
+                : (Company::withoutGlobalScopes()->whereKey($attendance->company_id)->value('timezone') ?: 'Asia/Jakarta'));
+
+        if ($attendance->work_schedule_id !== null && (! $attendance->relationLoaded('workSchedule') || $attendance->workSchedule === null)) {
+            $attendance->load([
+                'workSchedule' => fn ($q) => $q->withoutGlobalScopes()->with([
+                    'shift' => fn ($sq) => $sq->withoutGlobalScopes()->withTrashed(),
+                ]),
+            ]);
+        }
+
+        $cutoff = $this->resolveAttendanceEffectiveEndDateTime($attendance, $tz)
+            ->copy()
+            ->addHours(self::HANGING_ATTENDANCE_HOURS);
+
+        return $attendance->verified_at->copy()->timezone($tz)->greaterThanOrEqualTo($cutoff);
+    }
+
+    /**
+     * Resolve the employee's active open attendance (clocked in, not clocked out,
+     * and neither auto-closed by the 12-hour breaker nor verified/corrected post-cutoff).
+     */
+    public function resolveActiveOpenAttendance(
+        Employee $employee,
+        ?Carbon $referenceTime = null,
+        ?string $timezone = null,
+        bool $requireSchedule = false
+    ): ?Attendance {
+        $tz = is_string($timezone) && trim($timezone) !== ''
+            ? trim($timezone)
+            : (($employee->relationLoaded('company')
+                ? $employee->company?->timezone
+                : Company::withoutGlobalScopes()->whereKey($employee->company_id)->value('timezone')) ?: 'Asia/Jakarta');
+
+        $now = ($referenceTime ?? Carbon::now($tz))->copy()->timezone($tz);
+
+        $candidates = Attendance::withoutGlobalScopes()
+            ->with([
+                'workSchedule' => fn ($q) => $q->withoutGlobalScopes()->with([
+                    'shift' => fn ($sq) => $sq->withoutGlobalScopes()->withTrashed(),
+                    'dutyTag' => fn ($tq) => $tq->withoutGlobalScopes(),
+                ]),
+            ])
+            ->where('company_id', $employee->company_id)
+            ->where('employee_id', $employee->id)
+            ->where('status', '!=', 'rejected')
+            ->when($requireSchedule, fn ($q) => $q->whereNotNull('work_schedule_id'))
+            ->whereNotNull('clock_in_at')
+            ->whereNull('clock_out_at')
+            ->excludeAutoClosedHanging()
+            ->latest('clock_in_at')
+            ->get();
+
+        return $candidates->first(
+            fn (Attendance $candidate): bool => ! $this->isClosedWithoutClockOut($candidate, $now, $tz)
+        );
+    }
+
+    /**
+     * Resolve all work schedule IDs already completed by normal clock-out or permanently closed without clock-out
+     * (12-hour auto-close or post-cutoff administrative verification/correction).
+     *
+     * @return list<int>
+     */
+    protected function resolveCompletedScheduleIds(
+        Employee $employee,
+        Carbon $referenceTime,
+        ?string $timezone = null
+    ): array {
+        $tz = is_string($timezone) && trim($timezone) !== ''
+            ? trim($timezone)
+            : (($employee->relationLoaded('company')
+                ? $employee->company?->timezone
+                : Company::withoutGlobalScopes()->whereKey($employee->company_id)->value('timezone')) ?: 'Asia/Jakarta');
+
+        $clockedOutIds = Attendance::withoutGlobalScopes()
+            ->where('company_id', $employee->company_id)
+            ->where('employee_id', $employee->id)
+            ->where('status', '!=', 'rejected')
+            ->whereNotNull('work_schedule_id')
+            ->whereNotNull('clock_out_at')
+            ->pluck('work_schedule_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $closedWithoutClockOutIds = Attendance::withoutGlobalScopes()
+            ->with([
+                'workSchedule' => fn ($q) => $q->withoutGlobalScopes()->with([
+                    'shift' => fn ($sq) => $sq->withoutGlobalScopes()->withTrashed(),
+                ]),
+            ])
+            ->where('company_id', $employee->company_id)
+            ->where('employee_id', $employee->id)
+            ->where('status', '!=', 'rejected')
+            ->whereNotNull('work_schedule_id')
+            ->whereNull('clock_out_at')
+            ->get()
+            ->filter(fn (Attendance $att): bool => $this->isClosedWithoutClockOut($att, $referenceTime, $tz))
+            ->pluck('work_schedule_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        return array_values(array_unique(array_merge($clockedOutIds, $closedWithoutClockOutIds)));
+    }
+
+    /**
+     * Resolve the effective shift end Carbon timestamp in the given company timezone for an attendance record.
+     */
+    protected function resolveAttendanceEffectiveEndDateTime(Attendance $attendance, string $timezone): Carbon
+    {
+        $schedule = $attendance->workSchedule;
+
+        if ($schedule !== null && ! $schedule->isOff()) {
+            $dateStr = $schedule->schedule_date?->toDateString();
+            $startStr = $schedule->getEffectiveStartTime();
+            $endStr = $schedule->getEffectiveEndTime();
+
+            if (! empty($dateStr) && $startStr !== '' && $endStr !== '') {
+                $startDt = Carbon::createFromFormat('Y-m-d H:i:s', "{$dateStr} {$startStr}", $timezone);
+                $endDt = Carbon::createFromFormat('Y-m-d H:i:s', "{$dateStr} {$endStr}", $timezone);
+
+                if ($endDt->lessThanOrEqualTo($startDt)) {
+                    $endDt->addDay();
+                }
+
+                return $endDt;
+            }
+        }
+
+        return Carbon::parse($attendance->clock_in_at)->timezone($timezone)->addHours(8);
+    }
+
+    /**
      * Calculate exact geodesic distance in meters between two WGS84 coordinates using the Haversine formula.
      */
     public function calculateDistance(float $lat1, float $lon1, float $lat2, float $lon2): float
@@ -245,35 +492,13 @@ class AttendanceGeofenceService
         $nowWib = ($referenceTime ?? Carbon::now('Asia/Jakarta'))->copy()->timezone('Asia/Jakarta');
         $todayDate = $nowWib->toDateString();
 
-        $openAttendance = Attendance::withoutGlobalScopes()
-            ->with([
-                'workSchedule' => fn ($q) => $q->withoutGlobalScopes()->with([
-                    'shift' => fn ($sq) => $sq->withoutGlobalScopes()->withTrashed(),
-                    'dutyTag' => fn ($tq) => $tq->withoutGlobalScopes(),
-                ]),
-            ])
-            ->where('company_id', $employee->company_id)
-            ->where('employee_id', $employee->id)
-            ->where('status', '!=', 'rejected')
-            ->whereNotNull('work_schedule_id')
-            ->whereNotNull('clock_in_at')
-            ->whereNull('clock_out_at')
-            ->latest('clock_in_at')
-            ->first();
+        $openAttendance = $this->resolveActiveOpenAttendance($employee, $nowWib, null, true);
 
         if ($openAttendance !== null && $openAttendance->workSchedule !== null) {
             return $openAttendance->workSchedule;
         }
 
-        $completedScheduleIds = Attendance::withoutGlobalScopes()
-            ->where('company_id', $employee->company_id)
-            ->where('employee_id', $employee->id)
-            ->where('status', '!=', 'rejected')
-            ->whereNotNull('work_schedule_id')
-            ->whereNotNull('clock_out_at')
-            ->pluck('work_schedule_id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
+        $completedScheduleIds = $this->resolveCompletedScheduleIds($employee, $nowWib);
 
         $activeCrossDaySchedule = $this->resolveActivePreviousDayCrossDaySchedule(
             $employee,
@@ -422,24 +647,9 @@ class AttendanceGeofenceService
             ->sortBy(fn (WorkSchedule $ws) => ($ws->getEffectiveStartTime() ?: '99:99:99') . '_' . str_pad((string) $ws->id, 10, '0', STR_PAD_LEFT))
             ->values();
 
-        $openAttendance = Attendance::withoutGlobalScopes()
-            ->where('company_id', $employee->company_id)
-            ->where('employee_id', $employee->id)
-            ->where('status', '!=', 'rejected')
-            ->whereNotNull('clock_in_at')
-            ->whereNull('clock_out_at')
-            ->latest('clock_in_at')
-            ->first();
+        $openAttendance = $this->resolveActiveOpenAttendance($employee, $nowWib);
 
-        $completedScheduleIds = Attendance::withoutGlobalScopes()
-            ->where('company_id', $employee->company_id)
-            ->where('employee_id', $employee->id)
-            ->where('status', '!=', 'rejected')
-            ->whereNotNull('work_schedule_id')
-            ->whereNotNull('clock_out_at')
-            ->pluck('work_schedule_id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
+        $completedScheduleIds = $this->resolveCompletedScheduleIds($employee, $nowWib);
 
         $activeCrossDaySchedule = $this->resolveActivePreviousDayCrossDaySchedule(
             $employee,
@@ -500,15 +710,7 @@ class AttendanceGeofenceService
         ?Carbon $referenceTime = null,
         ?WorkSchedule $resolvedSchedule = null
     ): ?Attendance {
-        $openAttendance = Attendance::withoutGlobalScopes()
-            ->with(['workSchedule.shift'])
-            ->where('company_id', $employee->company_id)
-            ->where('employee_id', $employee->id)
-            ->where('status', '!=', 'rejected')
-            ->whereNotNull('clock_in_at')
-            ->whereNull('clock_out_at')
-            ->latest('clock_in_at')
-            ->first();
+        $openAttendance = $this->resolveActiveOpenAttendance($employee, $referenceTime);
 
         if ($openAttendance !== null) {
             return $openAttendance;

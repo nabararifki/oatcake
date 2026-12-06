@@ -18,6 +18,8 @@ class BrandingMediaService
 {
     public const MAX_DIMENSION_PX = 512;
 
+    public const MAX_SIGNATURE_HEIGHT_PX = 200;
+
     public const MAX_BASE64_DECODED_BYTES = 10485760;
 
     public const WEBP_QUALITY = 80;
@@ -71,6 +73,28 @@ class BrandingMediaService
         unset($image);
 
         $relativePath = "branding/avatars/{$user->id}/avatar_".Str::uuid()->toString().'.webp';
+        Storage::disk('public')->put($relativePath, $binary);
+
+        $this->deleteOldPublicFile($oldPath, $relativePath);
+
+        return $relativePath;
+    }
+
+    /**
+     * Validate, scale down to max 200px height preserving aspect ratio, force-encode to transparent PNG,
+     * and store a user's digital signature on the public disk.
+     *
+     * @throws ValidationException
+     */
+    public function storeUserSignature(UploadedFile|string $fileOrBase64, User $user, ?string $oldPath = null): string
+    {
+        $image = $this->decodeValidatedImage($fileOrBase64, 'signature');
+        $image->scaleDown(height: self::MAX_SIGNATURE_HEIGHT_PX);
+
+        $binary = (string) $image->encodeUsingFormat(Format::PNG);
+        unset($image);
+
+        $relativePath = "branding/signatures/{$user->id}/signature_".Str::uuid()->toString().'.png';
         Storage::disk('public')->put($relativePath, $binary);
 
         $this->deleteOldPublicFile($oldPath, $relativePath);

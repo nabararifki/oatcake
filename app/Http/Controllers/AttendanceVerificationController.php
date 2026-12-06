@@ -63,7 +63,11 @@ class AttendanceVerificationController extends Controller
         $baseScopedQuery = function () use ($company, $isManager, $managerDeptId): Builder {
             $q = Attendance::withoutGlobalScopes()
                 ->where('company_id', $company?->id)
-                ->where('is_outside_geofence', true);
+                ->where(function (Builder $w): void {
+                    $w->where('is_outside_geofence', true)
+                        ->orWhere('status', 'pending_verification')
+                        ->orWhereNotNull('verified_at');
+                });
 
             if ($isManager) {
                 $q->whereHas('employee', function (Builder $empQuery) use ($managerDeptId): void {

@@ -21,6 +21,7 @@ class CompanyLeaveTypeSetting extends Model
         'company_id',
         'leave_type_id',
         'validity_months',
+        'validity_days',
         'default_annual_quota',
         'updated_by',
     ];
@@ -34,6 +35,7 @@ class CompanyLeaveTypeSetting extends Model
     {
         return [
             'validity_months' => 'integer',
+            'validity_days' => 'integer',
             'default_annual_quota' => 'integer',
         ];
     }

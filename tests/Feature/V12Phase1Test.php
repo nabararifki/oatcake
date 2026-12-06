@@ -207,7 +207,7 @@ class V12Phase1Test extends TestCase
         $this->assertLessThanOrEqual(512, $logoInfo[0]);
         $this->assertLessThanOrEqual(512, $logoInfo[1]);
 
-        // Logo appears in sidebar (authenticated) and on login page (guest)
+        // Logo appears in sidebar (authenticated) and is hidden on guest login page (v1.3.0 white-label privacy)
         $this->actingAs($fixture['adminUser'])
             ->get(route('dashboard'))
             ->assertOk()
@@ -216,7 +216,8 @@ class V12Phase1Test extends TestCase
         auth()->logout();
         $this->get(route('login'))
             ->assertOk()
-            ->assertSee($fixture['company']->logo_path, escape: false);
+            ->assertDontSee($fixture['company']->logo_path, escape: false)
+            ->assertSee('oatcake_logo_full.jpg', escape: false);
 
         // 2. Upload User Avatar (non-square 900x600 JPEG -> 1:1 cropped WebP <= 512x512)
         $avatarFile = UploadedFile::fake()->image('staff-photo.jpg', 900, 600);

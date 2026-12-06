@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\RecordsAuditTrail;
 use App\Traits\BelongsToCompany;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,6 +14,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Attendance extends Model
 {
     use BelongsToCompany, HasFactory, HasUuids, RecordsAuditTrail;
+
+    public const AUTO_CLOSED_NOTE_MARKER_ID = '[SISTEM] Lupa absen pulang';
+    public const AUTO_CLOSED_NOTE_MARKER_EN = '[SYSTEM] Forgot to clock out';
 
     /**
      * Valid outside duty attendance categories.
@@ -194,6 +198,37 @@ class Attendance extends Model
     public function isPendingVerification(): bool
     {
         return $this->status === 'pending_verification';
+    }
+
+    /**
+     * Determine whether this session was auto-closed by the 12-hour missing clock-out breaker.
+     */
+    public function isAutoClosedMissingClockOut(): bool
+    {
+        if ($this->clock_out_at !== null) {
+            return false;
+        }
+
+        $notes = (string) ($this->notes ?? '');
+
+        return str_contains($notes, self::AUTO_CLOSED_NOTE_MARKER_ID)
+            || str_contains($notes, self::AUTO_CLOSED_NOTE_MARKER_EN);
+    }
+
+    /**
+     * Exclude sessions that were auto-closed after exceeding 12 hours without clock-out,
+     * regardless of whether an admin or manager later verified/corrected the status.
+     */
+    public function scopeExcludeAutoClosedHanging(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q): void {
+            $q->whereNotNull('clock_out_at')
+                ->orWhereNull('notes')
+                ->orWhere(function (Builder $nq): void {
+                    $nq->where('notes', 'not like', '%'.self::AUTO_CLOSED_NOTE_MARKER_ID.'%')
+                        ->where('notes', 'not like', '%'.self::AUTO_CLOSED_NOTE_MARKER_EN.'%');
+                });
+        });
     }
 
     /**

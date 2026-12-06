@@ -137,6 +137,8 @@ class CompanySettingsController extends Controller
             'geofence_radius' => ['required', 'integer', 'min:20', 'max:1000'],
             'timezone' => ['required', 'string', Rule::in(self::VALID_TIMEZONES)],
             'accent_color' => ['nullable', 'string', 'max:20'],
+            'theme_color' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'reset_theme_color' => ['nullable', 'boolean'],
             'allowed_email_domain' => ['nullable', 'string', 'max:100'],
             'photo_retention_months' => ['nullable', 'integer', Rule::in([1, 3, 6, 12])],
             'auto_logout_minutes' => ['nullable', 'integer', 'min:5', 'max:1440'],
@@ -167,6 +169,12 @@ class CompanySettingsController extends Controller
                 ? $validated['allowed_email_domain']
                 : $targetCompany->allowed_email_domain,
         ];
+
+        if ($request->boolean('reset_theme_color')) {
+            $updateData['theme_color'] = null;
+        } elseif (array_key_exists('theme_color', $validated) && $validated['theme_color'] !== null && $validated['theme_color'] !== '') {
+            $updateData['theme_color'] = strtolower((string) $validated['theme_color']);
+        }
 
         if (array_key_exists('photo_retention_months', $validated) && $validated['photo_retention_months'] !== null) {
             $updateData['photo_retention_months'] = (int) $validated['photo_retention_months'];
@@ -672,6 +680,8 @@ class CompanySettingsController extends Controller
             'geofence_radius' => ['nullable', 'integer', 'min:20', 'max:1000'],
             'timezone' => ['nullable', 'string', Rule::in(self::VALID_TIMEZONES)],
             'accent_color' => ['nullable', 'string', 'max:20'],
+            'theme_color' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'reset_theme_color' => ['nullable', 'boolean'],
             'allowed_email_domain' => ['nullable', 'string', 'max:100'],
             'photo_retention_months' => ['nullable', 'integer', Rule::in([1, 3, 6, 12])],
             'auto_logout_minutes' => ['nullable', 'integer', 'min:5', 'max:1440'],

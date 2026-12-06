@@ -150,6 +150,7 @@ return [
     'csv_header_status'           => 'Attendance Status',
     'system_note_clock_out_outside' => '[SYSTEM] Clock-Out outside hotel geofence radius (Distance: :distance meters).',
     'system_note_clock_out_gps_denied' => '[SYSTEM] Clock-Out without GPS coordinates (GPS denied).',
+    'system_note_forgot_clock_out' => '[SYSTEM] Forgot to clock out. Session was automatically closed after exceeding the 12-hour limit past shift end.',
     'msg_clock_out_outside_pending' => 'Clock-Out recorded outside hotel radius (:distance m) and marked as pending verification.',
     'msg_clock_out_gps_denied_pending' => 'Clock-Out recorded without GPS coordinates (GPS denied) and marked as pending verification.',
     'modal_clock_out_gps_warning_title' => 'Clock-Out GPS Warning',

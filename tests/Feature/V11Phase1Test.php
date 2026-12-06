@@ -377,8 +377,8 @@ class V11Phase1Test extends TestCase
             ->postJson(route('leave.approveTier2', $dpRequest), ['notes' => 'Trying Tier 2'])
             ->assertForbidden();
 
-        // Admin Staff cannot access /staff, /settings/company, or /audit-logs
-        $this->actingAs($spv)->get(route('staff.index'))->assertForbidden();
+        // Admin Staff CAN access /staff (scoped to own dept & rank), but CANNOT access /settings/company or /audit-logs
+        $this->actingAs($spv)->get(route('staff.index'))->assertOk();
         $this->actingAs($spv)->get(route('settings.company'))->assertForbidden();
         $this->actingAs($spv)->get(route('audit-logs.index'))->assertForbidden();
     }

@@ -161,6 +161,7 @@ class DashboardController extends Controller
         $todayAttendance = null;
         $todaySchedule = null;
         $todaySessionsState = null;
+        $isTodayAttendanceClosedWithoutClockOut = false;
         $annualLeaveBalance = 0;
         $dpBalance = 0;
         $eoBalance = 0;
@@ -172,9 +173,12 @@ class DashboardController extends Controller
         }
 
         if (! $isSuperAdmin && $employee) {
+            $this->geofenceService->resolveHangingAttendances((int) $employee->id, $nowWib, $company?->timezone);
             $todaySchedule = $this->geofenceService->resolveTodaySchedule($employee, $nowWib, false);
             $todaySessionsState = $this->geofenceService->resolveTodaySessionsState($employee, $nowWib);
             $todayAttendance = $this->geofenceService->resolveTodayAttendance($employee, $nowWib, $todaySchedule);
+            $isTodayAttendanceClosedWithoutClockOut = $todayAttendance !== null
+                && $this->geofenceService->isClosedWithoutClockOut($todayAttendance, $nowWib, $company?->timezone);
         }
 
         $hasActiveScheduleToday = $employee !== null
@@ -297,6 +301,7 @@ class DashboardController extends Controller
             'todayAttendance',
             'todaySchedule',
             'todaySessionsState',
+            'isTodayAttendanceClosedWithoutClockOut',
             'hasActiveScheduleToday',
             'autoAssignShiftEnabled',
             'isClockInBlockedByUnscheduledPolicy',

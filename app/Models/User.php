@@ -63,8 +63,10 @@ class User extends Authenticatable
         'google_id',
         'avatar_url',
         'avatar_path',
+        'signature_path',
         'is_active',
         'theme',
+        'theme_color',
         'locale',
     ];
 
@@ -162,6 +164,18 @@ class User extends Authenticatable
         }
 
         return $this->avatar_url ?: null;
+    }
+
+    /**
+     * Resolve the public URL for the user's transparent PNG digital signature.
+     */
+    public function getSignatureSrcAttribute(): ?string
+    {
+        if (! empty($this->signature_path)) {
+            return asset('storage/'.ltrim($this->signature_path, '/'));
+        }
+
+        return null;
     }
 
     /**

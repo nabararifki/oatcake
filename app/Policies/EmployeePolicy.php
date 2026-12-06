@@ -21,7 +21,7 @@ class EmployeePolicy
         }
 
         return $user->company_id !== null
-            && in_array($user->role, ['manager', 'admin_hr', 'super_user'], true);
+            && in_array($user->role, ['admin_staff', 'manager', 'admin_hr', 'super_user'], true);
     }
 
     /**
@@ -45,11 +45,17 @@ class EmployeePolicy
             return true;
         }
 
-        if ($user->isManager()) {
-            $managerDepartmentId = $user->employee?->department_id;
+        if ($user->isSupervisorOrManager()) {
+            $user->loadMissing('employee');
+            $actorDepartmentId = $user->employee?->department_id;
 
-            return $managerDepartmentId !== null
-                && (int) $employee->department_id === (int) $managerDepartmentId;
+            if ($actorDepartmentId === null || (int) $employee->department_id !== (int) $actorDepartmentId) {
+                return false;
+            }
+
+            $targetUser = $employee->relationLoaded('user') ? $employee->user : $employee->user()->first();
+
+            return $user->roleRank() >= User::rankForRole($targetUser?->role ?? 'user');
         }
 
         if ($user->isUser()) {
@@ -80,14 +86,15 @@ class EmployeePolicy
             return true;
         }
 
-        if ($user->isManager()) {
-            $managerDepartmentId = $user->employee?->department_id;
+        if ($user->isSupervisorOrManager()) {
+            $user->loadMissing('employee');
+            $actorDepartmentId = $user->employee?->department_id;
 
-            if ($managerDepartmentId === null) {
+            if ($actorDepartmentId === null) {
                 return false;
             }
 
-            return $departmentId === null || (int) $departmentId === (int) $managerDepartmentId;
+            return $departmentId === null || (int) $departmentId === (int) $actorDepartmentId;
         }
 
         return false;
@@ -114,11 +121,12 @@ class EmployeePolicy
             return true;
         }
 
-        if ($user->isManager()) {
-            $managerDepartmentId = $user->employee?->department_id;
+        if ($user->isSupervisorOrManager()) {
+            $user->loadMissing('employee');
+            $actorDepartmentId = $user->employee?->department_id;
 
-            return $managerDepartmentId !== null
-                && (int) $employee->department_id === (int) $managerDepartmentId;
+            return $actorDepartmentId !== null
+                && (int) $employee->department_id === (int) $actorDepartmentId;
         }
 
         return false;
@@ -145,11 +153,12 @@ class EmployeePolicy
             return true;
         }
 
-        if ($user->isManager()) {
-            $managerDepartmentId = $user->employee?->department_id;
+        if ($user->isSupervisorOrManager()) {
+            $user->loadMissing('employee');
+            $actorDepartmentId = $user->employee?->department_id;
 
-            return $managerDepartmentId !== null
-                && (int) $employee->department_id === (int) $managerDepartmentId;
+            return $actorDepartmentId !== null
+                && (int) $employee->department_id === (int) $actorDepartmentId;
         }
 
         return false;

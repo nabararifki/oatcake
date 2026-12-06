@@ -36,6 +36,7 @@ class Company extends Model
         'logo_url',
         'logo_path',
         'accent_color',
+        'theme_color',
         'photo_retention_months',
         'auto_logout_minutes',
         'storage_limit_mb',

@@ -150,6 +150,7 @@ return [
     'csv_header_status'           => 'Status Kehadiran',
     'system_note_clock_out_outside' => '[SISTEM] Clock-Out di luar radius hotel (Jarak: :distance meter).',
     'system_note_clock_out_gps_denied' => '[SISTEM] Clock-Out tanpa koordinat GPS (GPS ditolak).',
+    'system_note_forgot_clock_out' => '[SISTEM] Lupa absen pulang. Sesi ditutup otomatis setelah melewati batas 12 jam dari akhir shift.',
     'msg_clock_out_outside_pending' => 'Clock-Out berhasil dicatat di luar radius hotel (:distance m) dan menunggu verifikasi atasan.',
     'msg_clock_out_gps_denied_pending' => 'Clock-Out dicatat tanpa sinyal GPS (GPS ditolak) dan menunggu verifikasi atasan.',
     'modal_clock_out_gps_warning_title' => 'Peringatan GPS Clock-Out',

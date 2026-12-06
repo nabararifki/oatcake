@@ -12,33 +12,36 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
-class AccrueAnnualLeaveCommand extends Command
+class AccrueAnniversaryLeaveCommand extends Command
 {
     /**
      * The name and signature of the console command.
      *
      * @var string
      */
-    protected $signature = 'leave:accrue-annual {--year= : Tahun akrual, default tahun berjalan}';
+    protected $signature = 'leave:accrue-anniversary {--date= : Tanggal referensi (YYYY-MM-DD), default hari ini WIB}';
 
     /**
      * The console command description.
      *
      * @var string
      */
-    protected $description = 'Automatically accrue annual leave (AL) quota for eligible active employees idempotently';
+    protected $description = 'Automatically accrue annual leave (AL) quota on employee work anniversaries with 18-month validity idempotently';
 
     /**
      * Execute the console command.
      */
     public function handle(LeaveLedgerService $ledgerService): int
     {
-        $yearOption = $this->option('year');
-        $year = $yearOption !== null && $yearOption !== ''
-            ? (int) $yearOption
-            : (int) Carbon::now('Asia/Jakarta')->year;
+        $dateOption = $this->option('date');
+        $today = $dateOption !== null && trim((string) $dateOption) !== ''
+            ? Carbon::parse((string) $dateOption, 'Asia/Jakarta')->startOfDay()
+            : Carbon::today('Asia/Jakarta');
 
-        $expiresAt = sprintf('%04d-12-31', $year);
+        $year = (int) $today->year;
+        $month = (int) $today->month;
+        $day = (int) $today->day;
+        $includeLeapDayFallback = ! $today->isLeapYear() && (($month === 2 && $day === 28) || ($month === 3 && $day === 1));
 
         $accruedCount = 0;
         $skippedCount = 0;
@@ -46,7 +49,7 @@ class AccrueAnnualLeaveCommand extends Command
         Company::query()
             ->where('is_active', true)
             ->orderBy('id')
-            ->chunkById(50, function ($companies) use ($ledgerService, $year, $expiresAt, &$accruedCount, &$skippedCount): void {
+            ->chunkById(50, function ($companies) use ($ledgerService, $today, $year, $month, $day, $includeLeapDayFallback, &$accruedCount, &$skippedCount): void {
                 foreach ($companies as $company) {
                     try {
                         $alType = LeaveType::findByCode('AL', (int) $company->id);
@@ -56,7 +59,7 @@ class AccrueAnnualLeaveCommand extends Command
 
                         $quota = (int) ($alType->getEffectiveAnnualQuota((int) $company->id) ?? 12);
                         if ($quota <= 0) {
-                            Log::warning('Skipping annual leave accrual for company with non-positive AL quota.', [
+                            Log::warning('Skipping anniversary leave accrual for company with non-positive AL quota.', [
                                 'company_id' => $company->id,
                                 'quota' => $quota,
                             ]);
@@ -64,18 +67,27 @@ class AccrueAnnualLeaveCommand extends Command
                         }
 
                         $effectiveValidityMonths = $alType->getEffectiveValidityMonths((int) $company->id);
-                        $entryExpiresAt = match (true) {
-                            $effectiveValidityMonths === null => null,
-                            $effectiveValidityMonths === 12 => $expiresAt,
-                            default => Carbon::now('Asia/Jakarta')->addMonths($effectiveValidityMonths)->toDateString(),
-                        };
+                        $entryExpiresAt = $effectiveValidityMonths !== null
+                            ? $today->copy()->addMonthsNoOverflow($effectiveValidityMonths)->toDateString()
+                            : null;
 
                         Employee::withoutGlobalScopes()
                             ->where('company_id', $company->id)
                             ->active()
-                            ->where(function ($query) use ($expiresAt): void {
-                                $query->whereNull('join_date')
-                                    ->orWhereDate('join_date', '<=', $expiresAt);
+                            ->whereNotNull('join_date')
+                            ->whereDate('join_date', '<', $today->toDateString())
+                            ->where(function ($query) use ($month, $day, $includeLeapDayFallback): void {
+                                $query->where(function ($exact) use ($month, $day): void {
+                                    $exact->whereMonth('join_date', $month)
+                                        ->whereDay('join_date', $day);
+                                });
+
+                                if ($includeLeapDayFallback) {
+                                    $query->orWhere(function ($leap): void {
+                                        $leap->whereMonth('join_date', 2)
+                                            ->whereDay('join_date', 29);
+                                    });
+                                }
                             })
                             ->orderBy('id')
                             ->chunkById(100, function ($employees) use (
@@ -109,14 +121,14 @@ class AccrueAnnualLeaveCommand extends Command
                                         $ledgerService->recordAccrual($employee, $alType, $quota, [
                                             'accrual_year' => $year,
                                             'expires_at' => $entryExpiresAt,
-                                            'reference_type' => 'annual_accrual',
-                                            'notes' => "Automatic annual leave accrual for year {$year}",
+                                            'reference_type' => 'anniversary_accrual',
+                                            'notes' => '[SISTEM] Pemberian cuti tahunan (Anniversary/Ulang Tahun Pekerjaan).',
                                         ]);
 
                                         $accruedCount++;
                                     } catch (Throwable $e) {
                                         $skippedCount++;
-                                        Log::warning('Failed annual leave accrual for employee.', [
+                                        Log::warning('Failed anniversary leave accrual for employee.', [
                                             'company_id' => $company->id,
                                             'employee_id' => $employee->id,
                                             'error' => $e->getMessage(),
@@ -125,7 +137,7 @@ class AccrueAnnualLeaveCommand extends Command
                                 }
                             });
                     } catch (Throwable $e) {
-                        Log::warning('Failed annual leave accrual batch for company.', [
+                        Log::warning('Failed anniversary leave accrual batch for company.', [
                             'company_id' => $company->id,
                             'error' => $e->getMessage(),
                         ]);
@@ -133,7 +145,7 @@ class AccrueAnnualLeaveCommand extends Command
                 }
             });
 
-        $this->info("Annual leave accrual ({$year}): {$accruedCount} accrued, {$skippedCount} skipped.");
+        $this->info("Anniversary leave accrual ({$today->toDateString()}): {$accruedCount} accrued, {$skippedCount} skipped.");
 
         return self::SUCCESS;
     }

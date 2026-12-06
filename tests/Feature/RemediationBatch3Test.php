@@ -159,7 +159,7 @@ class RemediationBatch3Test extends TestCase
         // Sidebar and mobile drawer highlight Company Settings on canonical settings.company route
         $settingsHtml = $this->actingAs($admin)->get(route('settings.company'))->assertOk()->getContent();
         $this->assertMatchesRegularExpression(
-            '#href="[^"]*/settings/company"[^>]*class="[^"]*bg-accent text-accent-fg#s',
+            '#href="[^"]*/settings/company"[^>]*class="[^"]*bg-brand#s',
             $settingsHtml
         );
 

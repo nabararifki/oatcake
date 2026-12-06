@@ -13,7 +13,7 @@
             @if ($isSuperAdmin ?? auth()->user()?->isSuperAdmin())
                 <button type="button"
                         @click="$dispatch('open-modal', 'create-tenant-modal')"
-                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-accent text-accent-fg font-semibold shadow-md shadow-accent/20 hover:opacity-95 transition-all text-xs cursor-pointer">
+                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-brand text-[var(--color-brand-fg,#ffffff)] font-semibold shadow-md shadow-brand/20 hover:opacity-95 transition-all text-xs cursor-pointer">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.5v15m7.5-7.5h-15" />
                     </svg>
@@ -37,7 +37,7 @@
              activeCategory: 'all',
              searchQuery: '',
              sectionKeywords: {
-                 profile: @js(strtolower(__('company.section_profile') . ' ' . __('company.section_profile_desc') . ' ' . __('company.name') . ' ' . __('company.code') . ' ' . __('company.address') . ' ' . __('company.timezone') . ' ' . __('company.auto_logout_minutes_label') . ' ' . __('company.logo_label') . ' profil properti tenant kode alamat zona waktu auto logout idle timeout sesi logo branding')),
+                 profile: @js(strtolower(__('company.section_profile') . ' ' . __('company.section_profile_desc') . ' ' . __('company.name') . ' ' . __('company.code') . ' ' . __('company.address') . ' ' . __('company.timezone') . ' ' . __('company.auto_logout_minutes_label') . ' ' . __('company.logo_label') . ' ' . __('company.theme_color_label') . ' profil properti tenant kode alamat zona waktu auto logout idle timeout sesi logo branding warna tema theme')),
                  attendance: @js(strtolower(__('company.section_geofence') . ' ' . __('company.section_geofence_desc') . ' ' . __('company.geofence_preview_title') . ' ' . __('company.auto_assign_shift_label') . ' ' . __('company.auto_assign_shift_desc') . ' ' . __('company.latitude') . ' ' . __('company.longitude') . ' ' . __('company.geofence_radius') . ' presensi geofence gps radar auto-schedule shift clock-in')),
                  storage: @js(strtolower(__('company.storage_usage_heading') . ' ' . __('company.storage_usage_desc') . ' ' . __('company.photo_retention_label') . ' ' . __('company.storage_limit_label') . ' penyimpanan retensi foto storage quota')),
                  holidays: @js(strtolower(__('company.holiday_section_title') . ' ' . __('company.holiday_section_desc') . ' hari libur nasional event dp calendar holiday')),
@@ -128,7 +128,7 @@
                                type="text"
                                x-model.debounce.150ms="searchQuery"
                                placeholder="{{ __('company.search_placeholder') }}"
-                               class="w-full rounded-2xl border border-line bg-surface-muted pl-10 pr-10 py-2 text-xs sm:text-sm text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-accent" />
+                               class="w-full rounded-2xl border border-line bg-surface-muted pl-10 pr-10 py-2 text-xs sm:text-sm text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                         <button type="button"
                                 x-show="searchQuery !== ''"
                                 x-cloak
@@ -150,44 +150,44 @@
                 <div class="flex flex-wrap items-center gap-2">
                     <button type="button"
                             @click="activeCategory = 'all'"
-                            :class="activeCategory === 'all' ? 'bg-accent text-accent-fg border-accent shadow-xs' : 'bg-surface-muted text-ink hover:bg-surface border-line'"
+                            :class="activeCategory === 'all' ? 'bg-brand text-[var(--color-brand-fg,#ffffff)] border-brand shadow-xs' : 'bg-surface-muted text-ink hover:bg-surface border-line'"
                             class="px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer">
                         {{ __('company.cat_all') }}
                     </button>
                     <button type="button"
                             @click="activeCategory = 'profile'"
-                            :class="activeCategory === 'profile' ? 'bg-accent text-accent-fg border-accent shadow-xs' : 'bg-surface-muted text-ink hover:bg-surface border-line'"
+                            :class="activeCategory === 'profile' ? 'bg-brand text-[var(--color-brand-fg,#ffffff)] border-brand shadow-xs' : 'bg-surface-muted text-ink hover:bg-surface border-line'"
                             class="px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer">
                         {{ __('company.cat_profile') }}
                     </button>
                     <button type="button"
                             @click="activeCategory = 'attendance'"
-                            :class="activeCategory === 'attendance' ? 'bg-accent text-accent-fg border-accent shadow-xs' : 'bg-surface-muted text-ink hover:bg-surface border-line'"
+                            :class="activeCategory === 'attendance' ? 'bg-brand text-[var(--color-brand-fg,#ffffff)] border-brand shadow-xs' : 'bg-surface-muted text-ink hover:bg-surface border-line'"
                             class="px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer">
                         {{ __('company.cat_attendance') }}
                     </button>
                     <button type="button"
                             @click="activeCategory = 'storage'"
-                            :class="activeCategory === 'storage' ? 'bg-accent text-accent-fg border-accent shadow-xs' : 'bg-surface-muted text-ink hover:bg-surface border-line'"
+                            :class="activeCategory === 'storage' ? 'bg-brand text-[var(--color-brand-fg,#ffffff)] border-brand shadow-xs' : 'bg-surface-muted text-ink hover:bg-surface border-line'"
                             class="px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer">
                         {{ __('company.cat_storage') }}
                     </button>
                     <button type="button"
                             @click="activeCategory = 'holidays'"
-                            :class="activeCategory === 'holidays' ? 'bg-accent text-accent-fg border-accent shadow-xs' : 'bg-surface-muted text-ink hover:bg-surface border-line'"
+                            :class="activeCategory === 'holidays' ? 'bg-brand text-[var(--color-brand-fg,#ffffff)] border-brand shadow-xs' : 'bg-surface-muted text-ink hover:bg-surface border-line'"
                             class="px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer">
                         {{ __('company.cat_holidays') }}
                     </button>
                     <button type="button"
                             @click="activeCategory = 'tags'"
-                            :class="activeCategory === 'tags' ? 'bg-accent text-accent-fg border-accent shadow-xs' : 'bg-surface-muted text-ink hover:bg-surface border-line'"
+                            :class="activeCategory === 'tags' ? 'bg-brand text-[var(--color-brand-fg,#ffffff)] border-brand shadow-xs' : 'bg-surface-muted text-ink hover:bg-surface border-line'"
                             class="px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer">
                         {{ __('company.cat_tags') }}
                     </button>
                     @if(in_array(auth()->user()->role, ['super_user', 'super_admin']))
                         <button type="button"
                                 @click="activeCategory = 'backup'"
-                                :class="activeCategory === 'backup' ? 'bg-accent text-accent-fg border-accent shadow-xs' : 'bg-surface-muted text-ink hover:bg-surface border-line'"
+                                :class="activeCategory === 'backup' ? 'bg-brand text-[var(--color-brand-fg,#ffffff)] border-brand shadow-xs' : 'bg-surface-muted text-ink hover:bg-surface border-line'"
                                 class="px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer">
                             {{ __('company.cat_backup') }}
                         </button>
@@ -245,7 +245,7 @@
                                        value="{{ old('name', $company->name) }}"
                                        required
                                        maxlength="150"
-                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                             </div>
 
                             <div>
@@ -258,7 +258,7 @@
                                        value="{{ old('code', $company->code) }}"
                                        required
                                        maxlength="20"
-                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono uppercase text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono uppercase text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                             </div>
                         </div>
 
@@ -273,7 +273,7 @@
                                        value="{{ old('address', $company->address) }}"
                                        maxlength="255"
                                        placeholder="{{ __('company.address_placeholder') }}"
-                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                             </div>
 
                             <div>
@@ -286,7 +286,7 @@
                                 <select id="company-timezone"
                                         name="timezone"
                                         required
-                                        class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent">
+                                        class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand">
                                     <option value="Asia/Jakarta" @selected($selectedTz === 'Asia/Jakarta')>{{ __('company.tz_wib') }}</option>
                                     <option value="Asia/Makassar" @selected($selectedTz === 'Asia/Makassar')>{{ __('company.tz_wita') }}</option>
                                     <option value="Asia/Jayapura" @selected($selectedTz === 'Asia/Jayapura')>{{ __('company.tz_wit') }}</option>
@@ -308,7 +308,7 @@
                                            step="1"
                                            value="{{ old('auto_logout_minutes', $company->auto_logout_minutes ?? 30) }}"
                                            required
-                                           class="w-36 rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                           class="w-36 rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                                     <span class="inline-flex items-center px-3 py-2 rounded-2xl border border-line bg-surface-muted text-xs font-semibold text-ink-muted">
                                         {{ __('company.auto_logout_unit_minutes') }}
                                     </span>
@@ -334,7 +334,7 @@
                                                    class="block flex-1 min-w-[160px] text-xs text-ink-muted file:mr-2.5 file:py-1.5 file:px-3 file:rounded-xl file:border file:border-line file:text-xs file:font-semibold file:bg-surface-muted file:text-ink hover:file:bg-surface cursor-pointer" />
                                             <label for="company-logo-camera"
                                                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-line bg-surface-muted hover:bg-surface text-xs font-semibold text-ink transition-colors cursor-pointer shrink-0">
-                                                <svg class="w-3.5 h-3.5 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <svg class="w-3.5 h-3.5 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                                     <path d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
                                                     <path d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z" />
                                                 </svg>
@@ -351,6 +351,35 @@
                                     </div>
                                 </div>
                             </div>
+                        </div>
+
+                        <div class="pt-4 border-t border-line"
+                             x-data="{ color: '{{ old('theme_color', $company->theme_color ?? '#16a34a') }}' }">
+                            <label for="company-theme-color" class="block text-xs font-semibold text-ink mb-1">
+                                {{ __('company.theme_color_label') }}
+                            </label>
+                            <div class="flex flex-wrap items-center gap-3">
+                                <input id="company-theme-color"
+                                       type="color"
+                                       name="theme_color"
+                                       x-model="color"
+                                       value="{{ old('theme_color', $company->theme_color ?? '#16a34a') }}"
+                                       class="h-10 w-14 rounded-xl border border-line bg-surface p-1 cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand" />
+                                <span class="inline-flex items-center gap-2 rounded-xl border border-line bg-surface-muted px-3 py-1.5 text-xs font-mono font-semibold text-ink">
+                                    <span class="h-3 w-3 rounded-full border border-line" :style="`background-color: ${color};`"></span>
+                                    <span x-text="color.toUpperCase()"></span>
+                                </span>
+                                @if ($company->theme_color)
+                                    <label class="inline-flex items-center gap-2 text-xs text-ink-muted cursor-pointer">
+                                        <input type="checkbox"
+                                               name="reset_theme_color"
+                                               value="1"
+                                               class="rounded border-line-strong bg-canvas text-brand focus:ring-brand" />
+                                        <span>{{ __('company.theme_color_reset_default') }}</span>
+                                    </label>
+                                @endif
+                            </div>
+                            <p class="text-2xs text-ink-muted mt-1.5">{{ __('company.theme_color_hint') }}</p>
                         </div>
                     </div>
 
@@ -376,7 +405,7 @@
                                 <span class="font-mono text-2xs {{ $usagePercent >= 90 ? 'text-red-600' : 'text-emerald-600 dark:text-emerald-400' }}">{{ $usagePercent }}%</span>
                             </div>
                             <div class="w-full h-3 rounded-full bg-surface-muted border border-line overflow-hidden p-0.5">
-                                <div class="h-full rounded-full transition-all duration-300 {{ $usagePercent >= 90 ? 'bg-red-500' : ($usagePercent >= 75 ? 'bg-amber-500' : 'bg-accent') }}"
+                                <div class="h-full rounded-full transition-all duration-300 {{ $usagePercent >= 90 ? 'bg-red-500' : ($usagePercent >= 75 ? 'bg-amber-500' : 'bg-brand') }}"
                                      style="width: {{ $usagePercent }}%;"></div>
                             </div>
                         </div>
@@ -392,7 +421,7 @@
                                 <select id="company-photo-retention"
                                         name="photo_retention_months"
                                         required
-                                        class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent">
+                                        class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand">
                                     <option value="1" @selected($retention === 1)>{{ __('company.retention_1_month') }}</option>
                                     <option value="3" @selected($retention === 3)>{{ __('company.retention_3_months') }}</option>
                                     <option value="6" @selected($retention === 6)>{{ __('company.retention_6_months') }}</option>
@@ -415,7 +444,7 @@
                                            max="1048576"
                                            value="{{ old('storage_limit_mb', $company->storage_limit_mb ?? 1024) }}"
                                            required
-                                           class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                           class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                                     <p class="text-2xs text-ink-muted mt-1">{{ __('company.storage_limit_hint') }}</p>
                                 @else
                                     <input id="company-storage-limit"
@@ -442,7 +471,7 @@
                                     @click="detectCurrentLocation()"
                                     :disabled="detectingGps"
                                     class="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl border border-line bg-surface-muted hover:bg-surface text-ink text-xs font-semibold transition-colors shadow-2xs cursor-pointer shrink-0">
-                                <svg class="w-4 h-4 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="w-4 h-4 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
                                 </svg>
@@ -471,7 +500,7 @@
                                        name="latitude"
                                        x-model="lat"
                                        required
-                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                             </div>
 
                             <div>
@@ -486,7 +515,7 @@
                                        name="longitude"
                                        x-model="lng"
                                        required
-                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                             </div>
                         </div>
 
@@ -507,7 +536,7 @@
                                        step="5"
                                        x-model="radius"
                                        aria-label="{{ __('company.geofence_radius') }} Slider"
-                                       class="flex-1 accent-accent cursor-pointer" />
+                                       class="flex-1 accent-brand cursor-pointer" />
                                 <input id="company-geofence-radius"
                                        type="number"
                                        name="geofence_radius"
@@ -515,7 +544,7 @@
                                        max="1000"
                                        x-model="radius"
                                        required
-                                       class="w-24 rounded-2xl border border-line bg-surface px-3 py-1.5 text-sm font-mono text-ink text-right focus:outline-none focus:ring-2 focus:ring-accent" />
+                                       class="w-24 rounded-2xl border border-line bg-surface px-3 py-1.5 text-sm font-mono text-ink text-right focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                             </div>
                             <p class="text-2xs text-ink-muted">{{ __('company.geofence_radius_hint') }}</p>
                         </div>
@@ -545,7 +574,7 @@
                                            value="1"
                                            x-model="autoAssignShiftOnClockIn"
                                            class="sr-only peer" />
-                                    <div class="w-11 h-6 bg-surface-muted border border-line-strong peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-accent rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:start-[3px] after:bg-white after:border after:border-line after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-accent"></div>
+                                    <div class="w-11 h-6 bg-surface-muted border border-line-strong peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-brand rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:start-[3px] after:bg-white after:border after:border-line after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-brand"></div>
                                 </label>
                             </div>
                         </div>
@@ -553,7 +582,7 @@
 
                     <div class="flex items-center justify-end bg-surface border border-line rounded-2xl px-6 py-4 shadow-sm">
                         <button type="submit"
-                                class="px-5 py-2.5 rounded-2xl bg-accent text-accent-fg text-xs font-semibold shadow-md shadow-accent/20 hover:opacity-95 transition-all cursor-pointer">
+                                class="px-5 py-2.5 rounded-2xl bg-brand text-[var(--color-brand-fg,#ffffff)] text-xs font-semibold shadow-md hover:opacity-95 transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand">
                             {{ __('company.btn_save') }}
                         </button>
                     </div>
@@ -582,15 +611,15 @@
                             <div class="w-32 h-32 rounded-full border border-dashed border-line pointer-events-none absolute"></div>
 
                             <!-- Dynamic Geofence Circle -->
-                            <div class="rounded-full bg-emerald-500/15 border-2 border-emerald-500 transition-all duration-200 flex items-center justify-center"
+                            <div class="rounded-full bg-brand/15 border-2 border-brand transition-all duration-200 flex items-center justify-center"
                                  :style="`width: ${Math.max(24, Math.min(92, Math.round((radius / 1000) * 90)))}%; height: ${Math.max(24, Math.min(92, Math.round((radius / 1000) * 90)))}%;`">
-                                <div class="w-3.5 h-3.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/30"></div>
+                                <div class="w-3.5 h-3.5 rounded-full bg-brand ring-4 ring-brand/30"></div>
                             </div>
 
                             <!-- Radius Badge -->
                             <div class="absolute bottom-2.5 inset-x-2.5 flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-surface/90 backdrop-blur-xs border border-line text-[11px] font-mono text-ink">
                                 <span x-text="`${lat}, ${lng}`" class="truncate"></span>
-                                <span class="font-bold text-emerald-600 dark:text-emerald-400 shrink-0 ml-2" x-text="`${radius}m`"></span>
+                                <span class="font-bold text-brand shrink-0 ml-2" x-text="`${radius}m`"></span>
                             </div>
                         </div>
 
@@ -660,7 +689,7 @@
                     @if ($canManageHolidays)
                         <button type="button"
                                 @click="$dispatch('open-modal', 'create-holiday-modal')"
-                                class="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-accent text-accent-fg text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer shrink-0">
+                                class="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-brand text-[var(--color-brand-fg,#ffffff)] text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer shrink-0">
                             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <line x1="12" y1="5" x2="12" y2="19"></line>
                                 <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -763,7 +792,7 @@
                                        type="date"
                                        name="holiday_date"
                                        required
-                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                             </div>
 
                             <div>
@@ -776,7 +805,7 @@
                                        required
                                        maxlength="150"
                                        placeholder="{{ __('company.holiday_placeholder_name') }}"
-                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                             </div>
 
                             <div class="rounded-2xl border border-line bg-surface-muted/50 p-3.5">
@@ -785,7 +814,7 @@
                                     <input type="checkbox"
                                            name="is_national"
                                            value="1"
-                                           class="mt-0.5 rounded border-line text-accent focus:ring-accent" />
+                                           class="mt-0.5 rounded border-line text-brand focus:border-brand focus:ring-brand" />
                                     <div>
                                         <span class="block text-xs font-semibold text-ink">{{ __('company.holiday_label_is_national') }}</span>
                                         <span class="block text-2xs text-ink-muted mt-0.5">{{ __('company.holiday_hint_is_national') }}</span>
@@ -800,7 +829,7 @@
                                     {{ __('common.cancel') }}
                                 </button>
                                 <button type="submit"
-                                        class="px-4 py-2 rounded-2xl bg-accent text-accent-fg text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer">
+                                        class="px-4 py-2 rounded-2xl bg-brand text-[var(--color-brand-fg,#ffffff)] text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer">
                                     {{ __('company.holiday_btn_save') }}
                                 </button>
                             </div>
@@ -823,7 +852,7 @@
                                        name="holiday_date"
                                        x-model="editHolidayDate"
                                        required
-                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                             </div>
 
                             <div>
@@ -836,7 +865,7 @@
                                        x-model="editHolidayName"
                                        required
                                        maxlength="150"
-                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                             </div>
 
                             <div class="rounded-2xl border border-line bg-surface-muted/50 p-3.5">
@@ -846,7 +875,7 @@
                                            name="is_national"
                                            value="1"
                                            x-model="editHolidayIsNational"
-                                           class="mt-0.5 rounded border-line text-accent focus:ring-accent" />
+                                           class="mt-0.5 rounded border-line text-brand focus:border-brand focus:ring-brand" />
                                     <div>
                                         <span class="block text-xs font-semibold text-ink">{{ __('company.holiday_label_is_national') }}</span>
                                         <span class="block text-2xs text-ink-muted mt-0.5">{{ __('company.holiday_hint_is_national') }}</span>
@@ -861,7 +890,7 @@
                                     {{ __('common.cancel') }}
                                 </button>
                                 <button type="submit"
-                                        class="px-4 py-2 rounded-2xl bg-accent text-accent-fg text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer">
+                                        class="px-4 py-2 rounded-2xl bg-brand text-[var(--color-brand-fg,#ffffff)] text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer">
                                     {{ __('company.holiday_btn_update') }}
                                 </button>
                             </div>
@@ -953,7 +982,7 @@
                                 @csrf
                                 <button type="submit"
                                         class="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl border border-line bg-surface-muted hover:bg-surface text-ink text-xs font-semibold shadow-2xs transition-colors cursor-pointer shrink-0">
-                                    <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <svg class="w-4 h-4 text-brand shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                         <path d="M12 3v12m0 0-3.75-3.75M12 15l3.75-3.75M4.5 19.5h15" />
                                     </svg>
                                     <span>{{ __('company.tag_btn_seed_defaults') }}</span>
@@ -961,7 +990,7 @@
                             </form>
                             <button type="button"
                                     @click="$dispatch('open-modal', 'create-tag-modal')"
-                                    class="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-accent text-accent-fg text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer shrink-0">
+                                    class="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-brand text-[var(--color-brand-fg,#ffffff)] text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer shrink-0">
                                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <line x1="12" y1="5" x2="12" y2="19"></line>
                                     <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -1061,7 +1090,7 @@
                                        required
                                        maxlength="100"
                                        placeholder="{{ __('company.tag_placeholder_name') }}"
-                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                             </div>
 
                             <div>
@@ -1073,7 +1102,7 @@
                                        name="code"
                                        maxlength="50"
                                        placeholder="{{ __('company.tag_placeholder_code') }}"
-                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono uppercase text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono uppercase text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                                 <p class="text-2xs text-ink-muted mt-1">{{ __('company.tag_hint_code') }}</p>
                             </div>
 
@@ -1091,7 +1120,7 @@
                                            x-model="createTagColor"
                                            maxlength="20"
                                            pattern="^#[0-9A-Fa-f]{6}$"
-                                           class="flex-1 rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                           class="flex-1 rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                                 </div>
                             </div>
 
@@ -1102,7 +1131,7 @@
                                     {{ __('common.cancel') }}
                                 </button>
                                 <button type="submit"
-                                        class="px-4 py-2 rounded-2xl bg-accent text-accent-fg text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer">
+                                        class="px-4 py-2 rounded-2xl bg-brand text-[var(--color-brand-fg,#ffffff)] text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer">
                                     {{ __('company.tag_btn_save') }}
                                 </button>
                             </div>
@@ -1126,7 +1155,7 @@
                                        x-model="editTagName"
                                        required
                                        maxlength="100"
-                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                       class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                             </div>
 
                             <template x-if="editTagSystemCode">
@@ -1147,7 +1176,7 @@
                                        :disabled="Boolean(editTagSystemCode)"
                                        maxlength="50"
                                        :class="editTagSystemCode ? 'bg-surface-muted text-ink-muted cursor-not-allowed' : 'bg-surface text-ink'"
-                                       class="w-full rounded-2xl border border-line px-3.5 py-2 text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-accent" />
+                                       class="w-full rounded-2xl border border-line px-3.5 py-2 text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                                 <p x-show="Boolean(editTagSystemCode)" x-cloak class="text-2xs text-ink-muted mt-1">
                                     {{ __('company.tag_system_edit_hint') }}
                                 </p>
@@ -1167,7 +1196,7 @@
                                            x-model="editTagColor"
                                            maxlength="20"
                                            pattern="^#[0-9A-Fa-f]{6}$"
-                                           class="flex-1 rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                           class="flex-1 rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                                 </div>
                             </div>
 
@@ -1178,7 +1207,7 @@
                                     {{ __('common.cancel') }}
                                 </button>
                                 <button type="submit"
-                                        class="px-4 py-2 rounded-2xl bg-accent text-accent-fg text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer">
+                                        class="px-4 py-2 rounded-2xl bg-brand text-[var(--color-brand-fg,#ffffff)] text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer">
                                     {{ __('company.tag_btn_update') }}
                                 </button>
                             </div>
@@ -1399,7 +1428,7 @@
                      class="bg-surface border border-line rounded-2xl p-6 shadow-sm space-y-5">
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-line pb-4">
                         <div class="flex items-start gap-3">
-                            <div class="w-10 h-10 rounded-xl bg-accent/10 border border-accent/20 text-accent flex items-center justify-center shrink-0">
+                            <div class="w-10 h-10 rounded-xl bg-brand/10 border border-brand/20 text-brand flex items-center justify-center shrink-0">
                                 <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="m20.25 7.5-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" />
                                 </svg>
@@ -1413,7 +1442,7 @@
                         <button type="button"
                                 @click="createBackup()"
                                 :disabled="creatingBackup || restoringBackup"
-                                class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-2xl bg-accent text-accent-fg text-xs font-semibold shadow-sm hover:opacity-95 disabled:opacity-50 transition-all cursor-pointer shrink-0">
+                                class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-2xl bg-brand text-[var(--color-brand-fg,#ffffff)] text-xs font-semibold shadow-sm hover:opacity-95 disabled:opacity-50 transition-all cursor-pointer shrink-0">
                             <svg x-show="creatingBackup" x-cloak class="animate-spin w-4 h-4 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
                                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -1658,7 +1687,7 @@
                                    name="name"
                                    required
                                    maxlength="150"
-                                   class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                   class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                         </div>
 
                         <div>
@@ -1670,7 +1699,7 @@
                                    name="code"
                                    required
                                    maxlength="20"
-                                   class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono uppercase text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                   class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono uppercase text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                         </div>
                     </div>
 
@@ -1683,7 +1712,7 @@
                                    type="text"
                                    name="address"
                                    maxlength="255"
-                                   class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                   class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                         </div>
 
                         <div>
@@ -1693,7 +1722,7 @@
                             <select id="new-tenant-timezone"
                                     name="timezone"
                                     required
-                                    class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent">
+                                    class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand">
                                 <option value="Asia/Jakarta">{{ __('company.tz_wib') }}</option>
                                 <option value="Asia/Makassar">{{ __('company.tz_wita') }}</option>
                                 <option value="Asia/Jayapura">{{ __('company.tz_wit') }}</option>
@@ -1714,7 +1743,7 @@
                                    name="latitude"
                                    value="-6.2000000"
                                    required
-                                   class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                   class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                         </div>
 
                         <div>
@@ -1729,7 +1758,7 @@
                                    name="longitude"
                                    value="106.8166667"
                                    required
-                                   class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                   class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                         </div>
 
                         <div>
@@ -1743,7 +1772,7 @@
                                    name="geofence_radius"
                                    value="100"
                                    required
-                                   class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                   class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                         </div>
                     </div>
 
@@ -1755,7 +1784,7 @@
                             <select id="new-tenant-retention"
                                     name="photo_retention_months"
                                     required
-                                    class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent">
+                                    class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand">
                                 <option value="1">{{ __('company.retention_1_month') }}</option>
                                 <option value="3" selected>{{ __('company.retention_3_months') }}</option>
                                 <option value="6">{{ __('company.retention_6_months') }}</option>
@@ -1774,7 +1803,7 @@
                                    max="1048576"
                                    value="1024"
                                    required
-                                   class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
+                                   class="w-full rounded-2xl border border-line bg-surface px-3.5 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand" />
                         </div>
                     </div>
 
@@ -1785,7 +1814,7 @@
                             {{ __('common.cancel') }}
                         </button>
                         <button type="submit"
-                                class="px-4 py-2 rounded-2xl bg-accent text-accent-fg text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer">
+                                class="px-4 py-2 rounded-2xl bg-brand text-[var(--color-brand-fg,#ffffff)] text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer">
                             {{ __('company.btn_register_tenant') }}
                         </button>
                     </div>

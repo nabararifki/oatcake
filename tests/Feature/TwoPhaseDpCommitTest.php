@@ -163,8 +163,8 @@ class TwoPhaseDpCommitTest extends TestCase
         $this->assertSame(1, $ledgerEntry->balance_after);
         $this->assertSame('attendance', $ledgerEntry->reference_type);
         $this->assertSame($attendance->id, $ledgerEntry->reference_id);
-        // 3 bulan sejak 2026-08-17 -> 2026-11-17
-        $this->assertSame('2026-11-17', $ledgerEntry->expires_at?->toDateString());
+        // 60 hari sejak 2026-08-17 -> 2026-10-16
+        $this->assertSame('2026-10-16', $ledgerEntry->expires_at?->toDateString());
 
         // Uji Idempotensi: memanggil ulang attemptCommitFromAttendance tidak pernah menggandakan DP
         $duplicateAttempt = app(DpCommitService::class)->attemptCommitFromAttendance($attendance);

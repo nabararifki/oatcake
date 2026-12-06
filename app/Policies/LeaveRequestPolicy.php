@@ -133,6 +133,14 @@ class LeaveRequestPolicy
     }
 
     /**
+     * Determine whether the user can view/print the official leave receipt document.
+     */
+    public function viewPrint(User $user, LeaveRequest $leaveRequest): bool
+    {
+        return $this->viewAttachment($user, $leaveRequest);
+    }
+
+    /**
      * Determine whether the user can view the SPK SMART analysis for a leave request.
      * Restricted strictly to Manager/Admin Staff (same department), direct superior of the applicant,
      * and Admin HR/Super User/Super Admin (same tenant).
@@ -342,11 +350,11 @@ class LeaveRequestPolicy
     }
 
     /**
-     * Determine whether the user can execute manual HR ledger adjustments (Admin+ only).
+     * Determine whether the user can execute manual ledger adjustments.
      */
-    public function adjustLedger(User $user): bool
+    public function adjustLedger(User $user, ?Employee $targetEmployee = null, LeaveType|string|null $leaveType = null): bool
     {
-        return (bool) $user->is_active && $user->isAdminOrAbove();
+        return (new LeaveLedgerPolicy())->adjust($user, $targetEmployee, $leaveType);
     }
 
     /**

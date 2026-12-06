@@ -26,6 +26,7 @@ class LeaveTypeSeeder extends Seeder
                     'requires_attachment' => $item['requires_attachment'],
                     'default_annual_quota' => $item['default_annual_quota'],
                     'validity_months' => $item['validity_months'],
+                    'validity_days' => $item['validity_days'] ?? null,
                     'is_active' => $item['is_active'],
                 ]);
             } else {

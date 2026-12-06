@@ -129,8 +129,10 @@ class V11Phase3Test extends TestCase
         $this->assertCount(1, $eoTypes);
         $this->assertSame('Extra Off (EO)', $eoTypes->first()->name);
 
-        // Annual accrual command accrues AL, NOT EO
-        $this->artisan('leave:accrue-annual', ['--year' => 2026])->assertSuccessful();
+        // Anniversary accrual command accrues AL, NOT EO
+        Carbon::setTestNow(Carbon::create(2026, 1, 1, 0, 15, 0, 'Asia/Jakarta'));
+        $this->artisan('leave:accrue-anniversary')->assertSuccessful();
+        Carbon::setTestNow();
 
         $ledger = app(LeaveLedgerService::class);
         $this->assertSame(12, $ledger->getBalance($fixture['staffEmp'], 'AL'));

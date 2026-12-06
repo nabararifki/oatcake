@@ -461,7 +461,7 @@ class RosterController extends Controller
             $queryEnd = $isPgsql ? $rangeEndUtc : $rangeEndUtc->copy()->timezone($appTz);
 
             $attendanceRows = DB::table('attendances')
-                ->select(['id', 'employee_id', 'work_schedule_id', 'clock_in_at', 'clock_out_at', 'status', 'late_minutes'])
+                ->select(['id', 'employee_id', 'work_schedule_id', 'clock_in_at', 'clock_out_at', 'status', 'late_minutes', 'notes'])
                 ->where('company_id', $company->id)
                 ->whereIn('employee_id', $employeeIds)
                 ->where('status', '!=', 'rejected')
@@ -522,10 +522,18 @@ class RosterController extends Controller
                         }
                     }
 
+                    $isAutoClosedPending = (string) $matchedAttendance->status === 'pending_verification'
+                        && (
+                            str_contains((string) ($matchedAttendance->notes ?? ''), \App\Models\Attendance::AUTO_CLOSED_NOTE_MARKER_ID)
+                            || str_contains((string) ($matchedAttendance->notes ?? ''), \App\Models\Attendance::AUTO_CLOSED_NOTE_MARKER_EN)
+                        );
+
                     if ($matchedAttendance->clock_in_at !== null
                         && $matchedAttendance->clock_out_at === null
-                        && $effectiveEndDt !== null
-                        && $nowWib->greaterThan($effectiveEndDt->copy()->addHours(12))) {
+                        && (
+                            $isAutoClosedPending
+                            || ($effectiveEndDt !== null && $nowWib->greaterThan($effectiveEndDt->copy()->addHours(12)))
+                        )) {
                         $isMissingClockOut = true;
                     }
                 }

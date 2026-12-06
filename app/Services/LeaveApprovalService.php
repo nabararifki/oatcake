@@ -557,29 +557,45 @@ class LeaveApprovalService
     }
 
     /**
+     * Resolve an existing company OFF/LIBUR shift template or create a single fallback OFF shift.
+     */
+    private function resolveOrCreateOffShift(int $companyId): Shift
+    {
+        $offShift = Shift::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->where(function ($query): void {
+                $query->whereRaw('LOWER(code) IN (?, ?)', ['off', 'libur'])
+                    ->orWhereRaw('LOWER(name) IN (?, ?, ?, ?)', ['off', 'libur', 'day off', 'hari libur']);
+            })
+            ->orderByRaw("CASE WHEN LOWER(code) = 'off' THEN 0 WHEN LOWER(code) = 'libur' THEN 1 ELSE 2 END")
+            ->orderBy('id')
+            ->first();
+
+        if ($offShift !== null) {
+            return $offShift;
+        }
+
+        return Shift::withoutGlobalScopes()->create([
+            'company_id' => $companyId,
+            'code' => 'OFF',
+            'name' => 'Day Off',
+            'start_time' => '00:00:00',
+            'end_time' => '00:00:00',
+            'cross_day' => false,
+            'grace_period_minutes' => 0,
+            'color_badge' => '#9CA3AF',
+            'is_active' => true,
+            'is_auto_assignable' => false,
+        ]);
+    }
+
+    /**
      * Synchronize the employee's work schedules across the approved leave date range to OFF.
      */
     private function syncApprovedLeaveToRoster(LeaveRequest $leaveRequest, Employee $employee): void
     {
-        $offShift = Shift::withoutGlobalScopes()
-            ->where('company_id', $leaveRequest->company_id)
-            ->where('code', 'OFF')
-            ->whereNull('deleted_at')
-            ->first();
-
-        if (! $offShift) {
-            $offShift = Shift::withoutGlobalScopes()->create([
-                'company_id' => $leaveRequest->company_id,
-                'code' => 'OFF',
-                'name' => 'Day Off',
-                'start_time' => '00:00:00',
-                'end_time' => '00:00:00',
-                'cross_day' => false,
-                'grace_period_minutes' => 0,
-                'color_badge' => '#9CA3AF',
-                'is_active' => true,
-            ]);
-        }
+        $offShift = $this->resolveOrCreateOffShift((int) $leaveRequest->company_id);
 
         $start = Carbon::parse($leaveRequest->start_date, 'Asia/Jakarta')->startOfDay();
         $end = Carbon::parse($leaveRequest->end_date, 'Asia/Jakarta')->startOfDay();

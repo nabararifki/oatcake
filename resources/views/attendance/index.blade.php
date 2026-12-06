@@ -40,13 +40,21 @@
     </x-slot>
 
     <div class="space-y-5" x-data="{
-        edit: { action: '', clockIn: '', clockOut: '', status: 'on_time', name: '' },
+        edit: { action: '', clockIn: '', clockOut: '', status: 'on_time', name: '', notes: '' },
         del: { action: '', name: '' },
         inspectPhoto: { url: '', title: '', name: '', time: '', distance: '' }
     }">
         @if (session('success'))
             <div class="bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 rounded-xl p-3.5 text-sm">
                 {{ session('success') }}
+            </div>
+        @endif
+
+        @if ($errors->any())
+            <div class="bg-red-500/10 border border-red-500/20 text-red-700 dark:text-red-300 rounded-xl p-3.5 text-sm space-y-1">
+                @foreach ($errors->all() as $error)
+                    <p>{{ $error }}</p>
+                @endforeach
             </div>
         @endif
 
@@ -372,7 +380,8 @@
                                                 clockIn: {{ Js::from($record->clock_in_at?->timezone('Asia/Jakarta')->format('Y-m-d\TH:i:s')) }},
                                                 clockOut: {{ Js::from($record->clock_out_at?->timezone('Asia/Jakarta')->format('Y-m-d\TH:i:s') ?? '') }},
                                                 status: {{ Js::from($record->status) }},
-                                                name: {{ Js::from($record->employee?->user?->name ?? '') }}
+                                                name: {{ Js::from($record->employee?->user?->name ?? '') }},
+                                                notes: ''
                                             }; $dispatch('open-modal', 'edit-attendance-modal')"
                                             class="rounded-lg border border-line bg-surface px-2.5 py-1 text-2xs font-semibold text-ink hover:bg-surface-muted transition cursor-pointer">
                                         {{ __('attendance.btn_edit') }}
@@ -416,14 +425,14 @@
                         <label class="block text-xs font-semibold text-ink">{{ __('attendance.col_clock_in') }}</label>
                         <input type="datetime-local" step="1" x-model="edit.clockIn" required
                                class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
-                        <input type="hidden" name="clock_in_at" :value="edit.clockIn ? (edit.clockIn.length === 16 ? edit.clockIn.replace('T', ' ') + ':00' : edit.clockIn.replace('T', ' ')) : ''" />
+                        <input type="hidden" name="clock_in_at" :value="edit.clockIn ? (() => { const v = edit.clockIn.replace('T', ' ').replace(/\.\d+$/, ''); return v.length === 16 ? v + ':00' : v; })() : ''" />
                     </div>
 
                     <div class="space-y-1.5">
                         <label class="block text-xs font-semibold text-ink">{{ __('attendance.col_clock_out') }}</label>
                         <input type="datetime-local" step="1" x-model="edit.clockOut"
                                class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent" />
-                        <input type="hidden" name="clock_out_at" :value="edit.clockOut ? (edit.clockOut.length === 16 ? edit.clockOut.replace('T', ' ') + ':00' : edit.clockOut.replace('T', ' ')) : ''" />
+                        <input type="hidden" name="clock_out_at" :value="edit.clockOut ? (() => { const v = edit.clockOut.replace('T', ' ').replace(/\.\d+$/, ''); return v.length === 16 ? v + ':00' : v; })() : ''" />
                     </div>
 
                     <div class="space-y-1.5">
@@ -440,7 +449,7 @@
 
                     <div class="space-y-1.5">
                         <label for="edit_attendance_notes" class="block text-xs font-semibold text-ink">{{ __('attendance.correction_notes_label') }}</label>
-                        <textarea id="edit_attendance_notes" name="notes" rows="3" maxlength="500"
+                        <textarea id="edit_attendance_notes" name="notes" x-model="edit.notes" rows="3" maxlength="500"
                                   class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-accent"></textarea>
                     </div>
 

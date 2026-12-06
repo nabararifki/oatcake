@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -26,7 +27,7 @@ class LeaveType extends Model
             'requires_quota' => true,
             'requires_attachment' => false,
             'default_annual_quota' => 12,
-            'validity_months' => 12,
+            'validity_months' => 18,
             'is_active' => true,
         ],
         'DP' => [
@@ -37,6 +38,7 @@ class LeaveType extends Model
             'requires_attachment' => false,
             'default_annual_quota' => null,
             'validity_months' => 3,
+            'validity_days' => 60,
             'is_active' => true,
         ],
         'EO' => [
@@ -96,6 +98,7 @@ class LeaveType extends Model
         'requires_attachment',
         'default_annual_quota',
         'validity_months',
+        'validity_days',
         'is_active',
     ];
 
@@ -112,6 +115,7 @@ class LeaveType extends Model
             'requires_attachment' => 'boolean',
             'default_annual_quota' => 'integer',
             'validity_months' => 'integer',
+            'validity_days' => 'integer',
             'is_active' => 'boolean',
         ];
     }
@@ -188,11 +192,66 @@ class LeaveType extends Model
                     ->first();
 
             if ($setting !== null) {
-                return $setting->validity_months !== null ? (int) $setting->validity_months : null;
+                if ($setting->validity_months !== null) {
+                    return (int) $setting->validity_months;
+                }
+
+                // If tenant explicitly overrode validity_days without validity_months, defer to validity_days
+                if ($setting->validity_days !== null) {
+                    return null;
+                }
             }
         }
 
         return $this->validity_months !== null ? (int) $this->validity_months : null;
+    }
+
+    /**
+     * Resolve the effective validity days for a given company (falling back to leave_types.validity_days).
+     */
+    public function getEffectiveValidityDays(?int $companyId = null): ?int
+    {
+        if ($companyId !== null) {
+            $setting = $this->relationLoaded('companySettings')
+                ? $this->companySettings->firstWhere('company_id', $companyId)
+                : CompanyLeaveTypeSetting::withoutGlobalScopes()
+                    ->where('company_id', $companyId)
+                    ->where('leave_type_id', $this->id)
+                    ->first();
+
+            if ($setting !== null) {
+                if ($setting->validity_days !== null) {
+                    return (int) $setting->validity_days;
+                }
+
+                // If tenant explicitly overrode validity_months without validity_days, defer to validity_months
+                if ($setting->validity_months !== null) {
+                    return null;
+                }
+            }
+        }
+
+        return $this->validity_days !== null ? (int) $this->validity_days : null;
+    }
+
+    /**
+     * Resolve the default expiration date (Y-m-d in Asia/Jakarta), prioritizing validity_days over validity_months.
+     */
+    public function resolveDefaultExpiresAt(?int $companyId = null, ?Carbon $fromDate = null): ?string
+    {
+        $base = ($fromDate ?? Carbon::now('Asia/Jakarta'))->copy()->setTimezone('Asia/Jakarta');
+
+        $validityDays = $this->getEffectiveValidityDays($companyId);
+        if ($validityDays !== null && $validityDays > 0) {
+            return $base->addDays($validityDays)->toDateString();
+        }
+
+        $validityMonths = $this->getEffectiveValidityMonths($companyId);
+        if ($validityMonths !== null && $validityMonths > 0) {
+            return $base->addMonthsNoOverflow($validityMonths)->toDateString();
+        }
+
+        return null;
     }
 
     /**

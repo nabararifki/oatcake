@@ -28,7 +28,7 @@ class StaffProvisioningController extends Controller
      */
     protected function ensureAuthorized(?User $user): void
     {
-        if (! $user || ! $user->is_active || ! in_array($user->role, ['manager', 'admin_hr', 'super_user', 'super_admin'], true)) {
+        if (! $user || ! $user->is_active || ! in_array($user->role, ['admin_staff', 'manager', 'admin_hr', 'super_user', 'super_admin'], true)) {
             abort(403, 'Anda tidak memiliki akses ke modul provisioning staf.');
         }
     }
@@ -71,9 +71,18 @@ class StaffProvisioningController extends Controller
         $filterStatus = trim((string) $request->query('status', ''));
         $filterTagId = $request->filled('tag_id') ? (int) $request->query('tag_id') : null;
 
-        $effectiveDepartmentId = $actor->isManager()
+        $effectiveDepartmentId = $actor->isSupervisorOrManager()
             ? ($actor->employee?->department_id ?? 0)
             : $filterDepartmentId;
+
+        $visibleRolesForSupervisor = null;
+        if ($actor->isSupervisorOrManager()) {
+            $actorRank = $actor->roleRank();
+            $visibleRolesForSupervisor = array_keys(array_filter(
+                User::ROLE_RANKS,
+                static fn (int $rank): bool => $rank <= $actorRank
+            ));
+        }
 
         $validRoles = array_keys(User::ROLE_RANKS);
         $validStatuses = ['active', 'inactive', 'on_leave', 'resigned', 'suspended'];
@@ -81,6 +90,12 @@ class StaffProvisioningController extends Controller
 
         $employees = Employee::with(['user', 'department', 'manager.user', 'tags'])
             ->when($effectiveDepartmentId !== null, fn ($q) => $q->where('department_id', $effectiveDepartmentId))
+            ->when($visibleRolesForSupervisor !== null, function ($q) use ($visibleRolesForSupervisor): void {
+                $q->where(function ($sub) use ($visibleRolesForSupervisor): void {
+                    $sub->whereNull('user_id')
+                        ->orWhereHas('user', fn ($uq) => $uq->whereIn('role', $visibleRolesForSupervisor));
+                });
+            })
             ->when(
                 $filterRole !== '' && in_array($filterRole, $validRoles, true),
                 fn ($q) => $q->whereHas('user', fn ($uq) => $uq->where('role', $filterRole))
@@ -118,6 +133,14 @@ class StaffProvisioningController extends Controller
         $availableRoles = $actor->isSuperAdmin()
             ? ['super_admin', 'super_user', 'admin_hr', 'manager', 'admin_staff', 'user']
             : ['super_user', 'admin_hr', 'manager', 'admin_staff', 'user'];
+
+        if ($actor->isSupervisorOrManager()) {
+            $actorRank = $actor->roleRank();
+            $availableRoles = array_values(array_filter(
+                $availableRoles,
+                static fn (string $role): bool => User::rankForRole($role) <= $actorRank
+            ));
+        }
 
         $filters = [
             'search' => $filterSearch,
@@ -194,7 +217,7 @@ class StaffProvisioningController extends Controller
 
         $allowedRoles = StoreEmployeeUserRequest::allowedRolesFor($actor);
         $roleHierarchyGuide = $this->buildRoleHierarchyGuide($actor);
-        $isManager = $actor->isManager();
+        $isManager = $actor->isSupervisorOrManager();
         $lockedDepartmentId = $isManager ? $actor->employee?->department_id : null;
 
         return view('staff.create', compact(
@@ -288,7 +311,7 @@ class StaffProvisioningController extends Controller
 
         $allowedRoles = StoreEmployeeUserRequest::allowedRolesFor($actor);
         $roleHierarchyGuide = $this->buildRoleHierarchyGuide($actor);
-        $isManager = $actor->isManager();
+        $isManager = $actor->isSupervisorOrManager();
         $lockedDepartmentId = $isManager ? $actor->employee?->department_id : null;
 
         return view('staff.edit', compact(

@@ -153,4 +153,7 @@ return [
     'tag_system_edit_hint'        => 'System code cannot be modified. Only display name and badge color can be updated.',
     'tag_system_cannot_delete'    => 'Protected system tags cannot be deleted.',
     'tag_system_code_immutable'   => 'The system code of a system tag cannot be changed.',
+    'theme_color_label'           => 'Company Primary Theme Color',
+    'theme_color_hint'            => 'Sets the primary brand color (buttons, active menus, and focus rings) for all employees unless overridden by user preference. Default: #16A34A.',
+    'theme_color_reset_default'   => 'Reset to default (#16A34A)',
 ];

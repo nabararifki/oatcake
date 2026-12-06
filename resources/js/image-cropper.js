@@ -226,7 +226,7 @@ export function registerImageCropper(Alpine) {
             this.errorMessage = '';
 
             try {
-                const usePng = Boolean(config.preservePng) && this.sourceMime === 'image/png';
+                const usePng = Boolean(config.forcePng) || (Boolean(config.preservePng) && this.sourceMime === 'image/png');
                 const isSquare = this.resolveNumericRatio(this.activeRatio) === 1;
                 const canvasOptions = isSquare
                     ? {
@@ -265,6 +265,7 @@ export function registerImageCropper(Alpine) {
                     const previewEl = document.getElementById(config.previewId);
                     if (previewEl && previewEl.tagName === 'IMG') {
                         previewEl.src = dataUrl;
+                        previewEl.classList.remove('hidden');
                     }
                 }
 

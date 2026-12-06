@@ -103,4 +103,12 @@ return [
     'cropper_ratio_wide'            => '16:9',
     'cropper_err_invalid_file'      => 'Berkas yang dipilih harus berupa gambar (JPEG, PNG, WebP, atau GIF).',
     'cropper_err_process'           => 'Gagal memproses gambar hasil pemotongan di peramban.',
+    'profile_signature_label'       => 'Tanda Tangan Digital (PNG Transparan)',
+    'profile_signature_hint'        => 'Gunakan latar transparan jika memungkinkan. Potong bebas dan disimpan sebagai PNG transparan (maks. tinggi 200 px).',
+    'profile_signature_empty'       => 'Belum ada tanda tangan digital yang diunggah.',
+    'cropper_title_signature'       => 'Sesuaikan & Potong Tanda Tangan Digital',
+    'cropper_hint_signature'        => 'Potong bebas area tanda tangan Anda sebelum disimpan sebagai PNG transparan.',
+    'profile_theme_color_label'     => 'Warna Tema Pribadi',
+    'profile_theme_color_hint'      => 'Menimpa warna tema perusahaan untuk tampilan akun Anda. Bawaan: warna perusahaan atau #16A34A.',
+    'theme_color_reset_to_company'  => 'Kembalikan ke tema perusahaan',
 ];

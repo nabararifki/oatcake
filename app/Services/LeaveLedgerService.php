@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Employee;
+use App\Models\LeaveLedgerAllocation;
 use App\Models\LeaveLedgerEntry;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
@@ -11,6 +12,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use RuntimeException;
+use Throwable;
 
 class LeaveLedgerService
 {
@@ -33,24 +35,30 @@ class LeaveLedgerService
     }
 
     /**
-     * Get the current active leave balance for an employee and leave type.
+     * Get the current active non-expired leave balance for an employee and leave type.
      */
     public function getBalance(Employee $employee, LeaveType|string $leaveType): int
     {
         $type = $this->resolveLeaveType($leaveType, (int) $employee->company_id);
+        $todayStr = Carbon::today('Asia/Jakarta')->toDateString();
 
-        $latest = LeaveLedgerEntry::withoutGlobalScopes()
+        $sum = LeaveLedgerEntry::withoutGlobalScopes()
             ->where('company_id', $employee->company_id)
             ->where('employee_id', $employee->id)
             ->where('leave_type_id', $type->id)
-            ->orderByDesc('id')
-            ->first();
+            ->whereIn('transaction_type', [
+                LeaveLedgerEntry::TYPE_ACCRUAL,
+                LeaveLedgerEntry::TYPE_CREDIT,
+                LeaveLedgerEntry::TYPE_ADJUSTMENT,
+            ])
+            ->where('remaining_amount', '>', 0)
+            ->where(function ($query) use ($todayStr): void {
+                $query->whereNull('expires_at')
+                    ->orWhereDate('expires_at', '>=', $todayStr);
+            })
+            ->sum('remaining_amount');
 
-        if ($latest === null) {
-            return 0;
-        }
-
-        return (int) round((float) $latest->balance_after);
+        return (int) round((float) $sum);
     }
 
     /**
@@ -157,13 +165,10 @@ class LeaveLedgerService
                 ->firstOrFail();
 
             $currentBalance = $this->getBalance($lockedEmployee, $type);
-            $balanceAfter = (int) ($currentBalance + $creditAmount);
 
             $sourceBucket = ! empty($meta['source_entry_id'])
                 ? $this->resolveSourceBucket((int) $meta['source_entry_id'])
                 : null;
-
-            $effectiveValidityMonths = $type->getEffectiveValidityMonths((int) $lockedEmployee->company_id);
 
             if (array_key_exists('expires_at', $meta)) {
                 $expiresAt = $meta['expires_at'] !== null
@@ -173,16 +178,13 @@ class LeaveLedgerService
                 $expiresAt = $sourceBucket->expires_at !== null
                     ? Carbon::parse($sourceBucket->expires_at, 'Asia/Jakarta')->toDateString()
                     : null;
-            } elseif ($effectiveValidityMonths !== null) {
-                $expiresAt = Carbon::now('Asia/Jakarta')
-                    ->addMonths($effectiveValidityMonths)
-                    ->toDateString();
             } else {
-                $expiresAt = null;
+                $expiresAt = $type->resolveDefaultExpiresAt((int) $lockedEmployee->company_id);
             }
 
             $todayStr = Carbon::today('Asia/Jakarta')->toDateString();
             $isExpired = $expiresAt !== null && $expiresAt < $todayStr;
+            $balanceAfter = $isExpired ? $currentBalance : (int) ($currentBalance + $creditAmount);
 
             return LeaveLedgerEntry::withoutGlobalScopes()->create([
                 'company_id' => $lockedEmployee->company_id,
@@ -266,6 +268,7 @@ class LeaveLedgerService
 
             $remainingToDeplete = $debitAmount;
             $firstSourceBucketId = null;
+            $allocations = [];
 
             foreach ($buckets as $bucket) {
                 if ($remainingToDeplete <= 0) {
@@ -285,12 +288,17 @@ class LeaveLedgerService
                 $bucket->remaining_amount = (int) ($bucketAvailable - $deduct);
                 $bucket->save();
 
+                $allocations[] = [
+                    'source_entry_id' => $bucket->id,
+                    'allocated_amount' => $deduct,
+                ];
+
                 $remainingToDeplete = (int) ($remainingToDeplete - $deduct);
             }
 
             $balanceAfter = (int) ($currentBalance - $debitAmount);
 
-            return LeaveLedgerEntry::withoutGlobalScopes()->create([
+            $debitEntry = LeaveLedgerEntry::withoutGlobalScopes()->create([
                 'company_id' => $lockedEmployee->company_id,
                 'employee_id' => $lockedEmployee->id,
                 'leave_type_id' => $type->id,
@@ -306,6 +314,16 @@ class LeaveLedgerService
                 'notes' => $meta['notes'] ?? null,
                 'created_by' => $meta['created_by'] ?? auth()->id(),
             ]);
+
+            foreach ($allocations as $allocation) {
+                LeaveLedgerAllocation::create([
+                    'debit_entry_id' => $debitEntry->id,
+                    'source_entry_id' => $allocation['source_entry_id'],
+                    'allocated_amount' => $allocation['allocated_amount'],
+                ]);
+            }
+
+            return $debitEntry;
         }, 3);
     }
 
@@ -347,17 +365,20 @@ class LeaveLedgerService
             $firstSourceBucketId = null;
 
             if ($signedAmount > 0) {
-                $remainingAmount = $signedAmount;
-                $effectiveValidityMonths = $type->getEffectiveValidityMonths((int) $lockedEmployee->company_id);
-                if (array_key_exists('expires_at', $meta)) {
-                    $expiresAt = $meta['expires_at'] !== null
-                        ? Carbon::parse($meta['expires_at'], 'Asia/Jakarta')->toDateString()
-                        : null;
-                } elseif ($effectiveValidityMonths !== null) {
-                    $expiresAt = Carbon::now('Asia/Jakarta')
-                        ->addMonths((int) $effectiveValidityMonths)
-                        ->toDateString();
+                if (! empty($meta['expires_at'])) {
+                    try {
+                        $expiresAt = Carbon::parse((string) $meta['expires_at'], 'Asia/Jakarta')->toDateString();
+                    } catch (Throwable $e) {
+                        throw new InvalidArgumentException('Invalid expires_at date format.');
+                    }
+                } else {
+                    $expiresAt = $type->resolveDefaultExpiresAt((int) $lockedEmployee->company_id);
                 }
+
+                $todayStr = Carbon::today('Asia/Jakarta')->toDateString();
+                $isExpired = $expiresAt !== null && $expiresAt < $todayStr;
+                $remainingAmount = $isExpired ? 0 : $signedAmount;
+                $balanceAfter = $isExpired ? $currentBalance : (int) ($currentBalance + $signedAmount);
             } else {
                 // Deplete active buckets FIFO for negative adjustment
                 $toDeplete = abs($signedAmount);
@@ -432,9 +453,8 @@ class LeaveLedgerService
     }
 
     /**
-     * Record an append-only positive refund (reversal) entry when an approved leave request
-     * is cancelled or edited, restoring active bucket quota without mutating historical debit rows
-     * and never granting a fresh expiry window if the original source bucket has already expired.
+     * Restore debited quota back to its exact original source buckets using multi-bucket allocations
+     * and append a refund audit entry (remaining_amount = 0) without altering historical debit rows.
      */
     public function recordCancellationRefund(
         Employee $employee,
@@ -464,41 +484,70 @@ class LeaveLedgerService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $currentBalance = $this->getBalance($lockedEmployee, $type);
-            $balanceAfter = (int) ($currentBalance + $refundAmount);
+            $debitEntry = $leaveRequest->ledger_entry_id !== null
+                ? LeaveLedgerEntry::withoutGlobalScopes()
+                    ->with('allocations')
+                    ->find($leaveRequest->ledger_entry_id)
+                : null;
 
-            $expiresAt = null;
-            $todayStr = Carbon::today('Asia/Jakarta')->toDateString();
-            $sourceBucket = $this->resolveSourceBucket($leaveRequest->ledger_entry_id);
+            $earliestExpiresAt = null;
 
-            if ($sourceBucket !== null) {
-                $expiresAt = $sourceBucket->expires_at !== null
-                    ? Carbon::parse($sourceBucket->expires_at, 'Asia/Jakarta')->toDateString()
-                    : null;
+            if ($debitEntry !== null && $debitEntry->allocations->isNotEmpty()) {
+                foreach ($debitEntry->allocations as $allocation) {
+                    $lockedSource = LeaveLedgerEntry::withoutGlobalScopes()
+                        ->whereKey($allocation->source_entry_id)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($lockedSource === null) {
+                        continue;
+                    }
+
+                    $lockedSource->remaining_amount = (int) $lockedSource->remaining_amount + (int) $allocation->allocated_amount;
+                    $lockedSource->save();
+
+                    if ($lockedSource->expires_at !== null) {
+                        $expStr = Carbon::parse($lockedSource->expires_at, 'Asia/Jakarta')->toDateString();
+                        if ($earliestExpiresAt === null || $expStr < $earliestExpiresAt) {
+                            $earliestExpiresAt = $expStr;
+                        }
+                    }
+                }
             } else {
-                $effectiveValidityMonths = $type->getEffectiveValidityMonths((int) $lockedEmployee->company_id);
-                if ($effectiveValidityMonths !== null) {
-                    $expiresAt = Carbon::now('Asia/Jakarta')
-                        ->addMonths($effectiveValidityMonths)
-                        ->toDateString();
+                $sourceBucket = $this->resolveSourceBucket($leaveRequest->ledger_entry_id);
+
+                if ($sourceBucket !== null) {
+                    $lockedSource = LeaveLedgerEntry::withoutGlobalScopes()
+                        ->whereKey($sourceBucket->id)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($lockedSource !== null) {
+                        $lockedSource->remaining_amount = (int) $lockedSource->remaining_amount + $refundAmount;
+                        $lockedSource->save();
+
+                        if ($lockedSource->expires_at !== null) {
+                            $earliestExpiresAt = Carbon::parse($lockedSource->expires_at, 'Asia/Jakarta')->toDateString();
+                        }
+                    }
                 }
             }
 
-            $isExpired = $expiresAt !== null && $expiresAt < $todayStr;
+            $balanceAfter = $this->getBalance($lockedEmployee, $type);
 
             return LeaveLedgerEntry::withoutGlobalScopes()->create([
                 'company_id' => $lockedEmployee->company_id,
                 'employee_id' => $lockedEmployee->id,
                 'leave_type_id' => $type->id,
-                'transaction_type' => LeaveLedgerEntry::TYPE_CREDIT,
+                'transaction_type' => LeaveLedgerEntry::TYPE_REFUND,
                 'amount' => $refundAmount,
-                'remaining_amount' => $isExpired ? 0 : $refundAmount,
+                'remaining_amount' => 0,
                 'balance_after' => $balanceAfter,
                 'source_entry_id' => $leaveRequest->ledger_entry_id,
                 'reference_type' => 'leave_cancellation',
                 'reference_id' => $leaveRequest->id,
                 'accrual_year' => null,
-                'expires_at' => $expiresAt,
+                'expires_at' => $earliestExpiresAt,
                 'notes' => $notes ?? "Refund pembatalan/perubahan cuti #{$leaveRequest->id}",
                 'created_by' => $actor?->id ?? auth()->id(),
             ]);

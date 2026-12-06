@@ -64,7 +64,7 @@ class UpdateEmployeeRequest extends FormRequest
                 'integer',
                 Rule::exists('departments', 'id')->where(fn ($query) => $query->where('company_id', $companyId)),
                 function (string $attribute, mixed $value, Closure $fail) use ($user): void {
-                    if ($user && $user->isManager()) {
+                    if ($user && $user->isSupervisorOrManager()) {
                         $managerDepartmentId = $user->employee?->department_id;
 
                         if ($managerDepartmentId === null || (int) $value !== (int) $managerDepartmentId) {

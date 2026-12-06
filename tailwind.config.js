@@ -17,6 +17,7 @@ export default {
                 sans: ['Figtree', ...defaultTheme.fontFamily.sans],
             },
             colors: {
+                brand: 'rgb(var(--color-brand) / <alpha-value>)',
                 accent: {
                     DEFAULT: ch('--primary-accent-rgb'),
                     fg: 'var(--primary-accent-fg)',

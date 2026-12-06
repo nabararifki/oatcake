@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Company;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\LeaveLedgerEntry;
 use App\Models\Shift;
 use App\Policies\AttendancePolicy;
 use App\Policies\AuditLogPolicy;
@@ -14,6 +15,7 @@ use App\Policies\CompanyBackupPolicy;
 use App\Policies\CompanyPolicy;
 use App\Policies\DepartmentPolicy;
 use App\Policies\EmployeePolicy;
+use App\Policies\LeaveLedgerPolicy;
 use App\Policies\ShiftPolicy;
 use App\Support\Accent;
 use Illuminate\Support\Facades\Gate;
@@ -41,6 +43,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Company::class, CompanyPolicy::class);
         Gate::policy(Department::class, DepartmentPolicy::class);
         Gate::policy(Employee::class, EmployeePolicy::class);
+        Gate::policy(LeaveLedgerEntry::class, LeaveLedgerPolicy::class);
         Gate::policy(Shift::class, ShiftPolicy::class);
 
         Gate::define('manage-company-backups', [CompanyBackupPolicy::class, 'manage']);
@@ -60,32 +63,20 @@ class AppServiceProvider extends ServiceProvider
                 ? Company::find(session('active_company_id'))
                 : $user?->company;
 
-            $loginCompany = null;
-            if ($user === null && Schema::hasTable('companies')) {
-                $requestedCode = request()->query('company');
-                if (is_string($requestedCode) && trim($requestedCode) !== '') {
-                    $loginCompany = Company::query()
-                        ->where('is_active', true)
-                        ->where('code', strtoupper(trim($requestedCode)))
-                        ->first();
-                }
-
-                if ($loginCompany === null && Schema::hasColumn('companies', 'logo_path')) {
-                    $loginCompany = Company::query()
-                        ->where('is_active', true)
-                        ->whereNotNull('logo_path')
-                        ->orderBy('id')
-                        ->first();
-                }
-            }
-
-            $accentPalette = Accent::palette(($company ?? $loginCompany)?->accent_color);
+            $customThemeHex = $user !== null
+                ? ($user->theme_color ?: ($company?->theme_color ?: $user->company?->theme_color))
+                : null;
+            $resolvedThemeHex = $customThemeHex ?: Accent::DEFAULT_BRAND_HEX;
+            $accentPalette = $customThemeHex
+                ? Accent::palette($customThemeHex)
+                : Accent::palette($company?->accent_color);
+            $brandPalette = Accent::brandPalette($resolvedThemeHex);
             $theme = $user?->theme ?? request()->cookie('theme', 'system');
 
             $view->with([
                 'currentCompany' => $company,
-                'loginCompany'   => $loginCompany,
                 'accentPalette'  => $accentPalette,
+                'brandPalette'   => $brandPalette,
                 'userTheme'      => $theme,
             ]);
         });

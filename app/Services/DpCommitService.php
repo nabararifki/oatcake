@@ -62,17 +62,13 @@ class DpCommitService
             $employee = Employee::withoutGlobalScopes()->findOrFail($lockedAttendance->employee_id);
             $dpLeaveType = LeaveType::findByCode('DP', (int) $lockedAttendance->company_id);
 
-            $validityMonths = $dpLeaveType !== null
-                ? $dpLeaveType->getEffectiveValidityMonths((int) $lockedAttendance->company_id)
-                : 3;
+            $clockInAt = Carbon::parse($lockedAttendance->clock_in_at)
+                ->copy()
+                ->setTimezone('Asia/Jakarta');
 
-            $expiresAt = $validityMonths !== null
-                ? Carbon::parse($lockedAttendance->clock_in_at)
-                    ->copy()
-                    ->setTimezone('Asia/Jakarta')
-                    ->addMonths($validityMonths)
-                    ->toDateString()
-                : null;
+            $expiresAt = $dpLeaveType !== null
+                ? $dpLeaveType->resolveDefaultExpiresAt((int) $lockedAttendance->company_id, $clockInAt)
+                : $clockInAt->copy()->addDays(60)->toDateString();
 
             $entry = $this->ledgerService->recordCredit(
                 $employee,

@@ -417,7 +417,7 @@ class RemediationBatch2Test extends TestCase
         );
 
         $prunePhotos = $findCommand('attendance:prune-photos');
-        $accrueAnnual = $findCommand('leave:accrue-annual');
+        $accrueAnniversary = $findCommand('leave:accrue-anniversary');
         $pruneExpired = $findCommand('leave:prune-expired');
 
         $this->assertNotNull($prunePhotos);
@@ -425,10 +425,10 @@ class RemediationBatch2Test extends TestCase
         $this->assertSame('Asia/Jakarta', $prunePhotos->timezone);
         $this->assertTrue($prunePhotos->withoutOverlapping);
 
-        $this->assertNotNull($accrueAnnual);
-        $this->assertSame('15 0 * * *', $accrueAnnual->expression);
-        $this->assertSame('Asia/Jakarta', $accrueAnnual->timezone);
-        $this->assertTrue($accrueAnnual->withoutOverlapping);
+        $this->assertNotNull($accrueAnniversary);
+        $this->assertSame('15 0 * * *', $accrueAnniversary->expression);
+        $this->assertSame('Asia/Jakarta', $accrueAnniversary->timezone);
+        $this->assertTrue($accrueAnniversary->withoutOverlapping);
 
         $this->assertNotNull($pruneExpired);
         $this->assertSame('30 0 * * *', $pruneExpired->expression);
@@ -461,7 +461,9 @@ class RemediationBatch2Test extends TestCase
         ]);
         $empB = $this->createEmployee('user', $deptB, $companyB, 'Tenant B Staff', 't_b');
 
-        $this->artisan('leave:accrue-annual', ['--year' => 2027])->assertExitCode(0);
+        Carbon::setTestNow(Carbon::create(2027, 1, 10, 0, 15, 0, 'Asia/Jakarta'));
+        $this->artisan('leave:accrue-anniversary')->assertExitCode(0);
+        Carbon::setTestNow();
 
         $ledger = app(LeaveLedgerService::class);
         $this->assertSame(0, $ledger->getBalance($empA, 'AL'));

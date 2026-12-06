@@ -176,7 +176,11 @@ class WorkSchedule extends Model
         }
 
         if ($this->relationLoaded('shift') && $this->shift !== null) {
-            return strtoupper((string) $this->shift->code) === 'OFF';
+            $code = strtolower(trim((string) $this->shift->code));
+            $name = strtolower(trim((string) $this->shift->name));
+
+            return in_array($code, ['off', 'libur'], true)
+                || in_array($name, ['off', 'libur', 'day off', 'hari libur'], true);
         }
 
         return false;

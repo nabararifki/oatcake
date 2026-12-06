@@ -16,7 +16,7 @@
             @click.stop
             title="{{ __('nav.language') }}: {{ $targetMeta['name'] }}"
             aria-label="{{ __('nav.language') }} ({{ strtoupper($currentLocale) }} / {{ strtoupper($targetLocale) }})"
-            class="group inline-flex items-center gap-0.5 rounded-xl bg-surface-muted p-0.5 ring-1 ring-inset ring-line hover:ring-line-strong transition-all cursor-pointer select-none focus:outline-none focus:ring-2 focus:ring-accent">
+            class="group inline-flex items-center gap-0.5 rounded-xl bg-surface-muted p-0.5 ring-1 ring-inset ring-line hover:ring-line-strong transition-all cursor-pointer select-none focus:outline-none focus:ring-2 focus:ring-brand">
         @foreach ($supportedLocales as $code => $meta)
             <span aria-current="{{ $currentLocale === $code ? 'true' : 'false' }}"
                   class="px-1.5 py-0.5 sm:px-2 sm:py-1 text-[10px] sm:text-2xs font-semibold uppercase tracking-wider rounded-lg transition-all {{ $currentLocale === $code ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-ink-muted group-hover:text-ink' }}">

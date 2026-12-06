@@ -4,6 +4,44 @@ namespace App\Support;
 
 final class Accent
 {
+    public const DEFAULT_BRAND_HEX = '#16a34a';
+
+    public static function normalizeHex(?string $hex, string $default = self::DEFAULT_BRAND_HEX): string
+    {
+        $trimmed = trim((string) $hex);
+        if (preg_match('/^#([0-9a-f]{3})$/i', $trimmed, $matches)) {
+            $short = strtolower($matches[1]);
+
+            return '#'.$short[0].$short[0].$short[1].$short[1].$short[2].$short[2];
+        }
+
+        if (preg_match('/^#[0-9a-f]{6}$/i', $trimmed)) {
+            return strtolower($trimmed);
+        }
+
+        return strtolower($default);
+    }
+
+    public static function hexToRgbChannels(?string $hex, string $default = self::DEFAULT_BRAND_HEX): string
+    {
+        $normalized = self::normalizeHex($hex, $default);
+        [$r, $g, $b] = sscanf($normalized, '#%02x%02x%02x');
+
+        return "{$r} {$g} {$b}";
+    }
+
+    public static function brandPalette(?string $hex, string $default = self::DEFAULT_BRAND_HEX): array
+    {
+        $normalized = self::normalizeHex($hex, $default);
+        [$r, $g, $b] = sscanf($normalized, '#%02x%02x%02x');
+
+        return [
+            'hex' => $normalized,
+            'rgb' => "{$r} {$g} {$b}",
+            'fg' => self::ratio([$r, $g, $b], [255, 255, 255]) >= 4.5 ? '#ffffff' : '#18181b',
+        ];
+    }
+
     public static function palette(?string $hex): array
     {
         $hex = preg_match('/^#[0-9a-f]{6}$/i', (string) $hex) ? strtolower($hex) : '#004f9f';

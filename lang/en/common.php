@@ -103,4 +103,12 @@ return [
     'cropper_ratio_wide'            => '16:9',
     'cropper_err_invalid_file'      => 'Selected file must be an image (JPEG, PNG, WebP, or GIF).',
     'cropper_err_process'           => 'Failed to process cropped image in the browser.',
+    'profile_signature_label'       => 'Digital Signature (Transparent PNG)',
+    'profile_signature_hint'        => 'Use a transparent background when possible. Free-crop and saved as transparent PNG (max. height 200 px).',
+    'profile_signature_empty'       => 'No digital signature uploaded yet.',
+    'cropper_title_signature'       => 'Adjust & Crop Digital Signature',
+    'cropper_hint_signature'        => 'Freely crop your signature area before saving as a transparent PNG.',
+    'profile_theme_color_label'     => 'Personal Theme Color',
+    'profile_theme_color_hint'      => 'Overrides the company theme color for your account. Default: company theme or #16A34A.',
+    'theme_color_reset_to_company'  => 'Reset to company theme',
 ];

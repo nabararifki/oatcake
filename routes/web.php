@@ -93,6 +93,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/leave/{leaveRequest}/reject', [LeaveRequestController::class, 'reject'])->name('leave.reject');
     Route::get('/leave/{leaveRequest}/smart-analysis', [LeaveRequestController::class, 'smartAnalysis'])->name('leave.smartAnalysis');
     Route::get('/leave/{leaveRequest}/attachment', [LeaveRequestController::class, 'streamAttachment'])->name('leave.attachment');
+    Route::get('/leave/{leaveRequest}/print', [LeaveRequestController::class, 'print'])->name('leave.print');
 
     Route::get('/departments', [DepartmentController::class, 'index'])->name('departments.index');
     Route::post('/departments', [DepartmentController::class, 'store'])->name('departments.store');

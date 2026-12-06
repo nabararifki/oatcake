@@ -22,7 +22,7 @@ class StoreEmployeeUserRequest extends FormRequest
             return false;
         }
 
-        return in_array($user->role, ['manager', 'admin_hr', 'super_user', 'super_admin'], true);
+        return in_array($user->role, ['admin_staff', 'manager', 'admin_hr', 'super_user', 'super_admin'], true);
     }
 
     /**
@@ -59,8 +59,12 @@ class StoreEmployeeUserRequest extends FormRequest
      */
     public static function allowedRolesFor(User $currentUser): array
     {
-        if (! in_array($currentUser->role, ['manager', 'admin_hr', 'super_user', 'super_admin'], true)) {
+        if (! in_array($currentUser->role, ['admin_staff', 'manager', 'admin_hr', 'super_user', 'super_admin'], true)) {
             return [];
+        }
+
+        if ($currentUser->isAdminStaff()) {
+            return ['user', 'admin_staff'];
         }
 
         $allowedRoles = ['user', 'admin_staff', 'manager'];
@@ -96,7 +100,7 @@ class StoreEmployeeUserRequest extends FormRequest
                 'integer',
                 Rule::exists('departments', 'id')->where(fn ($query) => $query->where('company_id', $companyId)),
                 function (string $attribute, mixed $value, Closure $fail) use ($user): void {
-                    if ($user && $user->isManager()) {
+                    if ($user && $user->isSupervisorOrManager()) {
                         $managerDepartmentId = $user->employee?->department_id;
 
                         if ($managerDepartmentId === null || (int) $value !== (int) $managerDepartmentId) {

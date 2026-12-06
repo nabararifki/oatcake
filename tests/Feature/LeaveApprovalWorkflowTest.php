@@ -661,13 +661,21 @@ class LeaveApprovalWorkflowTest extends TestCase
             'reason' => 'Percobaan angka desimal negatif.',
         ])->assertStatus(422)->assertJsonValidationErrors(['amount']);
 
-        // 4. Manager & Regular Staff blocked from manual ledger adjustment -> 403
+        // 4. Manager allowed within own department for subordinate rank, blocked cross-department; Regular Staff blocked -> 403
         $this->actingAs($this->foManagerUser)->postJson(route('leave.ledger.adjust'), [
             'employee_id' => $this->staffEmployeeA->id,
             'leave_type_id' => $dpType->id,
             'direction' => 'credit',
             'amount' => 1,
-            'reason' => 'Percobaan oleh manajer departemen.',
+            'reason' => 'Pemberian DP oleh manajer departemen FO.',
+        ])->assertOk();
+
+        $this->actingAs($this->foManagerUser)->postJson(route('leave.ledger.adjust'), [
+            'employee_id' => $this->hkStaffEmployee->id,
+            'leave_type_id' => $dpType->id,
+            'direction' => 'credit',
+            'amount' => 1,
+            'reason' => 'Percobaan lintas departemen oleh manajer.',
         ])->assertForbidden();
 
         $this->actingAs($this->staffUserA)->postJson(route('leave.ledger.adjust'), [
@@ -745,7 +753,7 @@ class LeaveApprovalWorkflowTest extends TestCase
      */
     public function test_scenario_9_cancelling_approved_leave_refunds_ledger_append_only_and_releases_roster_lock(): void
     {
-        $this->ledgerService->recordAccrual($this->staffEmployeeA, 'AL', 12.00, ['accrual_year' => 2026]);
+        $accrualEntry = $this->ledgerService->recordAccrual($this->staffEmployeeA, 'AL', 12.00, ['accrual_year' => 2026]);
         $alType = LeaveType::withoutGlobalScopes()->where('code', 'AL')->firstOrFail();
 
         $morningShift = Shift::withoutGlobalScopes()
@@ -794,18 +802,19 @@ class LeaveApprovalWorkflowTest extends TestCase
         $this->assertSame(LeaveLedgerEntry::TYPE_DEBIT, $historicalDebit->transaction_type);
         $this->assertSame(-3, (int) $historicalDebit->amount);
 
-        // A new positive credit refund entry (+3) was appended, restoring active balance to 12
+        // A new refund audit entry (+3) was appended and the original accrual bucket was restored to 12
         $refundEntry = LeaveLedgerEntry::withoutGlobalScopes()
             ->where('employee_id', $this->staffEmployeeA->id)
             ->where('reference_type', 'leave_cancellation')
             ->where('reference_id', $leaveRequest->id)
             ->first();
         $this->assertNotNull($refundEntry);
-        $this->assertSame(LeaveLedgerEntry::TYPE_CREDIT, $refundEntry->transaction_type);
+        $this->assertSame(LeaveLedgerEntry::TYPE_REFUND, $refundEntry->transaction_type);
         $this->assertSame(3, (int) $refundEntry->amount);
-        $this->assertSame(3, (int) $refundEntry->remaining_amount);
+        $this->assertSame(0, (int) $refundEntry->remaining_amount);
         $this->assertSame(12, (int) $refundEntry->balance_after);
         $this->assertSame($originalDebitEntryId, $refundEntry->source_entry_id);
+        $this->assertSame(12, (int) $accrualEntry->fresh()->remaining_amount);
 
         $this->assertSame(12, $this->ledgerService->getBalance($this->staffEmployeeA, 'AL'));
 

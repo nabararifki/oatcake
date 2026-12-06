@@ -50,6 +50,10 @@ class AttendanceController extends Controller
         $nowWib = Carbon::now('Asia/Jakarta');
         $todayDate = $nowWib->toDateString();
 
+        if ($employee !== null) {
+            $this->geofenceService->resolveHangingAttendances((int) $employee->id, $nowWib, $company?->timezone);
+        }
+
         $todaySchedule = $employee
             ? $this->geofenceService->resolveTodaySchedule($employee, $nowWib, false)
             : null;
@@ -348,14 +352,10 @@ class AttendanceController extends Controller
             ], 422);
         }
 
-        $openAttendance = Attendance::withoutGlobalScopes()
-            ->where('company_id', $company->id)
-            ->where('employee_id', $employee->id)
-            ->where('status', '!=', 'rejected')
-            ->whereNotNull('clock_in_at')
-            ->whereNull('clock_out_at')
-            ->latest('clock_in_at')
-            ->first();
+        $nowWib = Carbon::now('Asia/Jakarta');
+        $this->geofenceService->resolveHangingAttendances((int) $employee->id, $nowWib, $company?->timezone);
+
+        $openAttendance = $this->geofenceService->resolveActiveOpenAttendance($employee, $nowWib, $company?->timezone);
 
         if ($openAttendance !== null) {
             return response()->json([
@@ -363,8 +363,6 @@ class AttendanceController extends Controller
                 'message' => __('attendance.err_already_clocked_in'),
             ], 422);
         }
-
-        $nowWib = Carbon::now('Asia/Jakarta');
 
         if ($this->geofenceService->isEmployeeOnApprovedLeave($employee, $nowWib)) {
             return response()->json([
@@ -488,15 +486,10 @@ class AttendanceController extends Controller
         ]);
 
         $company = $employee->company ?? $user->company;
+        $nowWib = Carbon::now('Asia/Jakarta');
+        $this->geofenceService->resolveHangingAttendances((int) $employee->id, $nowWib, $company?->timezone);
 
-        $openAttendance = Attendance::withoutGlobalScopes()
-            ->where('company_id', $company->id)
-            ->where('employee_id', $employee->id)
-            ->where('status', '!=', 'rejected')
-            ->whereNotNull('clock_in_at')
-            ->whereNull('clock_out_at')
-            ->latest('clock_in_at')
-            ->first();
+        $openAttendance = $this->geofenceService->resolveActiveOpenAttendance($employee, $nowWib, $company?->timezone);
 
         if ($openAttendance !== null) {
             return response()->json([
@@ -504,8 +497,6 @@ class AttendanceController extends Controller
                 'message' => __('attendance.err_already_clocked_in'),
             ], 422);
         }
-
-        $nowWib = Carbon::now('Asia/Jakarta');
 
         if ($this->geofenceService->isEmployeeOnApprovedLeave($employee, $nowWib)) {
             return response()->json([
@@ -667,16 +658,9 @@ class AttendanceController extends Controller
         ]);
 
         $company = $employee->company ?? $user->company;
+        $this->geofenceService->resolveHangingAttendances((int) $employee->id, Carbon::now('Asia/Jakarta'), $company?->timezone);
 
-        $attendance = Attendance::withoutGlobalScopes()
-            ->with('workSchedule.shift')
-            ->where('company_id', $company->id)
-            ->where('employee_id', $employee->id)
-            ->where('status', '!=', 'rejected')
-            ->whereNotNull('clock_in_at')
-            ->whereNull('clock_out_at')
-            ->latest('clock_in_at')
-            ->first();
+        $attendance = $this->geofenceService->resolveActiveOpenAttendance($employee, Carbon::now('Asia/Jakarta'), $company?->timezone);
 
         if ($attendance === null) {
             return response()->json([
@@ -807,9 +791,24 @@ class AttendanceController extends Controller
 
         foreach (['clock_in_at', 'clock_out_at'] as $field) {
             $val = $request->input($field);
-            if (is_string($val) && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', trim($val)) === 1) {
-                $request->merge([$field => trim($val) . ':00']);
+            if (! is_string($val)) {
+                continue;
             }
+
+            $normalized = trim($val);
+            if ($normalized === '') {
+                $request->merge([$field => $field === 'clock_out_at' ? null : '']);
+
+                continue;
+            }
+
+            $normalized = str_replace('T', ' ', $normalized);
+            $normalized = preg_replace('/\.\d+$/', '', $normalized) ?? $normalized;
+            if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $normalized) === 1) {
+                $normalized .= ':00';
+            }
+
+            $request->merge([$field => $normalized]);
         }
 
         $validated = $request->validate([
@@ -853,15 +852,29 @@ class AttendanceController extends Controller
         $existingNotes = trim((string) $attendance->notes);
         $notes = $existingNotes !== '' ? $existingNotes."\n".$correction : $correction;
 
-        DB::transaction(function () use ($attendance, $validated, $clockIn, $clockOut, $lateMinutes, $earlyLeaveMinutes, $notes): void {
-            $attendance->update([
-                'clock_in_at' => $clockIn,
-                'clock_out_at' => $clockOut,
-                'status' => $validated['status'],
-                'late_minutes' => $lateMinutes,
-                'early_leave_minutes' => $earlyLeaveMinutes,
-                'notes' => $notes,
-            ]);
+        $payload = [
+            'clock_in_at' => $clockIn,
+            'clock_out_at' => $clockOut,
+            'status' => $validated['status'],
+            'late_minutes' => $lateMinutes,
+            'early_leave_minutes' => $earlyLeaveMinutes,
+            'notes' => $notes,
+        ];
+
+        if ($validated['status'] !== 'pending_verification') {
+            $payload['verified_by'] = $admin->id;
+            $payload['verified_at'] = Carbon::now('Asia/Jakarta');
+
+            if (in_array($validated['status'], ['on_time', 'late', 'early_leave'], true)) {
+                $payload['rejection_reason'] = null;
+            }
+        } else {
+            $payload['verified_by'] = null;
+            $payload['verified_at'] = null;
+        }
+
+        DB::transaction(function () use ($attendance, $payload): void {
+            $attendance->update($payload);
         });
 
         $attendance->refresh();

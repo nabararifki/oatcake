@@ -10,6 +10,7 @@
     'aspectRatio' => '1',
     'allowRatioToggle' => false,
     'preservePng' => false,
+    'forcePng' => false,
 ])
 
 @php
@@ -22,6 +23,7 @@
         'previewId' => $previewId,
         'aspectRatio' => $aspectRatio,
         'preservePng' => (bool) $preservePng,
+        'forcePng' => (bool) $forcePng,
         'i18n' => [
             'invalidFile' => __('common.cropper_err_invalid_file'),
             'processError' => __('common.cropper_err_process'),
@@ -57,7 +59,7 @@
                 @click="closeModal()"
                 aria-label="{{ __('common.cancel') }}"
                 title="{{ __('common.cancel') }}"
-                class="inline-flex items-center justify-center rounded-lg p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors cursor-pointer shrink-0"
+                class="inline-flex items-center justify-center rounded-lg p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink focus:outline-none focus:ring-2 focus:ring-brand transition-colors cursor-pointer shrink-0"
             >
                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M6 18L18 6M6 6l12 12" />
@@ -83,7 +85,7 @@
                         @click="zoomIn()"
                         title="{{ __('common.cropper_zoom_in') }}"
                         aria-label="{{ __('common.cropper_zoom_in') }}"
-                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-line bg-surface hover:bg-surface-muted text-xs font-medium text-ink transition-colors cursor-pointer">
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-line bg-surface hover:bg-surface-muted focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand text-xs font-medium text-ink transition-colors cursor-pointer">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607zM10.5 7.5v6m3-3h-6" />
                     </svg>
@@ -93,7 +95,7 @@
                         @click="zoomOut()"
                         title="{{ __('common.cropper_zoom_out') }}"
                         aria-label="{{ __('common.cropper_zoom_out') }}"
-                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-line bg-surface hover:bg-surface-muted text-xs font-medium text-ink transition-colors cursor-pointer">
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-line bg-surface hover:bg-surface-muted focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand text-xs font-medium text-ink transition-colors cursor-pointer">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607zM13.5 10.5h-6" />
                     </svg>
@@ -103,7 +105,7 @@
                         @click="rotateLeft()"
                         title="{{ __('common.cropper_rotate_left') }}"
                         aria-label="{{ __('common.cropper_rotate_left') }}"
-                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-line bg-surface hover:bg-surface-muted text-xs font-medium text-ink transition-colors cursor-pointer">
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-line bg-surface hover:bg-surface-muted focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand text-xs font-medium text-ink transition-colors cursor-pointer">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" />
                     </svg>
@@ -112,7 +114,7 @@
                         @click="rotateRight()"
                         title="{{ __('common.cropper_rotate_right') }}"
                         aria-label="{{ __('common.cropper_rotate_right') }}"
-                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-line bg-surface hover:bg-surface-muted text-xs font-medium text-ink transition-colors cursor-pointer">
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-line bg-surface hover:bg-surface-muted focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand text-xs font-medium text-ink transition-colors cursor-pointer">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M15 15l6-6m0 0l-6-6m6 6H9a6 6 0 000 12h3" />
                     </svg>
@@ -120,7 +122,7 @@
                 <button type="button"
                         @click="resetCrop()"
                         title="{{ __('common.cropper_reset') }}"
-                        class="inline-flex items-center px-2.5 py-1.5 rounded-xl border border-line bg-surface hover:bg-surface-muted text-xs font-medium text-ink-muted hover:text-ink transition-colors cursor-pointer">
+                        class="inline-flex items-center px-2.5 py-1.5 rounded-xl border border-line bg-surface hover:bg-surface-muted focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand text-xs font-medium text-ink-muted hover:text-ink transition-colors cursor-pointer">
                     {{ __('common.cropper_reset') }}
                 </button>
             </div>
@@ -129,20 +131,20 @@
                 <div class="flex items-center gap-1">
                     <button type="button"
                             @click="setAspectRatio('free')"
-                            :class="activeRatio === 'free' ? 'bg-accent text-accent-fg border-accent' : 'bg-surface hover:bg-surface-muted text-ink border-line'"
-                            class="px-2.5 py-1 rounded-lg border text-2xs font-semibold transition-colors cursor-pointer">
+                            :class="activeRatio === 'free' ? 'bg-brand text-[var(--color-brand-fg,#ffffff)] border-brand' : 'bg-surface hover:bg-surface-muted text-ink border-line'"
+                            class="px-2.5 py-1 rounded-lg border text-2xs font-semibold focus:outline-none focus:ring-2 focus:ring-brand transition-colors cursor-pointer">
                         {{ __('common.cropper_ratio_free') }}
                     </button>
                     <button type="button"
                             @click="setAspectRatio('1')"
-                            :class="activeRatio === '1' ? 'bg-accent text-accent-fg border-accent' : 'bg-surface hover:bg-surface-muted text-ink border-line'"
-                            class="px-2.5 py-1 rounded-lg border text-2xs font-semibold transition-colors cursor-pointer">
+                            :class="activeRatio === '1' ? 'bg-brand text-[var(--color-brand-fg,#ffffff)] border-brand' : 'bg-surface hover:bg-surface-muted text-ink border-line'"
+                            class="px-2.5 py-1 rounded-lg border text-2xs font-semibold focus:outline-none focus:ring-2 focus:ring-brand transition-colors cursor-pointer">
                         {{ __('common.cropper_ratio_square') }}
                     </button>
                     <button type="button"
                             @click="setAspectRatio('16:9')"
-                            :class="activeRatio === '16:9' ? 'bg-accent text-accent-fg border-accent' : 'bg-surface hover:bg-surface-muted text-ink border-line'"
-                            class="px-2.5 py-1 rounded-lg border text-2xs font-semibold transition-colors cursor-pointer">
+                            :class="activeRatio === '16:9' ? 'bg-brand text-[var(--color-brand-fg,#ffffff)] border-brand' : 'bg-surface hover:bg-surface-muted text-ink border-line'"
+                            class="px-2.5 py-1 rounded-lg border text-2xs font-semibold focus:outline-none focus:ring-2 focus:ring-brand transition-colors cursor-pointer">
                         {{ __('common.cropper_ratio_wide') }}
                     </button>
                 </div>
@@ -152,13 +154,13 @@
         <div class="border-t border-line pt-3.5 flex items-center justify-end gap-2">
             <button type="button"
                     @click="closeModal()"
-                    class="px-4 py-2 rounded-xl border border-line bg-surface hover:bg-surface-muted text-ink text-xs font-semibold transition-colors cursor-pointer">
+                    class="px-4 py-2 rounded-xl border border-line bg-surface hover:bg-surface-muted focus:outline-none focus:ring-2 focus:ring-brand text-ink text-xs font-semibold transition-colors cursor-pointer">
                 {{ __('common.cancel') }}
             </button>
             <button type="button"
                     @click="confirmCrop()"
                     :disabled="processing || !imageSrc"
-                    class="px-4 py-2 rounded-xl bg-accent text-accent-fg text-xs font-semibold shadow-sm hover:opacity-95 disabled:opacity-50 transition-all cursor-pointer">
+                    class="px-4 py-2 rounded-xl bg-brand text-[var(--color-brand-fg,#ffffff)] text-xs font-semibold shadow-sm hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-50 transition-all cursor-pointer">
                 <span x-text="processing ? '...' : '{{ __('common.cropper_btn_save') }}'"></span>
             </button>
         </div>

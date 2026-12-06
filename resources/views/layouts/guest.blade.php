@@ -1,13 +1,12 @@
 @php
-    $brandCompany = $currentCompany ?? $loginCompany ?? null;
-    $accentPalette = $accentPalette ?? \App\Support\Accent::palette($brandCompany?->accent_color ?? null);
-    $brandLogoUrl = $brandCompany?->logo_src ?: asset('storage/oatcake_logo_full.jpg');
-    $brandLogoAlt = $brandCompany?->name ?? config('app.name', 'OATCAKE');
+    $accentPalette = \App\Support\Accent::palette(null);
+    $brandPalette = \App\Support\Accent::brandPalette(null);
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}"
       class="{{ ($userTheme ?? 'system') === 'dark' ? 'dark' : '' }}"
-      data-theme="{{ $userTheme ?? 'system' }}">
+      data-theme="{{ $userTheme ?? 'system' }}"
+      style="--color-brand: {{ $brandPalette['rgb'] }}; --color-brand-hex: {{ $brandPalette['hex'] }}; --color-brand-fg: {{ $brandPalette['fg'] }};">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -33,8 +32,14 @@
             })();
         </script>
 
+        <!-- Scripts -->
+        @vite(['resources/css/app.css', 'resources/js/app.js'])
+
         <style>
-            :root {
+            html:root {
+                --color-brand: {{ $brandPalette['rgb'] }};
+                --color-brand-hex: {{ $brandPalette['hex'] }};
+                --color-brand-fg: {{ $brandPalette['fg'] }};
                 --primary-accent: {{ $accentPalette['hex'] }};
                 --primary-accent-rgb: {{ $accentPalette['rgb'] }};
                 --primary-accent-fg: {{ $accentPalette['fg'] }};
@@ -42,14 +47,11 @@
                 --primary-accent-text-dark: {{ $accentPalette['text_dark'] }};
             }
         </style>
-
-        <!-- Scripts -->
-        @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="font-sans text-ink bg-canvas antialiased">
         <div class="relative min-h-screen h-dvh overflow-y-auto flex flex-col justify-between items-center bg-canvas px-4 py-6 sm:py-10">
             <!-- Top Accent Hairline -->
-            <div class="fixed top-0 inset-x-0 h-0.5 z-40" style="background-color: var(--primary-accent);"></div>
+            <div class="fixed top-0 inset-x-0 h-0.5 z-40 bg-brand"></div>
 
             <!-- Utilitas Navigasi Tamu (Sudut Kanan Atas: Pemilih Bahasa & Toggle Dark/Light Mode) -->
             <header class="w-full max-w-6xl flex items-center justify-end z-30 shrink-0">
@@ -62,7 +64,7 @@
                             :title="$store.theme.dark ? '{{ __('nav.theme_light') }}' : '{{ __('nav.theme_dark') }}'"
                             :aria-label="$store.theme.dark ? '{{ __('nav.theme_light') }}' : '{{ __('nav.theme_dark') }}'"
                             :aria-pressed="$store.theme.dark.toString()"
-                            class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-surface-muted text-ink-muted hover:text-ink ring-1 ring-inset ring-line transition-colors cursor-pointer shrink-0 focus:outline-none focus:ring-2 focus:ring-accent">
+                            class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-surface-muted text-ink-muted hover:text-ink ring-1 ring-inset ring-line transition-colors cursor-pointer shrink-0 focus:outline-none focus:ring-2 focus:ring-brand">
                         <svg x-show="!$store.theme.dark" class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z" />
                         </svg>
@@ -81,9 +83,9 @@
                     </div>
                 @else
                     <div class="mb-5">
-                        <a href="/" class="group inline-flex items-center justify-center rounded-2xl border border-line bg-surface p-2 shadow-md transition duration-200 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-accent">
-                            <img src="{{ $brandLogoUrl }}"
-                                 alt="{{ $brandLogoAlt }}"
+                        <a href="/" class="group inline-flex items-center justify-center rounded-2xl border border-line bg-surface p-2 shadow-md transition duration-200 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-brand">
+                            <img src="{{ asset('storage/oatcake_logo_full.jpg') }}"
+                                 alt="{{ config('app.name', 'OATCAKE') }}"
                                  class="h-24 w-24 sm:h-28 sm:w-28 rounded-xl object-contain" />
                         </a>
                     </div>

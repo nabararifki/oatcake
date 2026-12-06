@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
 
 class LeaveLedgerEntry extends Model
@@ -20,6 +21,7 @@ class LeaveLedgerEntry extends Model
     public const TYPE_DEBIT = 'debit';
     public const TYPE_EXPIRED = 'expired';
     public const TYPE_ADJUSTMENT = 'adjustment';
+    public const TYPE_REFUND = 'refund';
 
     /**
      * Valid ledger transaction types.
@@ -32,6 +34,7 @@ class LeaveLedgerEntry extends Model
         self::TYPE_DEBIT,
         self::TYPE_EXPIRED,
         self::TYPE_ADJUSTMENT,
+        self::TYPE_REFUND,
     ];
 
     /**
@@ -151,6 +154,22 @@ class LeaveLedgerEntry extends Model
     public function sourceEntry(): BelongsTo
     {
         return $this->belongsTo(self::class, 'source_entry_id');
+    }
+
+    /**
+     * Get the source entitlement bucket allocations consumed by this debit entry.
+     */
+    public function allocations(): HasMany
+    {
+        return $this->hasMany(LeaveLedgerAllocation::class, 'debit_entry_id');
+    }
+
+    /**
+     * Get the debit allocations that consumed quota from this source bucket entry.
+     */
+    public function sourceAllocations(): HasMany
+    {
+        return $this->hasMany(LeaveLedgerAllocation::class, 'source_entry_id');
     }
 
     /**

@@ -24,7 +24,7 @@
                     <span>{{ __('dashboard.btn_view_today_schedule') }}</span>
                 </button>
 
-                @if ($user->isManager())
+                @if ($user->isSupervisorOrManager())
                     <a href="{{ route('staff.create') }}"
                        class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold text-accent-fg shadow-xs transition-opacity hover:opacity-90"
                        style="background-color: var(--primary-accent);">
@@ -58,7 +58,8 @@
             $companyLat = (float) ($companyTarget?->latitude ?? -7.9048250);
             $companyLon = (float) ($companyTarget?->longitude ?? 110.0572110);
             $radiusLimit = (int) ($companyTarget?->geofence_radius ?? 100);
-            $hasActiveClockIn = isset($todayAttendance) && $todayAttendance !== null && $todayAttendance->clock_out_at === null;
+            $isClosedWithoutClockOut = (bool) ($isTodayAttendanceClosedWithoutClockOut ?? ($todayAttendance?->isAutoClosedMissingClockOut() ?? false));
+            $hasActiveClockIn = isset($todayAttendance) && $todayAttendance !== null && $todayAttendance->clock_out_at === null && ! $isClosedWithoutClockOut;
             $isWaitingNextSession = (bool) ($todaySessionsState['is_waiting_next_session'] ?? false);
             $nextSessionStartTime = (string) ($todaySessionsState['next_session_start_time'] ?? '');
             $guardSchedule = ($hasActiveClockIn && $todayAttendance->workSchedule && ! $todayAttendance->workSchedule->isOff())
@@ -66,7 +67,7 @@
                 : null;
             $effectiveEndDt = $guardSchedule?->getEffectiveEndDateTime();
             $effectiveEndTime = $effectiveEndDt ? $effectiveEndDt->format('H:i') . ' WIB' : '';
-            $hasCompletedToday = isset($todayAttendance) && $todayAttendance !== null && $todayAttendance->clock_out_at !== null && ! $isWaitingNextSession;
+            $hasCompletedToday = isset($todayAttendance) && $todayAttendance !== null && ($todayAttendance->clock_out_at !== null || $isClosedWithoutClockOut) && ! $isWaitingNextSession;
         @endphp
 
         @if (! $isSuperAdmin && $employee)
@@ -341,6 +342,29 @@
                                 </svg>
                                 <span>{{ __('dashboard.outside_duty_prompt') }}</span>
                             </button>
+                        @elseif (! $todayAttendance->clock_out_at && $isClosedWithoutClockOut)
+                            {{-- Kondisi 2b: Shift ditutup otomatis oleh sistem setelah 12 jam (tanpa Clock-Out) --}}
+                            @php
+                                $clockInTimeStr = $todayAttendance->clock_in_at?->timezone('Asia/Jakarta')->format('H:i') ?? '--:--';
+                                $clockInStatusLabel = match ($todayAttendance->status) {
+                                    'late' => __('attendance.status_late') . ($todayAttendance->late_minutes > 0 ? " ({$todayAttendance->late_minutes}m)" : ''),
+                                    'early_leave' => __('attendance.status_early_leave'),
+                                    'pending_verification' => __('attendance.status_pending_verification'),
+                                    'rejected' => __('attendance.status_rejected'),
+                                    default => __('attendance.status_on_time'),
+                                };
+                            @endphp
+                            <div class="inline-flex items-center gap-2 rounded-xl bg-surface-muted border border-line px-3.5 py-2.5 text-xs font-semibold text-ink">
+                                <span class="h-2 w-2 rounded-full bg-amber-500 shrink-0"></span>
+                                <span>{{ __('dashboard.clocked_in_summary', ['time' => $clockInTimeStr, 'status' => $clockInStatusLabel]) }}</span>
+                            </div>
+
+                            <div class="inline-flex items-start gap-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 px-4 py-3 text-xs sm:text-sm font-medium text-amber-800 dark:text-amber-300">
+                                <svg class="w-4 h-4 mt-0.5 shrink-0 text-amber-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
+                                </svg>
+                                <span>{{ __('attendance.system_note_forgot_clock_out') }}</span>
+                            </div>
                         @elseif (! $todayAttendance->clock_out_at)
                             {{-- Kondisi 2: Sudah Clock-In, Belum Clock-Out --}}
                             @php
