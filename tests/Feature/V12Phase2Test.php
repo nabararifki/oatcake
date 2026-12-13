@@ -128,9 +128,12 @@ class V12Phase2Test extends TestCase
         $this->assertStringContainsString('id="outside-video"', $html);
         $this->assertStringContainsString("document.getElementById('clock-in-video')", $html);
 
-        // Clock-out GPS warning fail-safe modal
-        $this->assertStringContainsString('clock-out-gps-warning-modal', $html);
-        $this->assertStringContainsString("submitSelfieAttendance('clock-out', true)", $html);
+        // Strict GPS gating in v1.4.0: Clock-out GPS bypass modal removed; controls lock until GPS is verified
+        $this->assertStringNotContainsString('clock-out-gps-warning-modal', $html);
+        $this->assertStringNotContainsString("submitSelfieAttendance('clock-out', true)", $html);
+        $this->assertStringContainsString(':disabled="isClockInLocked"', $html);
+        $this->assertStringContainsString('get isClockOutLocked()', $html);
+        $this->assertStringContainsString('retryGps()', $html);
     }
 
     public function test_module_2_clock_out_inside_radius_preserves_normal_status_without_system_warning(): void
@@ -231,7 +234,7 @@ class V12Phase2Test extends TestCase
         $this->assertStringContainsString('[SISTEM] Clock-Out di luar radius hotel (Jarak: 350 meter).', (string) $attendance->notes);
     }
 
-    public function test_module_2_clock_out_gps_denied_failsafe_records_pending_verification_with_gps_note(): void
+    public function test_module_2_clock_out_without_gps_coordinates_is_rejected_with_validation_error(): void
     {
         Storage::fake('local');
         $fixture = $this->createFixture();
@@ -253,7 +256,7 @@ class V12Phase2Test extends TestCase
             ])
             ->assertOk();
 
-        // Fail-safe Clock-Out with null coordinates (GPS denied)
+        // Anti-bypass: Clock-Out with null coordinates (even with gps_denied flag) must fail with HTTP 422
         Carbon::setTestNow(Carbon::create(2026, 11, 29, 15, 0, 0, 'Asia/Jakarta'));
         $resp = $this->actingAs($fixture['staffUser'])
             ->postJson(route('attendance.clockOut'), [
@@ -263,23 +266,14 @@ class V12Phase2Test extends TestCase
                 'photo' => UploadedFile::fake()->image('out_nogps.jpg'),
             ]);
 
-        $resp->assertOk()
-            ->assertJsonPath('success', true)
-            ->assertJsonPath('is_outside', true)
-            ->assertJsonPath('distance', null)
-            ->assertJsonPath('data.status', 'pending_verification')
-            ->assertJsonPath('data.is_outside_geofence', true);
+        $resp->assertStatus(422)
+            ->assertJsonValidationErrors(['latitude', 'longitude']);
 
         $attendance = Attendance::withoutGlobalScopes()
             ->where('employee_id', $fixture['staffEmp']->id)
             ->firstOrFail();
 
-        $this->assertNotNull($attendance->clock_out_at);
-        $this->assertNull($attendance->clock_out_latitude);
-        $this->assertNull($attendance->clock_out_longitude);
-        $this->assertNull($attendance->clock_out_distance_meters);
-        $this->assertSame('pending_verification', $attendance->status);
-        $this->assertTrue($attendance->is_outside_geofence);
-        $this->assertStringContainsString('GPS ditolak', (string) $attendance->notes);
+        $this->assertNull($attendance->clock_out_at);
+        $this->assertSame('on_time', $attendance->status);
     }
 }

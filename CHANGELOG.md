@@ -5,6 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.4.0] - 2026-12-13
+
+### Added
+- **System Tag `VIEW_ALL_LEAVES` & Akses Read-Only Cuti/Buku Besar (`Tag`, `LeaveRequestPolicy`, `LeaveRequestController`)**:
+  - Penambahan *system tag* `VIEW_ALL_LEAVES` melalui `Tag::SYSTEM_CODE_VIEW_ALL_LEAVES`, `DefaultTagSeeder`, `CompanySettingsController`, migrasi idempoten `2026_12_13_000003_seed_view_all_leaves_system_tag`, serta kamus dwi-bahasa (`lang/id/{roster,company,leave,staff}.php` dan `lang/en/{roster,company,leave,staff}.php`).
+  - Pemegang tag `VIEW_ALL_LEAVES` (termasuk peran `user`) memiliki akses **murni read-only** lintas departemen dalam satu `company_id` untuk daftar cuti, detail/lampiran/cetak bukti A4, serta modal Buku Besar Cuti (`resources/views/leave/index.blade.php`), sementara seluruh aksi mutasi (`approveTier1`, `approveTier2`, `reject`, `rollbackApproval`, `update`, `cancel`, `adjustLedger`) tetap terkunci (`HTTP 403`) dan form penyesuaian manual di modal Buku Besar tampil dinamis hanya untuk karyawan target yang lolos `LeaveLedgerPolicy::adjust()`.
+- **Tata Kelola *System Tags* & Pemisahan Tag Operasional `CAS`/`DW`/`OJT` (`Tag`, `StaffProvisioningController`, Form Requests)**:
+  - Pemisahan eksplisit pada `app/Models/Tag.php`: 5 *restricted system tags* (`HOD`, `MOD_ELIGIBLE`, `VIEW_ALL_SCHEDULES`, `VIEW_ALL_ATTENDANCES`, `VIEW_ALL_LEAVES` via `RESTRICTED_SYSTEM_CODES` / `isRestrictedSystemTag()` / `scopeRestrictedSystem()`) tersembunyi di Create & Edit Staff bagi `manager`/`admin_staff`, ditolak bila disisipkan melalui payload (`StoreEmployeeUserRequest`, `UpdateEmployeeRequest`), dan otomatis dipertahankan (`preserve on edit`) saat staf diedit oleh `manager`/`admin_staff`.
+  - Tag bawaan operasional (`CAS`, `DW`, `OJT` via `OPERATIONAL_SYSTEM_CODES` / `scopeAssignableByManager()`) tetap dapat dilihat, ditambahkan, maupun dilepas bebas oleh `manager` dan `admin_staff` di halaman Create & Edit Staff (`resources/views/staff/create.blade.php`, `resources/views/staff/edit.blade.php`), sambil tetap terlindungi dari penghapusan pada Pengaturan Perusahaan (`isSystemTag()`).
+- **Staff Directory Card/List Toggle, Modal Detail & Multi-Select Tag Filter (`routes/web.php`, `StaffProvisioningController`, `resources/views/staff/index.blade.php`)**:
+  - Penambahan tombol peralihan mode **List** dan **Card** dengan persistensi `localStorage` (`oatcake.staff.viewMode`), kartu ringkas (foto kiri, nama interaktif/jabatan/tag maksimal 3 badge + `+N` di kanan), serta klik nama pemicu modal detail di mode List maupun Card.
+  - Penambahan endpoint detail aman `GET /staff/{employee}` (`staff.show`, `Gate::authorize('view', $employee)`, isolasi `company_id`, tanpa atribut sensitif akun) yang mengisi modal info lengkap karyawan beserta tombol footer berbasis `EmployeePolicy` (**Edit** & **Hapus/Nonaktifkan**).
+  - Penambahan filter multi-select Tag pada Staff Directory mengikuti pola modal tag halaman Roster, terintegrasi dengan pencarian teks, filter departemen, dan paginasi `withQueryString()` di atas kueri terisolasi tenant, departemen, dan peringkat peran.
+- **Overnight Shift Lintas Hari di Modal "Jadwal Hari Ini" Dashboard (`WorkSchedule`, `DashboardController`, `resources/views/dashboard.blade.php`)**:
+  - Penambahan helper `WorkSchedule::isOvernightShift()` dan perluasan `DashboardController::resolveTodaySchedulesData()` untuk menarik jadwal **hari kemarin yang berstatus `published` dan bersifat *overnight*** agar tampil sepanjang hari ini (mengecualikan `OFF`, `LEAVE:`, dan `draft` kemarin).
+  - Anti-tabrakan shift malam beruntun melalui penggabungan `concat()` dan *track* baris bertumpuk pada modal `today-schedules-modal`, lengkap dengan lencana **"Mulai Kemarin"** / **"Started Yesterday"** (`lang/id/dashboard.php`, `lang/en/dashboard.php`).
+- **Penguncian Mutlak GPS Clock In / Clock Out & Anti-Bypass (`dashboard.blade.php`, `AttendanceController`)**:
+  - State machine GPS eksplisit di Alpine.js (`checking`, `verified`, `denied`, `error`, `unsupported`) dengan penguncian `disabled` mutlak (`isClockInLocked`, `isClockOutLocked`) pada tombol Clock In, Dinas Luar, Clock Out, dan submit modal hingga GPS terverifikasi.
+  - Penambahan tombol **Coba Lagi** (`retryGps()`, `maximumAge: 0`), integrasi `navigator.permissions.query({ name: 'geolocation' })` dengan pemantauan `permissionStatus.onchange` + panduan izin situs browser (`lang/id/attendance.php`, `lang/en/attendance.php`), penghapusan modal fallback `clock-out-gps-warning-modal`, serta penegakan validasi `required` `latitude` & `longitude` (`HTTP 422`) pada `AttendanceController::clockOut()`.
+- **Cakupan Uji Otomatis Rilis v1.4.0**:
+  - Penambahan 4 suite *feature test* baru (`tests/Feature/V140Phase1Test.php`, `V140Phase2Test.php`, `V140Phase3Test.php`, `V140Phase4Test.php`) serta pembaruan asersi terkait pada `DashboardTest`, `PwaImplementationTest`, `V12Phase1Test`, `V12Phase25Test`, dan `V12Phase2Test`.
+
+### Changed
+- **Roster Mode Collapse 3 Huruf & Avatar Tersembunyi (`RosterController`, `resources/js/roster.js`, `resources/views/roster/index.blade.php`)**:
+  - Menghilangkan avatar sepenuhnya saat kolom nama Roster di-*collapse*, menampilkan 3 karakter awal multibyte-safe + `...` untuk nama $> 3$ karakter atau nama utuh untuk $\le 3$ karakter (`RosterController::formatCollapsedName()`, `roster.js::formatCollapsedName()`), menyematkan nama lengkap pada `title`/`aria-label`, menyimpan preferensi di `localStorage`, dan menyinkronkan lebar kolom.
+- **Roster Sticky & Solid Opaque Date Header (`resources/css/app.css`, `resources/views/roster/index.blade.php`)**:
+  - Memindahkan header tanggal dan sudut kiri atas ke `#roster-sticky-header` (`sticky top-0 z-30`) yang tersinkronisasi horizontal dengan `#roster-gantt-viewport` (`syncHeaderScroll()`), mengganti seluruh warna semi-transparan dengan latar solid 100% opak (`.o-roster-date-today`, `.o-roster-date-expanded`, hari libur, akhir pekan, dan sudut `z-40 bg-surface`).
+- **Pembersihan Scroll Vertikal Tabel View Utama (`resources/views/components/ui/table.blade.php`, `resources/views/roster/index.blade.php`)**:
+  - Mengubah prop default `maxHeight` pada `<x-ui.table>` menjadi `null` sehingga tabel pada seluruh view utama (`/staff`, `/leave`, `/attendance`, `/attendance/verifications`, `/departments`, `/settings/company`) hanya memakai `overflow-x-auto` dan Roster mengalir pada satu *vertical scroll container*, sementara *vertical scroll* di dalam modal tetap terjaga penuh.
+
+### Verified
+- `npm run build` dan `php artisan test` lulus penuh: **369 pengujian (10.133 asersi) lulus 100%**.
+
 ## [v1.3.2] - 2026-12-13
 
 ### Added

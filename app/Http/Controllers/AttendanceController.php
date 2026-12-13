@@ -660,9 +660,8 @@ class AttendanceController extends Controller
         }
 
         $validated = $request->validate([
-            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
-            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
-            'gps_denied' => ['nullable', 'boolean'],
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
             'photo' => ['required', 'file', 'image', 'mimes:jpeg,jpg,png,webp', 'max:25600'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
@@ -679,21 +678,11 @@ class AttendanceController extends Controller
             ], 422);
         }
 
-        $hasCoordinates = isset($validated['latitude'], $validated['longitude'])
-            && $validated['latitude'] !== ''
-            && $validated['longitude'] !== '';
-
-        $geofence = $hasCoordinates
-            ? $this->geofenceService->validateGeofence(
-                $company,
-                (float) $validated['latitude'],
-                (float) $validated['longitude']
-            )
-            : [
-                'is_inside' => false,
-                'distance_meters' => null,
-                'radius_limit' => (int) ($company->geofence_radius ?? 100),
-            ];
+        $geofence = $this->geofenceService->validateGeofence(
+            $company,
+            (float) $validated['latitude'],
+            (float) $validated['longitude']
+        );
 
         try {
             $clockOutPhotoPath = $this->photoService->processAndStore(
@@ -725,17 +714,12 @@ class AttendanceController extends Controller
             $noteSegments[] = $incomingNotes;
         }
 
-        $isOutsideGeofenceClockOut = ! $hasCoordinates || ! $geofence['is_inside'];
+        $isOutsideGeofenceClockOut = ! $geofence['is_inside'];
         $statusToSave = $attendance->status;
         $isOutsideFlag = (bool) $attendance->is_outside_geofence;
         $responseMessage = __('attendance.msg_clock_out_success');
 
-        if (! $hasCoordinates) {
-            $statusToSave = 'pending_verification';
-            $isOutsideFlag = true;
-            $noteSegments[] = __('attendance.system_note_clock_out_gps_denied');
-            $responseMessage = __('attendance.msg_clock_out_gps_denied_pending');
-        } elseif (! $geofence['is_inside']) {
+        if (! $geofence['is_inside']) {
             $statusToSave = 'pending_verification';
             $isOutsideFlag = true;
             $noteSegments[] = __('attendance.system_note_clock_out_outside', [
@@ -750,8 +734,8 @@ class AttendanceController extends Controller
 
         $attendance->update([
             'clock_out_at' => $nowWib,
-            'clock_out_latitude' => $hasCoordinates ? $validated['latitude'] : null,
-            'clock_out_longitude' => $hasCoordinates ? $validated['longitude'] : null,
+            'clock_out_latitude' => $validated['latitude'],
+            'clock_out_longitude' => $validated['longitude'],
             'clock_out_distance_meters' => $geofence['distance_meters'],
             'clock_out_photo_path' => $clockOutPhotoPath,
             'early_leave_minutes' => $clockOutEval['early_leave_minutes'],

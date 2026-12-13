@@ -222,6 +222,25 @@ class WorkSchedule extends Model
     }
 
     /**
+     * Determine if the schedule represents an overnight (cross-day) working shift.
+     */
+    public function isOvernightShift(): bool
+    {
+        if ($this->isOff()) {
+            return false;
+        }
+
+        $start = $this->getEffectiveStartTime();
+        $end = $this->getEffectiveEndTime();
+
+        if ($start !== '' && $end !== '') {
+            return $end <= $start;
+        }
+
+        return (bool) ($this->shift?->isOvernight() ?? false);
+    }
+
+    /**
      * Determine if the schedule status is published.
      */
     public function isPublished(): bool

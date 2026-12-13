@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Employee;
+use App\Models\Tag;
 use App\Models\User;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -121,6 +122,19 @@ class UpdateEmployeeRequest extends FormRequest
             'tags.*' => [
                 'integer',
                 Rule::exists('tags', 'id')->where(fn ($query) => $query->where('company_id', $companyId)),
+                function (string $attribute, mixed $value, Closure $fail) use ($user, $companyId): void {
+                    if ($user && ! $user->isAdminOrAbove()) {
+                        $isRestrictedSystemTag = Tag::withoutGlobalScopes()
+                            ->where('company_id', $companyId)
+                            ->whereKey((int) $value)
+                            ->restrictedSystem()
+                            ->exists();
+
+                        if ($isRestrictedSystemTag) {
+                            $fail(__('staff.err_system_tag_forbidden'));
+                        }
+                    }
+                },
             ],
             'password' => ['nullable', 'string', 'min:8'],
         ];

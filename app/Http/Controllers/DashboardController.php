@@ -35,6 +35,10 @@ class DashboardController extends Controller
         $today = Carbon::today('Asia/Jakarta');
         $todayDate = $today->toDateString();
         $todayFormatted = $today->translatedFormat('d F Y');
+        $todayOriginFormatted = $today->translatedFormat('d M Y');
+        $yesterday = $today->copy()->subDay();
+        $yesterdayDate = $yesterday->toDateString();
+        $yesterdayFormatted = $yesterday->translatedFormat('d M Y');
 
         if (! $scheduleCompany) {
             return [
@@ -47,7 +51,17 @@ class DashboardController extends Controller
             ];
         }
 
-        $todaySchedules = WorkSchedule::withoutGlobalScopes()
+        $scheduleRelations = [
+            'employee' => fn ($q) => $q->withoutGlobalScopes()->with([
+                'user',
+                'department' => fn ($dq) => $dq->withoutGlobalScopes(),
+                'tags' => fn ($tq) => $tq->withoutGlobalScopes(),
+            ]),
+            'shift' => fn ($q) => $q->withoutGlobalScopes()->withTrashed(),
+            'dutyTag' => fn ($q) => $q->withoutGlobalScopes(),
+        ];
+
+        $todayOnlySchedules = WorkSchedule::withoutGlobalScopes()
             ->where('company_id', $scheduleCompany->id)
             ->where('schedule_date', $todayDate)
             ->where('status', '!=', 'pending_delete')
@@ -55,19 +69,40 @@ class DashboardController extends Controller
             ->whereHas('shift', fn ($sq) => $sq->withoutGlobalScopes()->withTrashed()->whereRaw('UPPER(code) != ?', ['OFF']))
             ->where(fn ($q) => $q->whereNull('notes')->orWhere('notes', 'not like', 'LEAVE:%'))
             ->when($user->isUser(), fn ($q) => $q->published())
-            ->with([
-                'employee' => fn ($q) => $q->withoutGlobalScopes()->with([
-                    'user',
-                    'department' => fn ($dq) => $dq->withoutGlobalScopes(),
-                    'tags' => fn ($tq) => $tq->withoutGlobalScopes(),
-                ]),
-                'shift' => fn ($q) => $q->withoutGlobalScopes()->withTrashed(),
-                'dutyTag' => fn ($q) => $q->withoutGlobalScopes(),
-            ])
+            ->with($scheduleRelations)
             ->orderBy('id')
             ->get()
             ->reject(fn (WorkSchedule $ws) => $ws->isOff())
+            ->map(function (WorkSchedule $ws) use ($todayOriginFormatted): WorkSchedule {
+                $ws->setAttribute('is_overnight_from_yesterday', false);
+                $ws->setAttribute('origin_date_formatted', $todayOriginFormatted);
+
+                return $ws;
+            })
             ->values();
+
+        // Sertakan shift overnight terpublikasi yang dimulai kemarin agar tetap terlihat sepanjang hari ini.
+        $yesterdayOvernightSchedules = WorkSchedule::withoutGlobalScopes()
+            ->where('company_id', $scheduleCompany->id)
+            ->where('schedule_date', $yesterdayDate)
+            ->where('status', 'published')
+            ->whereNotNull('shift_id')
+            ->whereHas('shift', fn ($sq) => $sq->withoutGlobalScopes()->withTrashed()->whereRaw('UPPER(code) != ?', ['OFF']))
+            ->where(fn ($q) => $q->whereNull('notes')->orWhere('notes', 'not like', 'LEAVE:%'))
+            ->with($scheduleRelations)
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (WorkSchedule $ws) => $ws->isOvernightShift())
+            ->map(function (WorkSchedule $ws) use ($yesterdayFormatted): WorkSchedule {
+                $ws->setAttribute('is_overnight_from_yesterday', true);
+                $ws->setAttribute('origin_date_formatted', $yesterdayFormatted);
+
+                return $ws;
+            })
+            ->values();
+
+        // Gabungkan berurutan (tanpa key employee_id) agar shift malam kemarin + hari ini tidak saling menimpa.
+        $todaySchedules = $yesterdayOvernightSchedules->concat($todayOnlySchedules)->values();
 
         $todaySchedulesByDepartment = $todaySchedules->groupBy(
             fn (WorkSchedule $ws) => $ws->employee?->department?->name ?? '-'
@@ -84,9 +119,10 @@ class DashboardController extends Controller
                 || ($ws->employee?->hasTag('MOD_ELIGIBLE') ?? false);
         })->values();
 
-        $todaySchedulesPayload = $todaySchedules->map(function (WorkSchedule $ws): array {
+        $todaySchedulesPayload = $todaySchedules->map(function (WorkSchedule $ws) use ($todayDate, $todayOriginFormatted, $yesterdayDate, $yesterdayFormatted): array {
             $startStr = $ws->getEffectiveStartTime();
             $endStr = $ws->getEffectiveEndTime();
+            $isFromYesterday = (bool) $ws->getAttribute('is_overnight_from_yesterday');
             $isMod = ! $ws->isOff() && (
                 $ws->shift?->code === 'MOD'
                 || $ws->dutyTag?->code === 'MOD_ELIGIBLE'
@@ -118,6 +154,11 @@ class DashboardController extends Controller
                 'status' => $ws->status,
                 'duty_tag_code' => $ws->dutyTag?->code,
                 'is_mod' => $isMod,
+                'schedule_date' => $ws->schedule_date instanceof Carbon ? $ws->schedule_date->toDateString() : (string) $ws->schedule_date,
+                'is_overnight' => $ws->isOvernightShift(),
+                'is_overnight_from_yesterday' => $isFromYesterday,
+                'origin_date' => $isFromYesterday ? $yesterdayDate : $todayDate,
+                'origin_date_formatted' => (string) ($ws->getAttribute('origin_date_formatted') ?: ($isFromYesterday ? $yesterdayFormatted : $todayOriginFormatted)),
             ];
         })->values()->all();
 

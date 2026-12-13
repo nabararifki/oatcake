@@ -48,10 +48,11 @@
                 destroyShiftUrlTemplate: '{{ route('roster.shifts.destroy', '__ID__') }}'
              })"
              @keydown.escape.window="if (!turnaroundModal.open) activePaintShiftId = null"
-             class="flex-1 min-h-0 flex flex-col overflow-hidden bg-canvas text-ink select-none">
+             x-ref="rosterPageScroll"
+             class="flex-1 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden relative o-inset-stage bg-canvas text-ink select-none">
 
             <!-- Toolbar Palet Shift & Status Sinkronisasi -->
-            <div class="shrink-0 border-b border-line bg-surface px-3 py-2 sm:px-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3 w-full max-w-full z-30">
+            <div class="shrink-0 relative border-b border-line bg-surface px-3 py-2 sm:px-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3 w-full max-w-full z-[35]">
                 <!-- Sisi Kiri: Judul Halaman & Palet Shift Draggable Murni dengan Hover Tooltip -->
                 <div class="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
                     <div class="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
@@ -335,141 +336,159 @@
                 </div>
             @endif
 
-            <!-- Gantt Dual-Axis Sticky Matrix Viewport -->
-            <div id="roster-gantt-viewport" class="flex-1 min-h-0 overflow-auto relative o-inset-stage bg-canvas" data-prevent-drawer-swipe>
-                <div class="pb-32 sm:pb-12 min-w-max w-full" data-prevent-drawer-swipe>
-                <table class="o-roster-grid border-separate border-spacing-0 min-w-max w-full text-cell">
-                    <thead>
-                        <!-- Baris 1: Header Tanggal & Kontrol Filter + Tombol Collapse Kolom Staf -->
-                        <tr>
-                            <!-- Sudut Kiri Atas Sticky (Dual-Axis Intersection: z-30) -->
-                            <th :class="staffColumnCollapsed ? 'w-14 sm:w-16 min-w-[3.5rem] sm:min-w-[4rem] max-w-[3.5rem] sm:max-w-[4rem]' : 'w-56 sm:w-64 min-w-[14rem] sm:min-w-[16rem] max-w-[14rem] sm:max-w-[16rem]'"
-                                class="o-roster-corner sticky top-0 left-0 z-30 bg-surface border-b border-r border-line p-1.5 sm:p-2 align-middle shadow-2xs transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden shrink-0">
-                                <div class="flex items-center justify-between gap-1">
-                                    <form x-show="!staffColumnCollapsed"
-                                          x-transition:enter="transition-opacity duration-200 delay-100 ease-out"
-                                          x-transition:enter-start="opacity-0"
-                                          x-transition:enter-end="opacity-100"
-                                          x-transition:leave="transition-opacity duration-150 ease-in"
-                                          x-transition:leave-start="opacity-100"
-                                          x-transition:leave-end="opacity-0"
-                                          method="GET" action="{{ route('roster.index') }}" class="m-0 flex flex-wrap items-center gap-1 min-w-0 flex-1">
-                                        <!-- Pilih Bulan -->
-                                        <select name="month" onchange="this.form.submit()" aria-label="{{ __('roster.month') }}"
-                                                class="bg-surface-muted border border-line text-ink text-2xs font-semibold rounded-lg px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-accent">
-                                            @for ($m = 1; $m <= 12; $m++)
-                                                <option value="{{ $m }}" @selected($month === $m)>
-                                                    {{ \Carbon\Carbon::create(2026, $m, 1)->translatedFormat('M') }}
-                                                </option>
-                                            @endfor
-                                        </select>
+            <!-- Sticky Solid Date Header Bar (Tersinkronisasi scrollLeft & Mengapung di Kontainer Scroll Utama) -->
+            <div id="roster-sticky-header"
+                 data-prevent-drawer-swipe
+                 class="sticky top-0 z-30 flex items-stretch bg-surface border-b border-line shadow-2xs shrink-0">
+                <!-- Sudut Kiri Atas Sticky (Solid Background, Layer Tertinggi dalam Matriks: z-40) -->
+                <div :class="staffColumnCollapsed ? 'w-16 sm:w-[4.5rem] min-w-[4rem] sm:min-w-[4.5rem] max-w-[4rem] sm:max-w-[4.5rem]' : 'w-56 sm:w-64 min-w-[14rem] sm:min-w-[16rem] max-w-[14rem] sm:max-w-[16rem]'"
+                     class="o-roster-corner relative z-40 bg-surface border-r border-line p-1.5 sm:p-2 flex items-center justify-between gap-1 shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden">
+                    <form x-show="!staffColumnCollapsed"
+                          x-transition:enter="transition-opacity duration-200 delay-100 ease-out"
+                          x-transition:enter-start="opacity-0"
+                          x-transition:enter-end="opacity-100"
+                          x-transition:leave="transition-opacity duration-150 ease-in"
+                          x-transition:leave-start="opacity-100"
+                          x-transition:leave-end="opacity-0"
+                          method="GET" action="{{ route('roster.index') }}" class="m-0 flex flex-wrap items-center gap-1 min-w-0 flex-1">
+                        <!-- Pilih Bulan -->
+                        <select name="month" onchange="this.form.submit()" aria-label="{{ __('roster.month') }}"
+                                class="bg-surface-muted border border-line text-ink text-2xs font-semibold rounded-lg px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-accent">
+                            @for ($m = 1; $m <= 12; $m++)
+                                <option value="{{ $m }}" @selected($month === $m)>
+                                    {{ \Carbon\Carbon::create(2026, $m, 1)->translatedFormat('M') }}
+                                </option>
+                            @endfor
+                        </select>
 
-                                        <!-- Pilih Tahun -->
-                                        <select name="year" onchange="this.form.submit()" aria-label="{{ __('roster.year') }}"
-                                                class="bg-surface-muted border border-line text-ink text-2xs font-semibold rounded-lg px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-accent">
-                                            @for ($y = 2024; $y <= 2028; $y++)
-                                                <option value="{{ $y }}" @selected($year === $y)>{{ $y }}</option>
-                                            @endfor
-                                        </select>
+                        <!-- Pilih Tahun -->
+                        <select name="year" onchange="this.form.submit()" aria-label="{{ __('roster.year') }}"
+                                class="bg-surface-muted border border-line text-ink text-2xs font-semibold rounded-lg px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-accent">
+                            @for ($y = 2024; $y <= 2028; $y++)
+                                <option value="{{ $y }}" @selected($year === $y)>{{ $y }}</option>
+                            @endfor
+                        </select>
 
-                                        <!-- Filter Departemen -->
-                                        @if ($canViewAllDepartments ?? ($actor->isSuperAdmin() || $actor->isAdmin() || $actor->isSuperUser()))
-                                            <select name="department_id" onchange="this.form.submit()" aria-label="{{ __('roster.all_departments') }}"
-                                                    class="flex-1 min-w-0 bg-surface-muted border border-line text-ink text-2xs font-semibold rounded-lg px-1.5 py-1 truncate focus:outline-none focus:ring-1 focus:ring-accent">
-                                                <option value="">{{ __('roster.all_departments') }}</option>
-                                                @foreach ($departments as $dept)
-                                                    <option value="{{ $dept->id }}" @selected($selectedDepartmentId === $dept->id)>
-                                                        {{ $dept->code }} — {{ $dept->name }}
-                                                    </option>
-                                                @endforeach
-                                            </select>
-                                        @else
-                                            <span class="text-2xs font-mono font-semibold text-ink-muted truncate px-1">
-                                                {{ $actor->employee?->department?->code ?? '-' }}
-                                            </span>
-                                        @endif
+                        <!-- Filter Departemen -->
+                        @if ($canViewAllDepartments ?? ($actor->isSuperAdmin() || $actor->isAdmin() || $actor->isSuperUser()))
+                            <select name="department_id" onchange="this.form.submit()" aria-label="{{ __('roster.all_departments') }}"
+                                    class="flex-1 min-w-0 bg-surface-muted border border-line text-ink text-2xs font-semibold rounded-lg px-1.5 py-1 truncate focus:outline-none focus:ring-1 focus:ring-accent">
+                                <option value="">{{ __('roster.all_departments') }}</option>
+                                @foreach ($departments as $dept)
+                                    <option value="{{ $dept->id }}" @selected($selectedDepartmentId === $dept->id)>
+                                        {{ $dept->code }} — {{ $dept->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        @else
+                            <span class="text-2xs font-mono font-semibold text-ink-muted truncate px-1">
+                                {{ $actor->employee?->department?->code ?? '-' }}
+                            </span>
+                        @endif
 
-                                        @if (! empty($selectedTagIds))
-                                            @foreach ($selectedTagIds as $tid)
-                                                <input type="hidden" name="tag_ids[]" value="{{ $tid }}" />
-                                            @endforeach
-                                        @elseif ($modOnly)
-                                            <input type="hidden" name="mod_only" value="1" />
-                                        @endif
-                                    </form>
-
-                                    <!-- Tombol Ciutkan / Lebarkan Kolom Nama Staf -->
-                                    <button type="button"
-                                            @click="toggleStaffColumn()"
-                                            :class="staffColumnCollapsed ? 'mx-auto' : 'shrink-0'"
-                                            title="{{ __('roster.toggle_staff_column') }}"
-                                            aria-label="{{ __('roster.toggle_staff_column') }}"
-                                            class="h-6 w-6 rounded-md bg-surface-muted hover:bg-accent/15 text-ink-muted hover:text-accent border border-line flex items-center justify-center font-mono text-xs font-bold transition-colors cursor-pointer">
-                                        <svg x-show="!staffColumnCollapsed" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                            <path d="M18.75 19.5l-7.5-7.5 7.5-7.5m-6 15L5.25 12l7.5-7.5" />
-                                        </svg>
-                                        <svg x-show="staffColumnCollapsed" x-cloak class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                            <path d="M5.25 4.5l7.5 7.5-7.5 7.5m6-15l7.5 7.5-7.5 7.5" />
-                                        </svg>
-                                    </button>
-                                </div>
-                            </th>
-
-                            <!-- Header Tanggal Bulanan Sticky (Top-Axis: z-20, Klik untuk Toggle Expand/Collapse 24-Hour Timeline) -->
-                            @foreach ($daysInMonth as $d)
-                                @php
-                                    $isHolidayDate = !empty($d['is_holiday']);
-                                    $holidayTooltip = $isHolidayDate
-                                        ? ($d['holiday_name'] . ' (' . (!empty($d['holiday_is_national']) ? __('roster.holiday_national_badge') : __('roster.holiday_event_badge')) . ') — ' . __('roster.click_to_expand_timeline'))
-                                        : __('roster.click_to_expand_timeline');
-                                @endphp
-                                <th @click="toggleDateExpand('{{ $d['date'] }}')"
-                                    title="{{ $holidayTooltip }}"
-                                    :class="expandedDate === '{{ $d['date'] }}'
-                                        ? 'w-96 min-w-[24rem] sm:w-[500px] sm:min-w-[500px] shrink-0 bg-accent/10 border-x-2 border-accent ring-1 ring-inset ring-accent/40'
-                                        : 'w-14 min-w-[3.5rem] sm:w-16 sm:min-w-[4rem] shrink-0'"
-                                    class="o-roster-date-th cursor-pointer sticky top-0 z-20 border-b border-r border-line px-1 py-1.5 text-center select-none transition-[width] duration-300 ease-in-out {{ $d['is_today'] ? 'bg-accent/15 text-accent font-bold ring-1 ring-inset ring-accent/30' : ($isHolidayDate ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : ($d['is_weekend'] ? 'bg-surface-muted/90 text-red-600 dark:text-red-400' : 'bg-surface-muted text-ink hover:bg-surface-muted/70')) }}">
-                                    <div class="flex flex-col items-center justify-center leading-tight">
-                                        <div class="flex items-center justify-center gap-1">
-                                            <span class="text-[10px] font-medium uppercase tracking-wider opacity-80">{{ $d['day_name'] }}</span>
-                                            <span class="text-xs font-bold">{{ $d['day_padded'] }}</span>
-                                            @if ($isHolidayDate)
-                                                <span class="inline-flex items-center justify-center text-rose-600 dark:text-rose-400" title="{{ $d['holiday_name'] }}">
-                                                    <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                        <path d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
-                                                    </svg>
-                                                </span>
-                                            @elseif ($d['is_weekend'])
-                                                <span class="text-[8px] font-mono tracking-tight font-semibold opacity-75">{{ __('common.dp_badge') }}</span>
-                                            @endif
-                                            <span class="px-1 py-0.5 rounded bg-accent/15 text-[9px] font-mono font-bold text-accent ring-1 ring-inset ring-accent/30" x-show="expandedDate === '{{ $d['date'] }}'">24h</span>
-                                        </div>
-                                        @if ($isHolidayDate)
-                                            <span class="text-[8px] font-semibold text-rose-600 dark:text-rose-400 truncate max-w-[3.25rem] sm:max-w-[3.75rem]" title="{{ $d['holiday_name'] }}">
-                                                {{ $d['holiday_name'] }}
-                                            </span>
-                                        @endif
-
-                                        <!-- Sub-Header Linimasa 24 Jam (Muncul Saat Kolom Tanggal Di-Expand) -->
-                                        <div x-show="expandedDate === '{{ $d['date'] }}'"
-                                             x-transition.opacity.duration.200ms
-                                             class="mt-1.5 pt-1 border-t border-line-strong/60 w-full flex items-center justify-between text-[9px] font-mono font-semibold text-ink-muted px-1">
-                                            <span>00</span>
-                                            <span>04</span>
-                                            <span>08</span>
-                                            <span>12</span>
-                                            <span>16</span>
-                                            <span>20</span>
-                                            <span>24</span>
-                                        </div>
-                                    </div>
-                                </th>
+                        @if (! empty($selectedTagIds))
+                            @foreach ($selectedTagIds as $tid)
+                                <input type="hidden" name="tag_ids[]" value="{{ $tid }}" />
                             @endforeach
-                        </tr>
+                        @elseif ($modOnly)
+                            <input type="hidden" name="mod_only" value="1" />
+                        @endif
+                    </form>
 
+                    <!-- Tombol Ciutkan / Lebarkan Kolom Nama Staf -->
+                    <button type="button"
+                            @click="toggleStaffColumn()"
+                            :class="staffColumnCollapsed ? 'mx-auto' : 'shrink-0'"
+                            title="{{ __('roster.toggle_staff_column') }}"
+                            aria-label="{{ __('roster.toggle_staff_column') }}"
+                            class="h-6 w-6 rounded-md bg-surface-muted hover:bg-accent/15 text-ink-muted hover:text-accent border border-line flex items-center justify-center font-mono text-xs font-bold transition-colors cursor-pointer">
+                        <svg x-show="!staffColumnCollapsed" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M18.75 19.5l-7.5-7.5 7.5-7.5m-6 15L5.25 12l7.5-7.5" />
+                        </svg>
+                        <svg x-show="staffColumnCollapsed" x-cloak class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M5.25 4.5l7.5 7.5-7.5 7.5m6-15l7.5 7.5-7.5 7.5" />
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Deret Header Tanggal Bulanan Solid (Synced Horizontal Scroll) -->
+                <div x-ref="stickyHeaderScroll"
+                     @wheel="if (Math.abs($event.deltaX) > 0 && $refs.ganttViewport) { $refs.ganttViewport.scrollLeft += $event.deltaX; }"
+                     class="flex-1 min-w-0 overflow-x-hidden bg-surface-muted relative z-20">
+                    <div class="flex items-stretch w-max">
+                        @foreach ($daysInMonth as $d)
+                            @php
+                                $isHolidayDate = !empty($d['is_holiday']);
+                                $holidayTooltip = $isHolidayDate
+                                    ? ($d['holiday_name'] . ' (' . (!empty($d['holiday_is_national']) ? __('roster.holiday_national_badge') : __('roster.holiday_event_badge')) . ') — ' . __('roster.click_to_expand_timeline'))
+                                    : __('roster.click_to_expand_timeline');
+                                $headerBgClasses = $d['is_today']
+                                    ? 'o-roster-date-today text-accent font-bold ring-1 ring-inset ring-accent/40'
+                                    : ($isHolidayDate
+                                        ? 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300'
+                                        : ($d['is_weekend']
+                                            ? 'bg-zinc-200 dark:bg-zinc-800 text-red-600 dark:text-red-400'
+                                            : 'bg-surface-muted text-ink hover:bg-zinc-200 dark:hover:bg-zinc-700'));
+                            @endphp
+                            <div role="columnheader"
+                                 @click="toggleDateExpand('{{ $d['date'] }}')"
+                                 title="{{ $holidayTooltip }}"
+                                 :class="expandedDate === '{{ $d['date'] }}'
+                                     ? 'w-96 min-w-[24rem] max-w-[24rem] sm:w-[500px] sm:min-w-[500px] sm:max-w-[500px] shrink-0 o-roster-date-expanded border-x-2 border-accent'
+                                     : 'w-14 min-w-[3.5rem] max-w-[3.5rem] sm:w-16 sm:min-w-[4rem] sm:max-w-[4rem] shrink-0'"
+                                 class="o-roster-date-th cursor-pointer border-r border-line px-1 py-1.5 flex flex-col items-center justify-center text-center select-none transition-[width] duration-300 ease-in-out {{ $headerBgClasses }}">
+                                <div class="flex flex-col items-center justify-center leading-tight w-full">
+                                    <div class="flex items-center justify-center gap-1">
+                                        <span class="text-[10px] font-medium uppercase tracking-wider opacity-80">{{ $d['day_name'] }}</span>
+                                        <span class="text-xs font-bold">{{ $d['day_padded'] }}</span>
+                                        @if ($isHolidayDate)
+                                            <span class="inline-flex items-center justify-center text-rose-600 dark:text-rose-400" title="{{ $d['holiday_name'] }}">
+                                                <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+                                                </svg>
+                                            </span>
+                                        @elseif ($d['is_weekend'])
+                                            <span class="text-[8px] font-mono tracking-tight font-semibold opacity-75">{{ __('common.dp_badge') }}</span>
+                                        @endif
+                                        <span class="px-1 py-0.5 rounded bg-surface text-[9px] font-mono font-bold text-accent ring-1 ring-inset ring-accent/40" x-show="expandedDate === '{{ $d['date'] }}'">24h</span>
+                                    </div>
+                                    @if ($isHolidayDate)
+                                        <span class="text-[8px] font-semibold text-rose-700 dark:text-rose-300 truncate max-w-[3.25rem] sm:max-w-[3.75rem]" title="{{ $d['holiday_name'] }}">
+                                            {{ $d['holiday_name'] }}
+                                        </span>
+                                    @endif
+
+                                    <!-- Sub-Header Linimasa 24 Jam (Muncul Saat Kolom Tanggal Di-Expand) -->
+                                    <div x-show="expandedDate === '{{ $d['date'] }}'"
+                                         x-transition.opacity.duration.200ms
+                                         class="mt-1.5 pt-1 border-t border-line-strong w-full flex items-center justify-between text-[9px] font-mono font-semibold text-ink-muted px-1">
+                                        <span>00</span>
+                                        <span>04</span>
+                                        <span>08</span>
+                                        <span>12</span>
+                                        <span>16</span>
+                                        <span>20</span>
+                                        <span>24</span>
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+
+            <!-- Horizontal-Only Gantt Matrix Viewport (Vertical Scroll Mengalir di Kontainer Utama) -->
+            <div id="roster-gantt-viewport"
+                 x-ref="ganttViewport"
+                 @scroll.passive="syncHeaderScroll($event)"
+                 class="overflow-x-auto relative z-10 bg-canvas"
+                 data-prevent-drawer-swipe>
+                <div class="pb-32 sm:pb-12 w-max" data-prevent-drawer-swipe>
+                <table class="o-roster-grid table-fixed border-separate border-spacing-0 w-max text-cell">
+                    <thead>
                         <!-- Baris 2: Indikator Formasi 24 Jam Harian (Gap Alert) -->
-                        <tr class="bg-surface-muted/60 text-2xs select-none">
-                            <th :class="staffColumnCollapsed ? 'w-14 sm:w-16 min-w-[3.5rem] sm:min-w-[4rem] max-w-[3.5rem] sm:max-w-[4rem] px-1 text-center' : 'w-56 sm:w-64 min-w-[14rem] sm:min-w-[16rem] max-w-[14rem] sm:max-w-[16rem] px-3 text-left'"
+                        <tr class="bg-surface-muted text-2xs select-none">
+                            <th :class="staffColumnCollapsed ? 'w-16 sm:w-[4.5rem] min-w-[4rem] sm:min-w-[4.5rem] max-w-[4rem] sm:max-w-[4.5rem] px-1 text-center' : 'w-56 sm:w-64 min-w-[14rem] sm:min-w-[16rem] max-w-[14rem] sm:max-w-[16rem] px-3 text-left'"
                                 class="sticky left-0 z-20 bg-surface-muted border-b border-r border-line py-1 font-semibold text-ink-muted transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden shrink-0">
                                 <div x-show="!staffColumnCollapsed"
                                      x-transition:enter="transition-opacity duration-200 delay-100 ease-out"
@@ -490,8 +509,8 @@
                                     $hasGap = $form['has_gap'] ?? false;
                                     $gapsText = $form && !empty($form['gaps']) ? implode(', ', array_map(fn($k, $v) => "{$k}: {$v}", array_keys($form['gaps']), $form['gaps'])) : '';
                                 @endphp
-                                <th :class="expandedDate === '{{ $d['date'] }}' ? 'w-96 min-w-[24rem] sm:w-[500px] sm:min-w-[500px] border-x-2 border-accent/40' : 'w-14 min-w-[3.5rem] sm:w-16 sm:min-w-[4rem]'"
-                                    class="border-b border-r border-line px-1 py-1 text-center align-middle transition-[width] duration-300 ease-in-out {{ $hasGap ? 'bg-amber-500/10' : '' }}"
+                                <th :class="expandedDate === '{{ $d['date'] }}' ? 'w-96 min-w-[24rem] max-w-[24rem] sm:w-[500px] sm:min-w-[500px] sm:max-w-[500px] border-x-2 border-accent/40' : 'w-14 min-w-[3.5rem] max-w-[3.5rem] sm:w-16 sm:min-w-[4rem] sm:max-w-[4rem]'"
+                                    class="border-b border-r border-line px-1 py-1 text-center align-middle transition-[width] duration-300 ease-in-out {{ $hasGap ? 'bg-amber-100 dark:bg-amber-950' : 'bg-surface-muted' }}"
                                     title="{{ $hasGap ? __('roster.formation_gap_tooltip', ['shifts' => $gapsText, 'min' => $form['min_quota'] ?? 1]) : __('roster.formation_ok') }}">
                                     @if ($hasGap)
                                         <span class="inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-amber-500/20 text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-500/30">
@@ -509,8 +528,8 @@
                         </tr>
 
                         <!-- Baris 3: Indikator Audit Ketersediaan MOD Harian -->
-                        <tr class="bg-surface-muted/40 text-2xs select-none">
-                            <th :class="staffColumnCollapsed ? 'w-14 sm:w-16 min-w-[3.5rem] sm:min-w-[4rem] max-w-[3.5rem] sm:max-w-[4rem] px-1 text-center' : 'w-56 sm:w-64 min-w-[14rem] sm:min-w-[16rem] max-w-[14rem] sm:max-w-[16rem] px-3 text-left'"
+                        <tr class="bg-surface text-2xs select-none">
+                            <th :class="staffColumnCollapsed ? 'w-16 sm:w-[4.5rem] min-w-[4rem] sm:min-w-[4.5rem] max-w-[4rem] sm:max-w-[4.5rem] px-1 text-center' : 'w-56 sm:w-64 min-w-[14rem] sm:min-w-[16rem] max-w-[14rem] sm:max-w-[16rem] px-3 text-left'"
                                 class="sticky left-0 z-20 bg-surface-muted border-b border-r border-line py-1 font-semibold text-ink-muted transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden shrink-0">
                                 <div x-show="!staffColumnCollapsed"
                                      x-transition:enter="transition-opacity duration-200 delay-100 ease-out"
@@ -532,10 +551,10 @@
                                     $modCount = $modAudit['count'] ?? 0;
                                 @endphp
                                 <th :class="[
-                                        expandedDate === '{{ $d['date'] }}' ? 'w-96 min-w-[24rem] sm:w-[500px] sm:min-w-[500px] border-x-2 border-accent/40' : 'w-14 min-w-[3.5rem] sm:w-16 sm:min-w-[4rem]',
-                                        !isModCovered('{{ $d['date'] }}') ? 'bg-red-500/5' : ''
+                                        expandedDate === '{{ $d['date'] }}' ? 'w-96 min-w-[24rem] max-w-[24rem] sm:w-[500px] sm:min-w-[500px] sm:max-w-[500px] border-x-2 border-accent/40' : 'w-14 min-w-[3.5rem] max-w-[3.5rem] sm:w-16 sm:min-w-[4rem] sm:max-w-[4rem]',
+                                        !isModCovered('{{ $d['date'] }}') ? 'bg-red-50 dark:bg-red-950' : 'bg-surface'
                                     ]"
-                                    class="border-b border-r border-line px-1 py-0.5 text-center align-middle transition-[width] duration-300 ease-in-out {{ ! $isCovered ? 'bg-red-500/5' : '' }}"
+                                    class="border-b border-r border-line px-1 py-0.5 text-center align-middle transition-[width] duration-300 ease-in-out {{ ! $isCovered ? 'bg-red-50 dark:bg-red-950' : 'bg-surface' }}"
                                     :title="isModCovered('{{ $d['date'] }}') ? ('{{ __('roster.mod_assigned') }} (' + getModCount('{{ $d['date'] }}') + ')') : '{{ __('roster.mod_missing') }}'">
                                     <span x-show="isModCovered('{{ $d['date'] }}')"
                                           class="inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-500/30"
@@ -554,81 +573,78 @@
                     <tbody class="o-roster-tbody divide-y divide-line/70">
                         <template x-for="emp in filteredEmployees" :key="emp.id">
                             <tr class="hover:bg-surface-muted/30 transition-colors group">
-                                <!-- Kolom Data Pegawai Sticky (Left-Axis: z-10, Mendukung Collapsible Rail Mode) -->
-                                <td :class="staffColumnCollapsed ? 'w-14 sm:w-16 min-w-[3.5rem] sm:min-w-[4rem] max-w-[3.5rem] sm:max-w-[4rem] px-1.5' : 'w-56 sm:w-64 min-w-[14rem] sm:min-w-[16rem] max-w-[14rem] sm:max-w-[16rem] px-3'"
+                                <!-- Kolom Data Pegawai Sticky (Left-Axis: z-10, Mendukung Collapsible 3-Huruf + Ellipsis Mode) -->
+                                <td :class="staffColumnCollapsed ? 'w-16 sm:w-[4.5rem] min-w-[4rem] sm:min-w-[4.5rem] max-w-[4rem] sm:max-w-[4.5rem] px-1' : 'w-56 sm:w-64 min-w-[14rem] sm:min-w-[16rem] max-w-[14rem] sm:max-w-[16rem] px-3'"
+                                    :title="(emp.name || '-') + ' (' + (emp.department_code || '-') + (emp.position ? ' • ' + emp.position : '') + ')'"
                                     class="o-roster-emp-col sticky left-0 z-10 bg-surface border-b border-r border-line py-1.5 align-middle shadow-2xs transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden shrink-0">
-                                    <div class="flex items-center justify-between gap-2" :class="staffColumnCollapsed ? 'justify-center' : ''">
-                                        <div class="flex items-center gap-2 min-w-0" :class="staffColumnCollapsed ? 'justify-center' : 'flex-1'">
-                                            <!-- Avatar Bulat Pegawai dengan Tooltip Nama Saat Mode Collapsed -->
-                                            <div class="relative group/emp shrink-0"
-                                                 :title="(emp.name || '-') + ' (' + (emp.department_code || '-') + ' • ' + (emp.position || '') + ')'">
-                                                <template x-if="emp.avatar_url">
-                                                    <img :src="emp.avatar_url"
-                                                         :alt="emp.name || '-'"
-                                                         loading="lazy"
-                                                         class="h-7 w-7 rounded-full object-cover border border-line shrink-0 shadow-2xs" />
-                                                </template>
-                                                <template x-if="!emp.avatar_url">
-                                                    <div class="h-7 w-7 rounded-full flex items-center justify-center text-2xs font-bold text-accent-fg shrink-0 shadow-2xs"
-                                                         style="background-color: var(--primary-accent);"
-                                                         x-text="(emp.name || 'E').charAt(0).toUpperCase()">
-                                                    </div>
-                                                </template>
-                                            </div>
-
-                                            <div x-show="!staffColumnCollapsed"
-                                                 x-transition:enter="transition-opacity duration-200 delay-100 ease-out"
-                                                 x-transition:enter-start="opacity-0"
-                                                 x-transition:enter-end="opacity-100"
-                                                 x-transition:leave="transition-opacity duration-150 ease-in"
-                                                 x-transition:leave-start="opacity-100"
-                                                 x-transition:leave-end="opacity-0"
-                                                 class="min-w-0 flex-1 truncate">
-                                                <div class="flex items-center gap-1 whitespace-nowrap">
-                                                    <span class="text-xs font-semibold text-ink truncate max-w-[95px] sm:max-w-[110px]"
-                                                          :title="emp.name || ''"
-                                                          x-text="emp.name || '-'"></span>
-                                                    <span class="text-[9px] font-mono font-semibold px-1 rounded bg-surface-muted text-ink-muted ring-1 ring-inset ring-line shrink-0"
-                                                          x-text="emp.department_code || '-'"></span>
-                                                    <template x-if="emp.is_mod_eligible">
-                                                        <span class="text-[9px] font-bold px-1 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 ring-1 ring-inset ring-amber-500/30 shrink-0"
-                                                              title="{{ __('roster.tag_desc_mod_eligible') }}">
-                                                            {{ __('roster.duty_mod_badge') }}
-                                                        </span>
+                                    <template x-if="staffColumnCollapsed">
+                                        <div class="flex items-center justify-center w-full">
+                                            <span class="o-roster-collapsed-name block w-full text-center text-xs font-semibold text-ink whitespace-nowrap truncate"
+                                                  :title="emp.name || '-'"
+                                                  :aria-label="emp.name || '-'"
+                                                  x-text="emp.collapsed_name || formatCollapsedName(emp.name)"></span>
+                                        </div>
+                                    </template>
+                                    <template x-if="!staffColumnCollapsed">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <div class="flex items-center gap-2 min-w-0 flex-1">
+                                                <!-- Avatar Bulat Pegawai (Tersembunyi Penuh Saat Mode Collapsed) -->
+                                                <div class="relative group/emp shrink-0"
+                                                     :title="(emp.name || '-') + ' (' + (emp.department_code || '-') + ' • ' + (emp.position || '') + ')'">
+                                                    <template x-if="emp.avatar_url">
+                                                        <img :src="emp.avatar_url"
+                                                             :alt="emp.name || '-'"
+                                                             loading="lazy"
+                                                             class="h-7 w-7 rounded-full object-cover border border-line shrink-0 shadow-2xs" />
+                                                    </template>
+                                                    <template x-if="!emp.avatar_url">
+                                                        <div class="h-7 w-7 rounded-full flex items-center justify-center text-2xs font-bold text-accent-fg shrink-0 shadow-2xs"
+                                                             style="background-color: var(--primary-accent);"
+                                                             x-text="(emp.name || 'E').charAt(0).toUpperCase()">
+                                                        </div>
                                                     </template>
                                                 </div>
-                                                <p class="text-[10px] text-ink-muted truncate max-w-[140px]" x-text="emp.position || ''"></p>
+
+                                                <div class="min-w-0 flex-1 truncate">
+                                                    <div class="flex items-center gap-1 whitespace-nowrap">
+                                                        <span class="text-xs font-semibold text-ink truncate max-w-[95px] sm:max-w-[110px]"
+                                                              :title="emp.name || ''"
+                                                              x-text="emp.name || '-'"></span>
+                                                        <span class="text-[9px] font-mono font-semibold px-1 rounded bg-surface-muted text-ink-muted ring-1 ring-inset ring-line shrink-0"
+                                                              x-text="emp.department_code || '-'"></span>
+                                                        <template x-if="emp.is_mod_eligible">
+                                                            <span class="text-[9px] font-bold px-1 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 ring-1 ring-inset ring-amber-500/30 shrink-0"
+                                                                  title="{{ __('roster.tag_desc_mod_eligible') }}">
+                                                                {{ __('roster.duty_mod_badge') }}
+                                                            </span>
+                                                        </template>
+                                                    </div>
+                                                    <p class="text-[10px] text-ink-muted truncate max-w-[140px]" x-text="emp.position || ''"></p>
+                                                </div>
+                                            </div>
+
+                                            <!-- Badge Jam Kerja Terkomputasi (Reaktif, Disembunyikan pada Mode Rail) -->
+                                            <div class="flex flex-col items-end gap-0.5 shrink-0">
+                                                <span class="o-badge o-badge-neutral text-[10px] font-mono py-0 px-1"
+                                                      title="{{ __('roster.monthly_hours') }}"
+                                                      x-text="getMonthlyHours(emp.id) + 'h'">
+                                                </span>
+                                                <span class="o-badge text-[9px] font-mono py-0 px-1 transition-colors"
+                                                      :class="isOvertimeWeek(emp.id) ? 'o-badge-warning ring-amber-500/50 text-amber-700 dark:text-amber-300' : 'o-badge-neutral text-ink-muted'"
+                                                      :title="isOvertimeWeek(emp.id) ? '{{ __('roster.overtime_warning') }}' : '{{ __('roster.max_weekly_hours') }}'"
+                                                      x-text="getMaxWeeklyHours(emp.id) + 'h/w'">
+                                                </span>
                                             </div>
                                         </div>
-
-                                        <!-- Badge Jam Kerja Terkomputasi (Reaktif, Disembunyikan pada Mode Rail) -->
-                                        <div x-show="!staffColumnCollapsed"
-                                             x-transition:enter="transition-opacity duration-200 delay-100 ease-out"
-                                             x-transition:enter-start="opacity-0"
-                                             x-transition:enter-end="opacity-100"
-                                             x-transition:leave="transition-opacity duration-150 ease-in"
-                                             x-transition:leave-start="opacity-100"
-                                             x-transition:leave-end="opacity-0"
-                                             class="flex flex-col items-end gap-0.5 shrink-0">
-                                            <span class="o-badge o-badge-neutral text-[10px] font-mono py-0 px-1"
-                                                  title="{{ __('roster.monthly_hours') }}"
-                                                  x-text="getMonthlyHours(emp.id) + 'h'">
-                                            </span>
-                                            <span class="o-badge text-[9px] font-mono py-0 px-1 transition-colors"
-                                                  :class="isOvertimeWeek(emp.id) ? 'o-badge-warning ring-amber-500/50 text-amber-700 dark:text-amber-300' : 'o-badge-neutral text-ink-muted'"
-                                                  :title="isOvertimeWeek(emp.id) ? '{{ __('roster.overtime_warning') }}' : '{{ __('roster.max_weekly_hours') }}'"
-                                                  x-text="getMaxWeeklyHours(emp.id) + 'h/w'">
-                                            </span>
-                                        </div>
-                                    </div>
+                                    </template>
                                 </td>
 
                                 <!-- Sel-Sel Kalender Bulanan (Multi-Shift Stack, Cross-Day 24h Continuation, Drag-and-Drop & Click-to-Assign) -->
                                 <template x-for="d in days" :key="emp.id + '-' + d.date">
                                     <td :class="[
                                             expandedDate === d.date
-                                                ? 'w-96 min-w-[24rem] sm:w-[500px] sm:min-w-[500px] shrink-0 bg-surface-muted/30 border-x-2 border-accent/40'
-                                                : 'w-14 min-w-[3.5rem] sm:w-16 sm:min-w-[4rem] shrink-0',
+                                                ? 'w-96 min-w-[24rem] max-w-[24rem] sm:w-[500px] sm:min-w-[500px] sm:max-w-[500px] shrink-0 bg-surface-muted/30 border-x-2 border-accent/40'
+                                                : 'w-14 min-w-[3.5rem] max-w-[3.5rem] sm:w-16 sm:min-w-[4rem] sm:max-w-[4rem] shrink-0',
                                             activePaintShiftId !== null
                                                 ? (isCellLeaveLocked(emp.id, d.date)
                                                     ? 'cursor-not-allowed'

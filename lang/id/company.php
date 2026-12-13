@@ -147,7 +147,7 @@ return [
     'logo_label'                  => 'Logo Perusahaan',
     'logo_hint'                   => 'Otomatis dikompresi ke format WebP (maks. 512x512 px).',
     'tag_btn_seed_defaults'       => 'Buat Tag Sistem Bawaan',
-    'tag_defaults_seeded_successfully' => 'Tag sistem bawaan (OJT, HOD, MOD_ELIGIBLE, DW, CAS, VIEW_ALL_SCHEDULES, VIEW_ALL_ATTENDANCES) berhasil disemai secara idempoten.',
+    'tag_defaults_seeded_successfully' => 'Tag sistem bawaan (OJT, HOD, MOD_ELIGIBLE, DW, CAS, VIEW_ALL_SCHEDULES, VIEW_ALL_ATTENDANCES, VIEW_ALL_LEAVES) berhasil disemai secara idempoten.',
     'tag_system_badge'            => 'Tag Sistem',
     'tag_system_protected_badge'  => 'Dilindungi Sistem',
     'tag_system_edit_hint'        => 'Kode sistem tidak dapat diubah. Anda hanya dapat mengubah nama tampilan dan warna badge.',

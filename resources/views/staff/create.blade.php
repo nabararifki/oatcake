@@ -248,6 +248,9 @@
                     @else
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             @foreach ($tags as $tag)
+                                @if (! ($canManageSystemTags ?? auth()->user()?->isAdminOrAbove()) && $tag->isRestrictedSystemTag())
+                                    @continue
+                                @endif
                                 @php
                                     $tagDescKey = 'roster.tag_desc_' . strtolower($tag->code);
                                     $tagLabelKey = 'roster.tag_' . strtolower($tag->code);
@@ -264,6 +267,11 @@
                                         <div class="flex items-center gap-2">
                                             <span class="inline-block w-2.5 h-2.5 rounded-full" style="background-color: {{ $tag->badge_color }};"></span>
                                             <span class="text-sm font-semibold text-ink">{{ $resolvedTagLabel }}</span>
+                                            @if ($tag->isSystemTag())
+                                                <span class="inline-flex items-center rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted border border-line">
+                                                    {{ __('company.tag_system_badge') }}
+                                                </span>
+                                            @endif
                                         </div>
                                         <span class="text-xs text-ink-muted">{{ $resolvedTagDesc }}</span>
                                     </div>

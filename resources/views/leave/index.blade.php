@@ -94,7 +94,7 @@
 
         $defaultTypeId = $leaveTypes->first()?->id ?? '';
         $defaultAdjustLeaveTypeId = ($adjustableLeaveTypes ?? $quotaLeaveTypes ?? collect())->first()?->id ?? '';
-        $defaultWeightDeptId = $departments->first()?->id ?? ($employee?->department_id ?? '');
+        $defaultWeightDeptId = ($weightDepartments ?? $departments)->first()?->id ?? ($employee?->department_id ?? '');
 
         $ledgerEmployeesList = ($ledgerEmployees ?? collect())->map(fn ($emp) => [
             'id' => $emp->id,
@@ -103,6 +103,7 @@
             'position' => $emp->position ?? '—',
             'department' => $emp->department?->code ?? '—',
             'history_url' => route('leave.ledger.history', $emp),
+            'can_adjust' => ($canAdjustLedger ?? false) && auth()->user()->can('adjust', [\App\Models\LeaveLedgerEntry::class, $emp]),
         ])->values()->all();
 
         $defaultLedgerEmployeeId = $employee?->id ?? ($ledgerEmployeesList[0]['id'] ?? '');
@@ -1321,9 +1322,11 @@
                         </div>
                     </template>
 
-                    <!-- Form Penyesuaian Saldo Manual (Admin HR, Super User, Super Admin & Admin Staff per Departemen) -->
+                    <!-- Form Penyesuaian Saldo Manual (Hanya jika aktor memiliki hak adjust atas karyawan terpilih) -->
                     @if ($canAdjustLedger ?? ($isAdminTier ?? false))
                         <form method="POST"
+                              x-show="canAdjustSelectedLedgerEmployee"
+                              x-cloak
                               action="{{ route('leave.ledger.adjust') }}"
                               class="rounded-2xl border border-line bg-surface-muted/50 p-4 space-y-3">
                             @csrf
@@ -1391,6 +1394,16 @@
                             </div>
                         </form>
                     @endif
+
+                    <div x-show="!canAdjustSelectedLedgerEmployee"
+                         x-cloak
+                         class="flex items-start gap-2.5 rounded-2xl border border-line bg-surface-muted/50 p-3.5 text-xs text-ink-muted">
+                        <svg class="w-4 h-4 shrink-0 text-ink-muted mt-0.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                        </svg>
+                        <span>{{ __('leave.ledger_readonly_notice') }}</span>
+                    </div>
 
                     <!-- Tabel 50 Riwayat Mutasi Buku Besar Terakhir -->
                     <div class="space-y-2">
@@ -1477,12 +1490,12 @@
                                 @change="loadDeptWeights()"
                                 @if (! ($isAdminTier ?? false)) disabled @endif
                                 class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand">
-                            @foreach ($departments as $dept)
+                            @foreach ($weightDepartments ?? $departments as $dept)
                                 <option value="{{ $dept->id }}">{{ $dept->code }} — {{ $dept->name }}</option>
                             @endforeach
                         </select>
-                        @if (! ($isAdminTier ?? false) && $departments->isNotEmpty())
-                            <input type="hidden" name="department_id" value="{{ $departments->first()->id }}" />
+                        @if (! ($isAdminTier ?? false) && ($weightDepartments ?? $departments)->isNotEmpty())
+                            <input type="hidden" name="department_id" value="{{ ($weightDepartments ?? $departments)->first()->id }}" />
                         @endif
                     </div>
 
@@ -2151,6 +2164,19 @@
 
                 get selectedEditType() {
                     return this.leaveTypes.find(t => String(t.id) === String(this.editForm.leaveTypeId)) || null;
+                },
+
+                get canAdjustSelectedLedgerEmployee() {
+                    if (
+                        this.ledgerData
+                        && this.ledgerData.employee
+                        && String(this.ledgerData.employee.id) === String(this.selectedLedgerEmployeeId)
+                        && typeof this.ledgerData.can_adjust === 'boolean'
+                    ) {
+                        return this.ledgerData.can_adjust;
+                    }
+                    const emp = this.ledgerEmployees.find(e => String(e.id) === String(this.selectedLedgerEmployeeId));
+                    return Boolean(emp && emp.can_adjust);
                 },
 
                 get totalWeightSum() {

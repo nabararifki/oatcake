@@ -106,15 +106,21 @@ export function registerRosterMatrix(Alpine) {
         },
 
         init() {
+            try {
+                this.staffColumnCollapsed = localStorage.getItem('oatcake.roster.staffColumnCollapsed') === '1';
+            } catch (e) {}
+
             this.recalculateCounts();
             this.recalculateAllModAudits();
 
-            if (!this.canEdit) {
-                return;
-            }
+            this._onResize = () => this.syncHeaderScroll();
+            window.addEventListener('resize', this._onResize);
 
             this.$nextTick(() => {
-                this.initInteractResizing();
+                this.syncHeaderScroll();
+                if (this.canEdit) {
+                    this.initInteractResizing();
+                }
             });
         },
 
@@ -196,10 +202,34 @@ export function registerRosterMatrix(Alpine) {
             } else {
                 this.expandedDate = dateStr;
             }
+            this.$nextTick(() => this.syncHeaderScroll());
         },
 
         toggleStaffColumn() {
             this.staffColumnCollapsed = !this.staffColumnCollapsed;
+            try {
+                localStorage.setItem('oatcake.roster.staffColumnCollapsed', this.staffColumnCollapsed ? '1' : '0');
+            } catch (e) {}
+            this.$nextTick(() => this.syncHeaderScroll());
+        },
+
+        syncHeaderScroll(event = null) {
+            const viewport = event?.target || this.$refs?.ganttViewport;
+            const headerScroll = this.$refs?.stickyHeaderScroll;
+            if (!viewport || !headerScroll) return;
+            headerScroll.scrollLeft = viewport.scrollLeft;
+        },
+
+        formatCollapsedName(name) {
+            const trimmed = String(name ?? '').trim();
+            if (trimmed === '') {
+                return '-';
+            }
+            const chars = Array.from(trimmed);
+            if (chars.length > 3) {
+                return chars.slice(0, 3).join('') + '...';
+            }
+            return trimmed;
         },
 
         get filteredEmployees() {

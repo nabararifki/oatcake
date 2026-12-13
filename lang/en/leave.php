@@ -267,4 +267,5 @@ return [
     'approval_action_approved'      => 'Approved',
     'approval_action_rejected'      => 'Rejected',
     'approval_action_revoked'       => 'Approval Revoked',
+    'ledger_readonly_notice'        => 'Read-only view for this employee. You do not have permission to perform manual balance adjustments for the selected employee.',
 ];

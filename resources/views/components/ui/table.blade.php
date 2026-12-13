@@ -1,10 +1,14 @@
 @props([
     'striped' => false,
-    'maxHeight' => 'calc(100dvh - 18rem)',
+    'maxHeight' => null,
 ])
 
 <div {{ $attributes->merge(['class' => 'rounded-lg border border-line bg-surface overflow-hidden']) }}>
-    <div class="overflow-auto max-h-[var(--table-max-h)]" style="--table-max-h: {{ $maxHeight }};">
+    @if ($maxHeight)
+        <div class="overflow-auto max-h-[var(--table-max-h)]" style="--table-max-h: {{ $maxHeight }};">
+    @else
+        <div class="overflow-x-auto">
+    @endif
         <table class="o-table @if($striped) o-table--zebra @endif">
             @isset($header)
                 <thead>

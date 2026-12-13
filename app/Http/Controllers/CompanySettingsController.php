@@ -554,7 +554,7 @@ class CompanySettingsController extends Controller
     }
 
     /**
-     * Idempotently seed default system tags (OJT, HOD, MOD_ELIGIBLE, DW, CAS, VIEW_ALL_SCHEDULES, VIEW_ALL_ATTENDANCES) for the active company (Admin HR+ only).
+     * Idempotently seed default system tags (OJT, HOD, MOD_ELIGIBLE, DW, CAS, VIEW_ALL_SCHEDULES, VIEW_ALL_ATTENDANCES, VIEW_ALL_LEAVES) for the active company (Admin HR+ only).
      */
     public function seedDefaultTags(Request $request): RedirectResponse|JsonResponse
     {

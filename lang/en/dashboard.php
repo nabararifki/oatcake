@@ -19,4 +19,5 @@ return [
     'dp_balance_label'          => 'Active DP Balance (DP)',
     'eo_balance_label'          => 'Extra Off Balance (EO)',
     'days_short'                => 'Days',
+    'badge_started_yesterday'   => 'Started Yesterday',
 ];

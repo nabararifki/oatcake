@@ -178,6 +178,24 @@ html[data-sidebar='collapsed'] .o-sidebar-chevron { transform: rotate(180deg); }
         @apply bg-surface-muted/35;
     }
 
+    /* Solid opaque Roster Date Header backgrounds (never translucent over scrolled shift pills) */
+    .o-roster-date-today {
+        background-color: rgb(var(--c-surface-muted));
+        background-color: color-mix(in srgb, var(--primary-accent) 16%, rgb(var(--c-surface)));
+    }
+    .dark .o-roster-date-today {
+        background-color: rgb(var(--c-surface-muted));
+        background-color: color-mix(in srgb, var(--primary-accent) 28%, rgb(var(--c-surface)));
+    }
+    .o-roster-date-expanded {
+        background-color: rgb(var(--c-surface-muted));
+        background-color: color-mix(in srgb, var(--primary-accent) 12%, rgb(var(--c-surface)));
+    }
+    .dark .o-roster-date-expanded {
+        background-color: rgb(var(--c-surface-muted));
+        background-color: color-mix(in srgb, var(--primary-accent) 22%, rgb(var(--c-surface)));
+    }
+
     /* Native Dialog Backdrop */
     dialog.o-modal::backdrop {
         background: rgb(9 9 11 / 0.5);

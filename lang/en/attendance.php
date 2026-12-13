@@ -156,4 +156,10 @@ return [
     'modal_clock_out_gps_warning_title' => 'Clock-Out GPS Warning',
     'modal_clock_out_gps_warning_desc' => 'GPS location could not be detected or was denied by your device. Enable location permission for normal Clock-Out, or continue with Pending Verification status.',
     'btn_proceed_clock_out_pending' => 'Continue Clock-Out (Pending Verification)',
+    'gps_verifying_location'      => 'Verifying GPS location (office / outside duty)...',
+    'gps_verifying_short'         => 'Verifying GPS...',
+    'gps_locked_wait_short'       => 'Attendance is locked until GPS location is verified.',
+    'err_gps_unsupported'         => 'Your device or browser does not support location services (GPS).',
+    'err_gps_required_for_action' => 'GPS location must be verified before submitting attendance.',
+    'gps_permission_denied_guide' => 'Location permission is blocked by your browser/device. Open the lock or site settings icon in your browser address bar, set Location to Allow, then click Retry.',
 ];

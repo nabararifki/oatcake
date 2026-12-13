@@ -147,7 +147,7 @@ return [
     'logo_label'                  => 'Company Logo',
     'logo_hint'                   => 'Automatically compressed to WebP format (max. 512x512 px).',
     'tag_btn_seed_defaults'       => 'Create Default System Tags',
-    'tag_defaults_seeded_successfully' => 'Default system tags (OJT, HOD, MOD_ELIGIBLE, DW, CAS, VIEW_ALL_SCHEDULES, VIEW_ALL_ATTENDANCES) seeded idempotently.',
+    'tag_defaults_seeded_successfully' => 'Default system tags (OJT, HOD, MOD_ELIGIBLE, DW, CAS, VIEW_ALL_SCHEDULES, VIEW_ALL_ATTENDANCES, VIEW_ALL_LEAVES) seeded idempotently.',
     'tag_system_badge'            => 'System Tag',
     'tag_system_protected_badge'  => 'System Protected',
     'tag_system_edit_hint'        => 'System code cannot be modified. Only display name and badge color can be updated.',

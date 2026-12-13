@@ -466,7 +466,8 @@ class PwaImplementationTest extends TestCase
         $response = $this->actingAs($user)->get('/dashboard');
         $response->assertOk();
         $response->assertSee('dashboard-attendance-widget', false);
-        $response->assertSee(':disabled="submitting || !isOnline || isClockInBlockedByUnscheduledPolicy"', false);
+        $response->assertSee(':disabled="isClockInLocked"', false);
+        $response->assertSee('!this.isGpsVerified || this.submitting || !this.isOnline || this.isClockInBlockedByUnscheduledPolicy', false);
         $response->assertSee('!this.isOnline || !navigator.onLine', false);
         $response->assertSee(__('pwa.attendance_offline_warning'));
     }

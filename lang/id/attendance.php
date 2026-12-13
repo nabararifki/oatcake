@@ -156,4 +156,10 @@ return [
     'modal_clock_out_gps_warning_title' => 'Peringatan GPS Clock-Out',
     'modal_clock_out_gps_warning_desc' => 'Lokasi GPS tidak terdeteksi atau diblokir oleh perangkat Anda. Nyalakan izin lokasi untuk Clock-Out normal, atau lanjutkan Clock-Out dengan status Menunggu Verifikasi.',
     'btn_proceed_clock_out_pending' => 'Tetap Clock-Out (Perlu Verifikasi)',
+    'gps_verifying_location'      => 'Memverifikasi lokasi GPS (kantor / dinas luar)...',
+    'gps_verifying_short'         => 'Memverifikasi GPS...',
+    'gps_locked_wait_short'       => 'Presensi terkunci hingga lokasi GPS terverifikasi.',
+    'err_gps_unsupported'         => 'Perangkat atau browser Anda tidak mendukung layanan lokasi (GPS).',
+    'err_gps_required_for_action' => 'Lokasi GPS wajib terverifikasi terlebih dahulu sebelum melakukan presensi.',
+    'gps_permission_denied_guide' => 'Izin lokasi diblokir oleh browser/perangkat. Buka ikon gembok atau pengaturan situs pada bilah alamat browser, ubah izin Lokasi menjadi Izinkan, lalu klik Coba Lagi.',
 ];

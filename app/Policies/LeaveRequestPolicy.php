@@ -6,6 +6,7 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
+use App\Models\Tag;
 use App\Models\User;
 
 class LeaveRequestPolicy
@@ -16,6 +17,31 @@ class LeaveRequestPolicy
     public function viewAny(User $user): bool
     {
         return (bool) $user->is_active;
+    }
+
+    /**
+     * Determine whether the user can view all leave requests & ledgers across departments within their active company.
+     * Grants strictly read-only visibility; never grants approval, rejection, rollback, or ledger adjustment authority.
+     */
+    public function viewAllLeaves(User $user): bool
+    {
+        if (! $user->is_active) {
+            return false;
+        }
+
+        if ($user->isAdminOrAbove()) {
+            return true;
+        }
+
+        return $user->employee !== null && $user->employee->hasTag(Tag::SYSTEM_CODE_VIEW_ALL_LEAVES);
+    }
+
+    /**
+     * Determine whether the user can view a specific leave request (strictly read-only when via VIEW_ALL_LEAVES).
+     */
+    public function view(User $user, LeaveRequest $leaveRequest): bool
+    {
+        return $this->viewAttachment($user, $leaveRequest);
     }
 
     /**
@@ -113,6 +139,11 @@ class LeaveRequestPolicy
             return true;
         }
 
+        // 2b. Global read-only leave viewer within the same tenant
+        if ($user->employee !== null && $user->employee->hasTag(Tag::SYSTEM_CODE_VIEW_ALL_LEAVES)) {
+            return true;
+        }
+
         $reqEmployee = $this->resolveRequestEmployee($leaveRequest);
 
         // 3. Direct manager of the applicant (e.g., GM overseeing an HOD in another department)
@@ -152,6 +183,10 @@ class LeaveRequestPolicy
         }
 
         if ($user->isAdminOrAbove()) {
+            return true;
+        }
+
+        if ($user->employee !== null && $user->employee->hasTag(Tag::SYSTEM_CODE_VIEW_ALL_LEAVES)) {
             return true;
         }
 
@@ -352,6 +387,11 @@ class LeaveRequestPolicy
 
         // 2. Admin / Super User / Super Admin in same tenant
         if ($user->isAdminOrAbove()) {
+            return true;
+        }
+
+        // 2b. Global read-only leave & ledger viewer within the same tenant
+        if ($user->employee !== null && $user->employee->hasTag(Tag::SYSTEM_CODE_VIEW_ALL_LEAVES)) {
             return true;
         }
 

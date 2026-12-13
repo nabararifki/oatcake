@@ -10,6 +10,7 @@ use App\Models\LeaveLedgerEntry;
 use App\Models\LeaveRequest;
 use App\Models\LeaveRequestApproval;
 use App\Models\LeaveType;
+use App\Models\Tag;
 use App\Models\User;
 use App\Services\AuditTrailService;
 use App\Services\LeaveApprovalService;
@@ -162,9 +163,12 @@ class LeaveRequestController extends Controller
 
         $isAdminTier = $user->isAdminOrAbove();
         $isManagerTier = $user->isSupervisorOrManager();
-        $canFilterDepartment = $isAdminTier;
-        $canSearchStaff = $isAdminTier || $isManagerTier;
-        $showEmployeeColumn = $isAdminTier || $isManagerTier;
+        $hasViewAllLeaves = ! $isAdminTier
+            && $employee !== null
+            && $employee->hasTag(Tag::SYSTEM_CODE_VIEW_ALL_LEAVES);
+        $canFilterDepartment = $isAdminTier || $hasViewAllLeaves;
+        $canSearchStaff = $isAdminTier || $isManagerTier || $hasViewAllLeaves;
+        $showEmployeeColumn = $isAdminTier || $isManagerTier || $hasViewAllLeaves;
         $canManageSmartWeights = $isAdminTier || $user->isManager();
         $canManageLeaveTypeSettings = $isAdminTier;
 
@@ -179,11 +183,15 @@ class LeaveRequestController extends Controller
         }
         $departmentsById = $departments->keyBy('id');
 
+        $weightDepartments = $isAdminTier
+            ? $departments
+            : ($canManageSmartWeights && $employee?->department ? collect([$employee->department]) : collect());
+
         $smartWeightsByDept = [];
         $weightsByDeptId = null;
-        if ($canManageSmartWeights && $departments->isNotEmpty()) {
-            $weightsByDeptId = $this->smartDecisionService->getOrCreateWeightsForDepartments($departments);
-            foreach ($departments as $dept) {
+        if ($canManageSmartWeights && $weightDepartments->isNotEmpty()) {
+            $weightsByDeptId = $this->smartDecisionService->getOrCreateWeightsForDepartments($weightDepartments);
+            foreach ($weightDepartments as $dept) {
                 $weights = $weightsByDeptId[$dept->id] ?? collect();
                 $smartWeightsByDept[$dept->id] = $weights->mapWithKeys(fn ($w) => [
                     $w->criteria_code => [
@@ -197,7 +205,7 @@ class LeaveRequestController extends Controller
         // Scoped employees list for the Leave Ledger Viewer & HR Adjustment Console
         $ledgerEmployees = collect();
         $activeIdsByDept = null;
-        if ($isAdminTier && $company !== null) {
+        if (($isAdminTier || $hasViewAllLeaves) && $company !== null) {
             $ledgerEmployees = Employee::withoutGlobalScopes()
                 ->leftJoin('users', 'users.id', '=', 'employees.user_id')
                 ->where('employees.company_id', $company->id)
@@ -292,7 +300,7 @@ class LeaveRequestController extends Controller
                 'rejector',
             ]);
 
-        if ($isAdminTier) {
+        if ($isAdminTier || $hasViewAllLeaves) {
             if ($company !== null) {
                 $query->where('company_id', $company->id);
             }
@@ -474,6 +482,7 @@ class LeaveRequestController extends Controller
             'leaveRequests' => $leaveRequests,
             'liveSmartMetrics' => $liveSmartMetrics,
             'departments' => $departments,
+            'weightDepartments' => $weightDepartments,
             'canFilterDepartment' => $canFilterDepartment,
             'canSearchStaff' => $canSearchStaff,
             'showEmployeeColumn' => $showEmployeeColumn,
@@ -899,6 +908,7 @@ class LeaveRequestController extends Controller
             ->all();
 
         $payload = [
+            'can_adjust' => $request->user()->can('adjust', [LeaveLedgerEntry::class, $employee]),
             'employee' => [
                 'id' => $employee->id,
                 'uuid' => $employee->uuid,

@@ -31,6 +31,23 @@ class RosterController extends Controller
         private readonly ?WebPushService $webPushService = null,
         private readonly ?AuditTrailService $auditTrailService = null
     ) {}
+
+    /**
+     * Format an employee name for collapsed roster column display (multibyte-safe 3 chars + '...').
+     */
+    public static function formatCollapsedName(?string $name): string
+    {
+        $trimmed = trim((string) $name);
+        if ($trimmed === '') {
+            return '-';
+        }
+
+        if (mb_strlen($trimmed, 'UTF-8') > 3) {
+            return mb_substr($trimmed, 0, 3, 'UTF-8') . '...';
+        }
+
+        return $trimmed;
+    }
     /**
      * Resolve the active tenant company for the current request actor.
      */
@@ -595,10 +612,13 @@ class RosterController extends Controller
                 }
             }
 
+            $fullName = $emp->user?->name ?? 'Employee #'.$emp->id;
+
             $employeesPayload[] = [
                 'id' => $emp->id,
                 'uuid' => $emp->uuid,
-                'name' => $emp->user?->name ?? 'Employee #'.$emp->id,
+                'name' => $fullName,
+                'collapsed_name' => self::formatCollapsedName($fullName),
                 'avatar_url' => $emp->user?->avatar_src,
                 'position' => $emp->position,
                 'department_id' => $emp->department_id,

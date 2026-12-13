@@ -48,6 +48,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/staff', [StaffProvisioningController::class, 'index'])->name('staff.index');
     Route::get('/staff/create', [StaffProvisioningController::class, 'create'])->name('staff.create');
     Route::post('/staff', [StaffProvisioningController::class, 'store'])->name('staff.store');
+    Route::get('/staff/{employee}', [StaffProvisioningController::class, 'show'])->name('staff.show');
     Route::get('/staff/{employee}/edit', [StaffProvisioningController::class, 'edit'])->name('staff.edit');
     Route::put('/staff/{employee}', [StaffProvisioningController::class, 'update'])->name('staff.update');
     Route::patch('/staff/{employee}', [StaffProvisioningController::class, 'update']);

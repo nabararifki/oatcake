@@ -57,6 +57,12 @@ class DefaultTagSeeder extends Seeder
             'name' => 'Akses Lihat Seluruh Presensi',
             'badge_color' => '#059669',
         ],
+        [
+            'system_code' => 'VIEW_ALL_LEAVES',
+            'code' => 'VIEW_ALL_LEAVES',
+            'name' => 'Akses Lihat Seluruh Cuti',
+            'badge_color' => '#7C3AED',
+        ],
     ];
 
     /**

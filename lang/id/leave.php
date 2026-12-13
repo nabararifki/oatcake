@@ -267,4 +267,5 @@ return [
     'approval_action_approved'      => 'Disetujui',
     'approval_action_rejected'      => 'Ditolak',
     'approval_action_revoked'       => 'Persetujuan Dibatalkan',
+    'ledger_readonly_notice'        => 'Mode lihat saja (read-only) untuk karyawan ini. Anda tidak memiliki wewenang penyesuaian saldo manual atas karyawan terpilih.',
 ];

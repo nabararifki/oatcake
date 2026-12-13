@@ -307,8 +307,8 @@ class V12Phase1Test extends TestCase
             ->values()
             ->all();
 
-        $this->assertSame(['CAS', 'DW', 'HOD', 'MOD_ELIGIBLE', 'OJT', 'VIEW_ALL_ATTENDANCES', 'VIEW_ALL_SCHEDULES'], $systemCodes);
-        $this->assertSame(7, Tag::withoutGlobalScopes()->where('company_id', $fixture['company']->id)->count());
+        $this->assertSame(['CAS', 'DW', 'HOD', 'MOD_ELIGIBLE', 'OJT', 'VIEW_ALL_ATTENDANCES', 'VIEW_ALL_LEAVES', 'VIEW_ALL_SCHEDULES'], $systemCodes);
+        $this->assertSame(8, Tag::withoutGlobalScopes()->where('company_id', $fixture['company']->id)->count());
 
         $ojtTag = Tag::withoutGlobalScopes()
             ->where('company_id', $fixture['company']->id)

@@ -69,7 +69,29 @@ class StaffProvisioningController extends Controller
         $filterDepartmentId = $request->filled('department_id') ? (int) $request->query('department_id') : null;
         $filterRole = trim((string) $request->query('role', ''));
         $filterStatus = trim((string) $request->query('status', ''));
-        $filterTagId = $request->filled('tag_id') ? (int) $request->query('tag_id') : null;
+
+        $tags = Tag::orderBy('name')->get();
+
+        $rawTagIds = $request->input('tag_ids', []);
+        if (! is_array($rawTagIds)) {
+            $rawTagIds = $rawTagIds !== null && $rawTagIds !== '' ? [$rawTagIds] : [];
+        }
+        if (empty($rawTagIds) && $request->filled('tag_id')) {
+            $rawTagIds = [$request->input('tag_id')];
+        }
+
+        $validTagIdLookup = array_flip($tags->pluck('id')->all());
+        $selectedTagIds = [];
+        foreach ($rawTagIds as $candidateTagId) {
+            if (! is_numeric($candidateTagId)) {
+                continue;
+            }
+            $tid = (int) $candidateTagId;
+            if (isset($validTagIdLookup[$tid]) && ! in_array($tid, $selectedTagIds, true)) {
+                $selectedTagIds[] = $tid;
+            }
+        }
+        $filterTagId = count($selectedTagIds) === 1 ? $selectedTagIds[0] : null;
 
         $effectiveDepartmentId = $actor->isSupervisorOrManager()
             ? ($actor->employee?->department_id ?? 0)
@@ -105,8 +127,8 @@ class StaffProvisioningController extends Controller
                 fn ($q) => $q->where('status', $filterStatus)
             )
             ->when(
-                $filterTagId !== null,
-                fn ($q) => $q->whereHas('tags', fn ($tq) => $tq->withoutGlobalScopes()->where('tags.id', $filterTagId))
+                $selectedTagIds !== [],
+                fn ($q) => $q->whereHas('tags', fn ($tq) => $tq->withoutGlobalScopes()->whereIn('tags.id', $selectedTagIds))
             )
             ->when($filterSearch !== '', function ($q) use ($filterSearch, $likeOperator): void {
                 $pattern = "%{$filterSearch}%";
@@ -122,13 +144,12 @@ class StaffProvisioningController extends Controller
                 });
             })
             ->orderBy('id')
-            ->get();
+            ->paginate(24)
+            ->withQueryString();
 
         $departments = $canFilterDepartment
             ? Department::orderBy('name')->get()
             : ($actor->employee?->department ? collect([$actor->employee->department]) : collect());
-
-        $tags = Tag::orderBy('name')->get();
 
         $availableRoles = $actor->isSuperAdmin()
             ? ['super_admin', 'super_user', 'admin_hr', 'manager', 'admin_staff', 'user']
@@ -148,6 +169,7 @@ class StaffProvisioningController extends Controller
             'role' => $filterRole,
             'status' => $filterStatus,
             'tag_id' => $filterTagId ?? '',
+            'tag_ids' => $selectedTagIds,
         ];
 
         return view('staff.index', compact(
@@ -156,10 +178,95 @@ class StaffProvisioningController extends Controller
             'actor',
             'departments',
             'tags',
+            'selectedTagIds',
             'availableRoles',
             'canFilterDepartment',
             'filters'
         ));
+    }
+
+    /**
+     * Return full non-sensitive staff profile details as JSON for the detail modal.
+     */
+    public function show(Request $request, Employee $employee): JsonResponse
+    {
+        $actor = $request->user();
+        $this->ensureAuthorized($actor);
+        $this->authorize('view', $employee);
+
+        $employee->loadMissing([
+            'user',
+            'department' => fn ($q) => $q->withoutGlobalScopes(),
+            'manager' => fn ($q) => $q->withoutGlobalScopes()->with('user'),
+            'tags' => fn ($q) => $q->withoutGlobalScopes(),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'data' => $this->formatEmployeeDetailPayload($employee, $actor),
+        ]);
+    }
+
+    /**
+     * Format strictly non-sensitive employee details and RBAC action flags.
+     *
+     * @return array<string, mixed>
+     */
+    protected function formatEmployeeDetailPayload(Employee $employee, User $actor): array
+    {
+        $user = $employee->user;
+        $name = $user?->name ?? '-';
+        $role = $user?->role ?? 'user';
+        $roleKey = 'staff.role_' . $role;
+        $roleLabel = __($roleKey) !== $roleKey ? __($roleKey) : strtoupper(str_replace('_', ' ', $role));
+
+        $status = $employee->status ?? 'active';
+        $statusKey = 'staff.status_' . $status;
+        $statusLabel = __($statusKey) !== $statusKey ? __($statusKey) : $status;
+
+        $canUpdate = $actor->can('update', $employee);
+        $canDelete = $actor->can('delete', $employee) && (int) $employee->user_id !== (int) $actor->id;
+
+        $tags = $employee->tags->map(function (Tag $tag): array {
+            $tagLabelKey = 'roster.tag_' . strtolower($tag->code);
+            $tagDescKey = 'roster.tag_desc_' . strtolower($tag->code);
+
+            return [
+                'id' => $tag->id,
+                'code' => $tag->code,
+                'label' => __($tagLabelKey) !== $tagLabelKey ? __($tagLabelKey) : $tag->name,
+                'description' => __($tagDescKey) !== $tagDescKey ? __($tagDescKey) : $tag->name,
+                'badge_color' => $tag->badge_color ?? '#64748B',
+                'is_system' => $tag->isSystemTag(),
+            ];
+        })->values()->all();
+
+        return [
+            'id' => $employee->id,
+            'uuid' => $employee->uuid,
+            'name' => $name,
+            'initial' => strtoupper(mb_substr($name, 0, 1)),
+            'avatar_url' => $user?->avatar_src,
+            'email' => $user?->email ?? '-',
+            'username' => $user?->username ?? '-',
+            'phone' => $employee->phone,
+            'position' => $employee->position ?? '-',
+            'department_name' => $employee->department?->name,
+            'department_code' => $employee->department?->code,
+            'manager_name' => $employee->manager?->user?->name,
+            'manager_position' => $employee->manager?->position,
+            'join_date' => $employee->join_date?->format('Y-m-d'),
+            'role' => $role,
+            'role_label' => $roleLabel,
+            'status' => $status,
+            'status_label' => $statusLabel,
+            'is_active' => (bool) ($user?->is_active ?? false),
+            'tags' => $tags,
+            'can_update' => $canUpdate,
+            'can_delete' => $canDelete,
+            'edit_url' => $canUpdate ? route('staff.edit', $employee) : null,
+            'delete_url' => $canDelete ? route('staff.destroy', $employee) : null,
+        ];
     }
 
     /**
@@ -209,7 +316,11 @@ class StaffProvisioningController extends Controller
         $actor->loadMissing(['company', 'employee.department']);
 
         $departments = Department::orderBy('name')->get();
-        $tags = Tag::orderBy('name')->get();
+        $canManageSystemTags = $actor->isAdminOrAbove();
+        $tags = Tag::query()
+            ->when(! $canManageSystemTags, fn ($q) => $q->assignableByManager())
+            ->orderBy('name')
+            ->get();
         $managers = Employee::with(['user', 'department'])
             ->active()
             ->orderBy('id')
@@ -224,6 +335,7 @@ class StaffProvisioningController extends Controller
             'actor',
             'departments',
             'tags',
+            'canManageSystemTags',
             'managers',
             'allowedRoles',
             'roleHierarchyGuide',
@@ -266,7 +378,23 @@ class StaffProvisioningController extends Controller
                 'status' => 'active',
             ]);
 
-            $employee->tags()->sync($validated['tags'] ?? []);
+            $submittedTagIds = array_values(array_unique(array_map('intval', $validated['tags'] ?? [])));
+
+            if ($request->user()->isAdminOrAbove()) {
+                $employee->tags()->sync($submittedTagIds);
+            } else {
+                $allowedAssignableTagIds = $submittedTagIds === []
+                    ? []
+                    : Tag::withoutGlobalScopes()
+                        ->where('company_id', $companyId)
+                        ->whereIn('id', $submittedTagIds)
+                        ->assignableByManager()
+                        ->pluck('id')
+                        ->map(static fn ($id): int => (int) $id)
+                        ->all();
+
+                $employee->tags()->sync($allowedAssignableTagIds);
+            }
         });
 
         return redirect()
@@ -296,8 +424,10 @@ class StaffProvisioningController extends Controller
             ->orderBy('name')
             ->get();
 
+        $canManageSystemTags = $actor->isAdminOrAbove();
         $tags = Tag::withoutGlobalScopes()
             ->where('company_id', $employee->company_id)
+            ->when(! $canManageSystemTags, fn ($q) => $q->assignableByManager())
             ->orderBy('name')
             ->get();
 
@@ -319,6 +449,7 @@ class StaffProvisioningController extends Controller
             'employee',
             'departments',
             'tags',
+            'canManageSystemTags',
             'managers',
             'allowedRoles',
             'roleHierarchyGuide',
@@ -337,7 +468,7 @@ class StaffProvisioningController extends Controller
         $this->ensureActorOutranksTarget($actor, $employee);
         $validated = $request->validated();
 
-        DB::transaction(function () use ($employee, $validated): void {
+        DB::transaction(function () use ($actor, $employee, $validated): void {
             $status = $validated['status'] ?? $employee->status ?? 'active';
 
             if ($employee->user) {
@@ -365,7 +496,30 @@ class StaffProvisioningController extends Controller
                 'status' => $status,
             ]);
 
-            $employee->tags()->sync($validated['tags'] ?? []);
+            $submittedTagIds = array_values(array_unique(array_map('intval', $validated['tags'] ?? [])));
+
+            if ($actor->isAdminOrAbove()) {
+                $employee->tags()->sync($submittedTagIds);
+            } else {
+                $existingRestrictedTagIds = $employee->tags()
+                    ->withoutGlobalScopes()
+                    ->restrictedSystem()
+                    ->pluck('tags.id')
+                    ->map(static fn ($id): int => (int) $id)
+                    ->all();
+
+                $allowedAssignableTagIds = $submittedTagIds === []
+                    ? []
+                    : Tag::withoutGlobalScopes()
+                        ->where('company_id', $employee->company_id)
+                        ->whereIn('id', $submittedTagIds)
+                        ->assignableByManager()
+                        ->pluck('id')
+                        ->map(static fn ($id): int => (int) $id)
+                        ->all();
+
+                $employee->tags()->sync(array_values(array_unique(array_merge($existingRestrictedTagIds, $allowedAssignableTagIds))));
+            }
         });
 
         return redirect()

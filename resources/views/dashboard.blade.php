@@ -22,6 +22,9 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
                     </svg>
                     <span>{{ __('dashboard.btn_view_today_schedule') }}</span>
+                    @if (($todaySchedules ?? collect())->isNotEmpty())
+                        <span class="inline-flex items-center justify-center rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] font-bold leading-none">{{ $todaySchedules->count() }}</span>
+                    @endif
                 </button>
 
                 @if ($user->isSupervisorOrManager())
@@ -88,6 +91,12 @@
                          i18n: {
                              earlyRemaining: {{ Js::from(__('attendance.early_clockout_remaining', ['remaining' => ':remaining'])) }},
                              gpsLocating: {{ Js::from(__('dashboard.gps_detecting')) }},
+                             gpsChecking: {{ Js::from(__('attendance.gps_verifying_location')) }},
+                             gpsVerifyingShort: {{ Js::from(__('attendance.gps_verifying_short')) }},
+                             gpsLockedShort: {{ Js::from(__('attendance.gps_locked_wait_short')) }},
+                             gpsUnsupported: {{ Js::from(__('attendance.err_gps_unsupported')) }},
+                             gpsRequired: {{ Js::from(__('attendance.err_gps_required_for_action')) }},
+                             gpsPermissionDeniedGuide: {{ Js::from(__('attendance.gps_permission_denied_guide')) }},
                              gpsDenied: {{ Js::from(__('attendance.err_gps_permission_denied')) }},
                              errInsecureContext: {{ Js::from(__('attendance.err_insecure_context')) }},
                              errGpsPermissionDenied: {{ Js::from(__('attendance.err_gps_permission_denied')) }},
@@ -140,19 +149,23 @@
                 </div>
 
                 <!-- Banner Diagnostik Error GPS Laptop/Browser (HTTPS / Permission / Network Timeout) -->
-                <div x-show="gpsErrorMessage !== ''"
+                <div x-show="isGpsFailed && gpsErrorMessage !== ''"
                      x-cloak
                      x-transition
-                     :class="gpsErrorType === 'INSECURE_CONTEXT'
+                     role="alert"
+                     :class="gpsErrorType === 'INSECURE_CONTEXT' || gpsState === 'denied' || gpsState === 'unsupported'
                          ? 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300'
                          : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'"
                      class="rounded-xl border px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2.5">
                     <div class="flex items-start gap-2 min-w-0 flex-1">
-                        <svg class="w-4 h-4 shrink-0 mt-0.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                        <svg class="w-4 h-4 shrink-0 mt-0.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
                         </svg>
-                        <div class="space-y-0.5">
+                        <div class="space-y-1">
                             <p class="font-semibold" x-text="gpsErrorMessage"></p>
+                            <p x-show="gpsState === 'denied' || gpsPermissionState === 'denied'" x-cloak class="text-2xs opacity-90 leading-relaxed">
+                                {{ __('attendance.gps_permission_denied_guide') }}
+                            </p>
                             @if (! app()->isProduction())
                                 <p x-show="gpsErrorType === 'INSECURE_CONTEXT'" class="text-2xs opacity-85 font-mono">
                                     {{ __('attendance.tip_dev_local') }}
@@ -163,9 +176,10 @@
 
                     <div class="flex flex-wrap items-center gap-1.5 shrink-0">
                         <button type="button"
-                                @click="detectLocation()"
-                                class="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 text-2xs font-bold text-ink border border-line hover:bg-surface-muted transition cursor-pointer">
-                            <svg class="w-3.5 h-3.5 text-accent" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                @click="retryGps()"
+                                :disabled="isGpsChecking"
+                                class="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 text-2xs font-bold text-ink border border-line hover:bg-surface-muted transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                            <svg class="w-3.5 h-3.5 text-accent" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
                             </svg>
                             <span>{{ __('attendance.btn_retry_gps') }}</span>
@@ -207,7 +221,7 @@
                         @endif
 
                         <!-- Pill Radius GPS Dinamis -->
-                        <span x-show="distanceMeters !== null && isInsideGeofence"
+                        <span x-show="isGpsVerified && isInsideGeofence"
                               x-cloak
                               class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                             <span class="h-2 w-2 rounded-full bg-emerald-500 shrink-0"></span>
@@ -215,7 +229,7 @@
                             <span class="font-mono text-2xs opacity-80" x-text="'(' + distanceMeters + 'm)'"></span>
                         </span>
 
-                        <span x-show="distanceMeters !== null && !isInsideGeofence"
+                        <span x-show="isGpsVerified && !isInsideGeofence"
                               x-cloak
                               class="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 px-3 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
                             <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -225,12 +239,24 @@
                             <span class="font-mono text-2xs opacity-80" x-text="'(' + distanceMeters + 'm)'"></span>
                         </span>
 
+                        <span x-show="isGpsChecking"
+                              class="inline-flex items-center gap-1.5 rounded-full bg-surface-muted border border-line px-3 py-1 text-xs font-medium text-ink-muted">
+                            <svg class="w-3.5 h-3.5 animate-spin text-accent shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4Z"></path>
+                            </svg>
+                            <span>{{ __('attendance.gps_verifying_location') }}</span>
+                        </span>
+
                         <button type="button"
-                                x-show="distanceMeters === null"
-                                @click="detectLocation()"
-                                class="inline-flex items-center gap-1.5 rounded-full bg-surface-muted border border-line px-3 py-1 text-xs font-medium text-ink-muted hover:text-ink cursor-pointer transition">
-                            <span class="h-1.5 w-1.5 rounded-full bg-amber-500 animate-ping"></span>
-                            <span x-text="gpsStatusText">{{ __('dashboard.gps_detecting') }}</span>
+                                x-show="isGpsFailed"
+                                x-cloak
+                                @click="retryGps()"
+                                class="inline-flex items-center gap-1.5 rounded-full bg-red-500/10 border border-red-500/30 px-3 py-1 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-500/15 cursor-pointer transition">
+                            <svg class="w-3.5 h-3.5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+                            </svg>
+                            <span>{{ __('attendance.btn_retry_gps') }}</span>
                         </button>
 
                         <!-- Badge Provisional DP (Jika Hari Libur Nasional / Tanggal Merah) -->
@@ -291,25 +317,29 @@
                             </div>
 
                             <button type="button"
-                                    x-show="distanceMeters === null || isInsideGeofence"
+                                    x-show="!isGpsVerified || isInsideGeofence"
                                     @click="startClockIn()"
-                                    @if ($isClockInBlockedByUnscheduledPolicy ?? false) disabled @endif
-                                    :disabled="submitting || !isOnline || isClockInBlockedByUnscheduledPolicy"
+                                    disabled
+                                    :disabled="isClockInLocked"
                                     class="bg-accent hover:opacity-95 text-white w-full py-4 px-6 text-base sm:text-lg font-bold rounded-2xl shadow-md transition-all active:scale-[0.99] flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                                <svg class="w-6 h-6 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <svg x-show="isGpsChecking" class="w-5 h-5 shrink-0 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4Z"></path>
+                                </svg>
+                                <svg x-show="!isGpsChecking" x-cloak class="w-6 h-6 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9" />
                                 </svg>
-                                <span>{{ __('dashboard.clock_in_now') }}</span>
+                                <span x-text="isGpsChecking ? i18n.gpsVerifyingShort : '{{ __('dashboard.clock_in_now') }}'">{{ __('dashboard.clock_in_now') }}</span>
                             </button>
 
                             <button type="button"
-                                    x-show="distanceMeters !== null && !isInsideGeofence"
+                                    x-show="isGpsVerified && !isInsideGeofence"
                                     x-cloak
                                     @click="openOutsideModal()"
-                                    @if ($isClockInBlockedByUnscheduledPolicy ?? false) disabled @endif
-                                    :disabled="submitting || !isOnline || isClockInBlockedByUnscheduledPolicy"
+                                    disabled
+                                    :disabled="isClockInLocked"
                                     class="bg-accent hover:opacity-95 text-white w-full py-4 px-6 text-base sm:text-lg font-bold rounded-2xl shadow-md transition-all active:scale-[0.99] flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                                <svg class="w-6 h-6 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <svg class="w-6 h-6 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM18.75 10.5h.008v.008h-.008V10.5Z" />
                                 </svg>
@@ -318,25 +348,29 @@
                         @elseif (! isset($todayAttendance) || ! $todayAttendance)
                             {{-- Kondisi 1: Belum Presensi Masuk --}}
                             <button type="button"
-                                    x-show="distanceMeters === null || isInsideGeofence"
+                                    x-show="!isGpsVerified || isInsideGeofence"
                                     @click="startClockIn()"
-                                    @if ($isClockInBlockedByUnscheduledPolicy ?? false) disabled @endif
-                                    :disabled="submitting || !isOnline || isClockInBlockedByUnscheduledPolicy"
+                                    disabled
+                                    :disabled="isClockInLocked"
                                     class="bg-accent hover:opacity-95 text-white w-full py-4 px-6 text-base sm:text-lg font-bold rounded-2xl shadow-md transition-all active:scale-[0.99] flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                                <svg class="w-6 h-6 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <svg x-show="isGpsChecking" class="w-5 h-5 shrink-0 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4Z"></path>
+                                </svg>
+                                <svg x-show="!isGpsChecking" x-cloak class="w-6 h-6 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9" />
                                 </svg>
-                                <span>{{ __('dashboard.clock_in_now') }}</span>
+                                <span x-text="isGpsChecking ? i18n.gpsVerifyingShort : '{{ __('dashboard.clock_in_now') }}'">{{ __('dashboard.clock_in_now') }}</span>
                             </button>
 
                             <button type="button"
-                                    x-show="distanceMeters !== null && !isInsideGeofence"
+                                    x-show="isGpsVerified && !isInsideGeofence"
                                     x-cloak
                                     @click="openOutsideModal()"
-                                    @if ($isClockInBlockedByUnscheduledPolicy ?? false) disabled @endif
-                                    :disabled="submitting || !isOnline || isClockInBlockedByUnscheduledPolicy"
+                                    disabled
+                                    :disabled="isClockInLocked"
                                     class="bg-accent hover:opacity-95 text-white w-full py-4 px-6 text-base sm:text-lg font-bold rounded-2xl shadow-md transition-all active:scale-[0.99] flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                                <svg class="w-6 h-6 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <svg class="w-6 h-6 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM18.75 10.5h.008v.008h-.008V10.5Z" />
                                 </svg>
@@ -383,12 +417,17 @@
 
                             <button type="button"
                                     @click="startClockOut()"
-                                    :disabled="submitting || !isOnline"
+                                    disabled
+                                    :disabled="isClockOutLocked"
                                     class="bg-surface-raised border-2 border-line hover:bg-surface-muted text-ink dark:text-zinc-100 w-full py-4 px-6 text-base sm:text-lg font-bold rounded-2xl shadow-md transition-all active:scale-[0.99] flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                                <svg class="w-6 h-6 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <svg x-show="isGpsChecking" class="w-5 h-5 shrink-0 animate-spin text-accent" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4Z"></path>
+                                </svg>
+                                <svg x-show="!isGpsChecking" x-cloak class="w-6 h-6 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 9V5.25A2.25 2.25 0 0 1 10.5 3h6a2.25 2.25 0 0 1 2.25 2.25v13.5A2.25 2.25 0 0 1 16.5 21h-6a2.25 2.25 0 0 1-2.25-2.25V15m-3 0-3-3m0 0 3-3m-3 3H15" />
                                 </svg>
-                                <span>{{ __('dashboard.clock_out_now') }}</span>
+                                <span x-text="isGpsChecking ? i18n.gpsVerifyingShort : '{{ __('dashboard.clock_out_now') }}'">{{ __('dashboard.clock_out_now') }}</span>
                             </button>
                         @else
                             {{-- Kondisi 3: Sudah Clock-Out --}}
@@ -402,6 +441,21 @@
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
                                 </svg>
                                 <span>{{ __('dashboard.today_completed', ['in' => $clockInTimeStr, 'out' => $clockOutTimeStr, 'hours' => $workHours]) }}</span>
+                            </div>
+                        @endif
+
+                        @if ($isWaitingNextSession || ! isset($todayAttendance) || ! $todayAttendance || (! $todayAttendance->clock_out_at && ! $isClosedWithoutClockOut))
+                            <div x-show="isGpsChecking || isGpsFailed"
+                                 x-cloak
+                                 class="rounded-xl border border-line bg-surface-muted px-3 py-2 text-2xs text-ink-muted flex items-center justify-between gap-2">
+                                <span x-text="isGpsChecking ? i18n.gpsChecking : i18n.gpsLockedShort">{{ __('attendance.gps_locked_wait_short') }}</span>
+                                <button type="button"
+                                        x-show="isGpsFailed"
+                                        x-cloak
+                                        @click="retryGps()"
+                                        class="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 text-2xs font-bold text-ink border border-line hover:bg-surface-raised transition cursor-pointer shrink-0">
+                                    {{ __('attendance.btn_retry_gps') }}
+                                </button>
                             </div>
                         @endif
                     </div>
@@ -554,8 +608,8 @@
                             </button>
 
                             <button type="submit"
-                                    :disabled="submitting || !selfieInFile || !isOnline"
-                                    class="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-95 disabled:opacity-50 transition cursor-pointer">
+                                    :disabled="submitting || !selfieInFile || !isOnline || !isGpsVerified"
+                                    class="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer">
                                 <span x-text="submitting ? '{{ __('attendance.compressing_uploading') }}' : '{{ __('attendance.btn_submit_clock_in') }}'"></span>
                             </button>
                         </div>
@@ -712,34 +766,12 @@
                             </button>
 
                             <button type="submit"
-                                    :disabled="submitting || !selfieOutFile || !isOnline"
-                                    class="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-95 disabled:opacity-50 transition cursor-pointer">
+                                    :disabled="submitting || !selfieOutFile || !isOnline || !isGpsVerified"
+                                    class="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer">
                                 <span x-text="submitting ? '{{ __('attendance.compressing_uploading') }}' : '{{ __('attendance.btn_submit_clock_out') }}'"></span>
                             </button>
                         </div>
                     </form>
-                </x-ui.modal>
-
-                <!-- Modal Peringatan GPS Ditolak Saat Clock-Out (Fail-Safe) -->
-                <x-ui.modal name="clock-out-gps-warning-modal" :title="__('attendance.modal_clock_out_gps_warning_title')" maxWidth="md">
-                    <div class="space-y-4">
-                        <div class="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-300 space-y-1">
-                            <p class="font-semibold">{{ __('attendance.modal_clock_out_gps_warning_desc') }}</p>
-                            <p x-show="gpsErrorMessage !== ''" x-cloak x-text="gpsErrorMessage" class="text-2xs opacity-90"></p>
-                        </div>
-                        <div class="pt-2 flex flex-wrap items-center justify-end gap-2">
-                            <button type="button"
-                                    @click="$dispatch('close-modal', 'clock-out-gps-warning-modal'); detectLocation()"
-                                    class="rounded-xl border border-line bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-surface-muted transition cursor-pointer">
-                                {{ __('attendance.btn_retry_gps') }}
-                            </button>
-                            <button type="button"
-                                    @click="$dispatch('close-modal', 'clock-out-gps-warning-modal'); submitSelfieAttendance('clock-out', true)"
-                                    class="rounded-xl bg-amber-600 hover:bg-amber-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition cursor-pointer">
-                                {{ __('attendance.btn_proceed_clock_out_pending') }}
-                            </button>
-                        </div>
-                    </div>
                 </x-ui.modal>
 
                 <!-- Modal Formulir Presensi Dinas Luar (Kamera Langsung Terkunci) -->
@@ -748,13 +780,13 @@
                         <div x-show="gpsErrorMessage !== ''"
                              x-cloak
                              role="alert"
-                             :class="gpsErrorType === 'INSECURE_CONTEXT'
+                             :class="gpsErrorType === 'INSECURE_CONTEXT' || gpsState === 'denied' || gpsState === 'unsupported'
                                  ? 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300'
                                  : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'"
                              class="rounded-xl border px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
                             <span class="font-medium flex-1 min-w-0" x-text="gpsErrorMessage"></span>
                             <button type="button"
-                                    @click="detectLocation()"
+                                    @click="retryGps()"
                                     class="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 text-2xs font-bold text-ink border border-line hover:bg-surface-muted transition cursor-pointer shrink-0">
                                 {{ __('attendance.btn_retry_gps') }}
                             </button>
@@ -908,8 +940,8 @@
                             </button>
 
                             <button type="submit"
-                                    :disabled="submittingOutside || !isOnline"
-                                    class="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-95 disabled:opacity-50 transition cursor-pointer">
+                                    :disabled="submittingOutside || !isOnline || !isGpsVerified"
+                                    class="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer">
                                 <span x-text="submittingOutside ? '{{ __('attendance.compressing_uploading') }}' : '{{ __('attendance.btn_outside_attendance') }}'"></span>
                             </button>
                         </div>
@@ -935,14 +967,39 @@
                         earlyRemainingText: '',
 
                         currentTimeDisplay: '--:--',
-                        gpsState: 'locating',
-                        gpsStatusText: config.i18n.gpsLocating,
+                        gpsState: 'checking',
+                        gpsPermissionState: 'prompt',
+                        gpsPermissionStatusObj: null,
+                        gpsStatusText: config.i18n.gpsChecking,
                         gpsErrorType: '',
                         gpsErrorMessage: '',
                         userLat: null,
                         userLon: null,
                         distanceMeters: null,
-                        isInsideGeofence: true,
+                        isInsideGeofence: false,
+
+                        get isGpsChecking() {
+                            return this.gpsState === 'checking';
+                        },
+
+                        get isGpsVerified() {
+                            return this.gpsState === 'verified'
+                                && this.userLat !== null
+                                && this.userLon !== null
+                                && this.distanceMeters !== null;
+                        },
+
+                        get isGpsFailed() {
+                            return ['denied', 'error', 'unsupported'].includes(this.gpsState);
+                        },
+
+                        get isClockInLocked() {
+                            return !this.isGpsVerified || this.submitting || !this.isOnline || this.isClockInBlockedByUnscheduledPolicy;
+                        },
+
+                        get isClockOutLocked() {
+                            return !this.isGpsVerified || this.submitting || !this.isOnline;
+                        },
 
                         submitting: false,
                         isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
@@ -974,7 +1031,42 @@
                             window.addEventListener('close-modal', () => this.stopCamera());
                             this.updateClock();
                             setInterval(() => this.updateClock(), 10000);
+                            this.initGeolocationPermissionMonitor();
                             this.detectLocation();
+                        },
+
+                        initGeolocationPermissionMonitor() {
+                            if (typeof navigator === 'undefined' || !navigator.permissions || typeof navigator.permissions.query !== 'function') {
+                                this.gpsPermissionState = 'unsupported';
+                                return Promise.resolve('unsupported');
+                            }
+
+                            return navigator.permissions.query({ name: 'geolocation' })
+                                .then((permissionStatus) => {
+                                    this.gpsPermissionStatusObj = permissionStatus;
+                                    this.gpsPermissionState = permissionStatus.state || 'prompt';
+
+                                    permissionStatus.onchange = () => {
+                                        this.gpsPermissionState = permissionStatus.state || 'prompt';
+                                        if (permissionStatus.state === 'granted') {
+                                            this.retryGps();
+                                        } else if (permissionStatus.state === 'denied') {
+                                            this.gpsState = 'denied';
+                                            this.userLat = null;
+                                            this.userLon = null;
+                                            this.distanceMeters = null;
+                                            this.isInsideGeofence = false;
+                                            this.gpsErrorType = 'PERMISSION_DENIED';
+                                            this.gpsErrorMessage = this.i18n.errGpsPermissionDenied;
+                                        }
+                                    };
+
+                                    return this.gpsPermissionState;
+                                })
+                                .catch(() => {
+                                    this.gpsPermissionState = 'unsupported';
+                                    return 'unsupported';
+                                });
                         },
 
                         getVideoElement(context) {
@@ -1146,54 +1238,66 @@
                                     });
                                 }
 
-                                if (!navigator.geolocation) {
+                                if (typeof navigator === 'undefined' || !navigator.geolocation) {
                                     return reject({
                                         code: 'NOT_SUPPORTED',
-                                        message: this.i18n.errGpsUnavailable
+                                        message: this.i18n.gpsUnsupported
                                     });
                                 }
 
-                                // Upaya 1: Coba High Accuracy (Satelit / Mobile GPS)
+                                // Upaya 1: Coba High Accuracy (Satelit / Mobile GPS) tanpa cache lama
                                 navigator.geolocation.getCurrentPosition(
                                     (pos) => resolve(pos),
                                     (err) => {
+                                        if (err && err.code === 1) {
+                                            return reject(err);
+                                        }
                                         console.warn('High-accuracy GPS timeout/gagal, beralih ke Network Location fallback...', err);
-                                        // Upaya 2 (Fallback untuk Laptop): Standard Accuracy dengan timeout lebih toleran
+                                        // Upaya 2 (Fallback untuk Laptop): Standard Accuracy segar tanpa maximumAge cached
                                         navigator.geolocation.getCurrentPosition(
                                             (fallbackPos) => resolve(fallbackPos),
                                             (finalErr) => reject(finalErr),
-                                            { enableHighAccuracy: false, timeout: 20000, maximumAge: 60000 }
+                                            { enableHighAccuracy: false, timeout: 15000, maximumAge: 0 }
                                         );
                                     },
-                                    { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+                                    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
                                 );
                             });
                         },
 
                         mapGeolocationError(err) {
                             if (!err) {
+                                this.gpsState = 'error';
                                 this.gpsErrorType = 'POSITION_UNAVAILABLE';
                                 this.gpsErrorMessage = this.i18n.errGpsUnavailable;
                                 return;
                             }
 
                             if (err.code === 'INSECURE_CONTEXT') {
+                                this.gpsState = 'unsupported';
                                 this.gpsErrorType = 'INSECURE_CONTEXT';
                                 this.gpsErrorMessage = this.i18n.errInsecureContext;
+                            } else if (err.code === 'NOT_SUPPORTED') {
+                                this.gpsState = 'unsupported';
+                                this.gpsErrorType = 'NOT_SUPPORTED';
+                                this.gpsErrorMessage = this.i18n.gpsUnsupported;
                             } else if (err.code === 1) {
+                                this.gpsState = 'denied';
                                 this.gpsErrorType = 'PERMISSION_DENIED';
                                 this.gpsErrorMessage = this.i18n.errGpsPermissionDenied;
                             } else if (err.code === 3) {
+                                this.gpsState = 'error';
                                 this.gpsErrorType = 'TIMEOUT';
                                 this.gpsErrorMessage = this.i18n.errGpsTimeout;
                             } else {
+                                this.gpsState = 'error';
                                 this.gpsErrorType = 'POSITION_UNAVAILABLE';
                                 this.gpsErrorMessage = this.i18n.errGpsUnavailable;
                             }
                         },
 
                         simulateCoordinates(lat, lon) {
-                            this.gpsState = 'locked';
+                            this.gpsState = 'verified';
                             this.gpsErrorType = '';
                             this.gpsErrorMessage = '';
                             this.userLat = Number(lat);
@@ -1207,15 +1311,33 @@
                             this.isInsideGeofence = this.distanceMeters <= this.radiusLimit;
                         },
 
+                        retryGps() {
+                            this.feedbackMessage = '';
+                            this.detectLocation();
+                        },
+
                         detectLocation(callback = null) {
-                            this.gpsState = 'locating';
-                            this.gpsStatusText = this.i18n.gpsLocating;
+                            this.gpsState = 'checking';
+                            this.gpsStatusText = this.i18n.gpsChecking;
+                            this.userLat = null;
+                            this.userLon = null;
+                            this.distanceMeters = null;
+                            this.isInsideGeofence = false;
                             this.gpsErrorType = '';
                             this.gpsErrorMessage = '';
 
+                            if (typeof navigator !== 'undefined' && navigator.permissions && typeof navigator.permissions.query === 'function') {
+                                navigator.permissions.query({ name: 'geolocation' })
+                                    .then((permissionStatus) => {
+                                        this.gpsPermissionState = permissionStatus.state || 'prompt';
+                                    })
+                                    .catch(() => {});
+                            }
+
                             this.getPreciseLocation()
                                 .then((position) => {
-                                    this.gpsState = 'locked';
+                                    this.gpsState = 'verified';
+                                    this.gpsPermissionState = 'granted';
                                     this.userLat = position.coords.latitude;
                                     this.userLon = position.coords.longitude;
                                     this.distanceMeters = this.calculateHaversine(
@@ -1228,7 +1350,10 @@
                                     if (callback) callback(true);
                                 })
                                 .catch((err) => {
-                                    this.gpsState = 'denied';
+                                    this.userLat = null;
+                                    this.userLon = null;
+                                    this.distanceMeters = null;
+                                    this.isInsideGeofence = false;
                                     this.mapGeolocationError(err);
                                     this.gpsStatusText = this.i18n.btnRetryGps || this.i18n.errGpsGeneric;
                                     if (callback) callback(false);
@@ -1244,6 +1369,11 @@
                             if (!this.isOnline || !navigator.onLine) {
                                 this.feedbackSuccess = false;
                                 this.feedbackMessage = this.i18n.offlineAttendanceWarning;
+                                return;
+                            }
+                            if (!this.isGpsVerified) {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsRequired;
                                 return;
                             }
                             this.feedbackMessage = '';
@@ -1364,6 +1494,11 @@
                                 this.feedbackMessage = this.i18n.offlineAttendanceWarning;
                                 return;
                             }
+                            if (!this.isGpsVerified) {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsRequired;
+                                return;
+                            }
                             if (!this.selfieFile) {
                                 this.feedbackSuccess = false;
                                 this.feedbackMessage = this.i18n.selfieRequired;
@@ -1381,8 +1516,8 @@
                             }
 
                             const formData = new FormData();
-                            formData.append('latitude', this.userLat ?? 0);
-                            formData.append('longitude', this.userLon ?? 0);
+                            formData.append('latitude', this.userLat);
+                            formData.append('longitude', this.userLon);
                             formData.append('outside_category', this.outsideCategory);
                             formData.append('outside_location_name', this.outsideLocationName);
                             formData.append('notes', this.outsideNotes);
@@ -1444,7 +1579,12 @@
                                 this.feedbackMessage = this.i18n.offlineAttendanceWarning;
                                 return;
                             }
-                            if (this.distanceMeters !== null && !this.isInsideGeofence) {
+                            if (!this.isGpsVerified) {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsRequired;
+                                return;
+                            }
+                            if (!this.isInsideGeofence) {
                                 this.openOutsideModal();
                                 return;
                             }
@@ -1461,15 +1601,17 @@
                         },
 
                         openClockOutSelfieModal() {
+                            if (!this.isGpsVerified) {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsRequired;
+                                return;
+                            }
                             this.selfieOutFile = null;
                             this.clockOutNotes = '';
                             this.feedbackMessage = '';
                             if (this.selfieOutPreviewUrl) {
                                 URL.revokeObjectURL(this.selfieOutPreviewUrl);
                                 this.selfieOutPreviewUrl = null;
-                            }
-                            if (this.gpsState !== 'locked' || this.userLat === null || this.userLon === null) {
-                                this.detectLocation();
                             }
                             window.dispatchEvent(new CustomEvent('open-modal', { detail: 'clock-out-selfie-modal' }));
                             if (this.cameraSupported) {
@@ -1481,6 +1623,11 @@
                             if (!this.isOnline || !navigator.onLine) {
                                 this.feedbackSuccess = false;
                                 this.feedbackMessage = this.i18n.offlineAttendanceWarning;
+                                return;
+                            }
+                            if (!this.isGpsVerified) {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsRequired;
                                 return;
                             }
                             if (this.isEarlyClockOut()) {
@@ -1513,10 +1660,15 @@
                             this.stopCamera();
                         },
 
-                        async submitSelfieAttendance(action, allowGpsFallback = false) {
+                        async submitSelfieAttendance(action) {
                             if (!this.isOnline || !navigator.onLine) {
                                 this.feedbackSuccess = false;
                                 this.feedbackMessage = this.i18n.offlineAttendanceWarning;
+                                return;
+                            }
+                            if (!this.isGpsVerified) {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsRequired;
                                 return;
                             }
                             const file = action === 'clock-in' ? this.selfieInFile : this.selfieOutFile;
@@ -1526,100 +1678,66 @@
                                 return;
                             }
 
+                            if (action === 'clock-in' && !this.isInsideGeofence) {
+                                window.dispatchEvent(new CustomEvent('close-modal', { detail: 'clock-in-selfie-modal' }));
+                                this.openOutsideModal();
+                                return;
+                            }
+
                             this.submitting = true;
                             this.feedbackMessage = '';
 
-                            const executeRequest = async (ok) => {
-                                const hasCoords = ok && this.userLat !== null && this.userLon !== null;
+                            let uploadFile = file;
+                            try {
+                                uploadFile = await this.compressImageClientSide(file);
+                            } catch (e) {
+                                console.warn('Client-side compression fallback:', e);
+                            }
 
-                                if (!hasCoords) {
-                                    if (action === 'clock-out' && allowGpsFallback) {
-                                        // Fail-safe: izinkan Clock-Out tanpa koordinat -> status pending_verification di backend
-                                    } else if (action === 'clock-out') {
-                                        this.submitting = false;
-                                        this.feedbackSuccess = false;
-                                        this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsDenied;
-                                        window.dispatchEvent(new CustomEvent('open-modal', { detail: 'clock-out-gps-warning-modal' }));
-                                        return;
-                                    } else {
-                                        this.submitting = false;
-                                        this.feedbackSuccess = false;
-                                        this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsDenied;
-                                        return;
-                                    }
+                            const targetUrl = action === 'clock-in' ? this.clockInUrl : this.clockOutUrl;
+                            const formData = new FormData();
+                            formData.append('latitude', this.userLat);
+                            formData.append('longitude', this.userLon);
+                            formData.append('photo', uploadFile);
+                            if (action === 'clock-out' && this.clockOutNotes && this.clockOutNotes.trim() !== '') {
+                                formData.append('notes', this.clockOutNotes.trim());
+                            }
+
+                            try {
+                                const response = await this.fetchWithTimeout(targetUrl, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Accept': 'application/json',
+                                        'X-Requested-With': 'XMLHttpRequest',
+                                        'X-CSRF-TOKEN': this.csrfToken || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
+                                    },
+                                    body: formData,
+                                }, 30000);
+
+                                const result = await this.parseServerResponse(response);
+
+                                if (typeof result.distance === 'number') {
+                                    this.distanceMeters = result.distance;
+                                    this.isInsideGeofence = !result.is_outside;
                                 }
 
-                                if (action === 'clock-in' && !this.isInsideGeofence) {
-                                    this.submitting = false;
-                                    window.dispatchEvent(new CustomEvent('close-modal', { detail: 'clock-in-selfie-modal' }));
-                                    this.openOutsideModal();
-                                    return;
-                                }
-
-                                let uploadFile = file;
-                                try {
-                                    uploadFile = await this.compressImageClientSide(file);
-                                } catch (e) {
-                                    console.warn('Client-side compression fallback:', e);
-                                }
-
-                                const targetUrl = action === 'clock-in' ? this.clockInUrl : this.clockOutUrl;
-                                const formData = new FormData();
-                                if (hasCoords) {
-                                    formData.append('latitude', this.userLat);
-                                    formData.append('longitude', this.userLon);
+                                if (response.ok && result.success) {
+                                    this.feedbackSuccess = true;
+                                    this.feedbackMessage = result.message;
+                                    const modalToClose = action === 'clock-in' ? 'clock-in-selfie-modal' : 'clock-out-selfie-modal';
+                                    window.dispatchEvent(new CustomEvent('close-modal', { detail: modalToClose }));
+                                    setTimeout(() => window.location.reload(), 500);
                                 } else {
-                                    formData.append('gps_denied', '1');
-                                }
-                                formData.append('photo', uploadFile);
-                                if (action === 'clock-out' && this.clockOutNotes && this.clockOutNotes.trim() !== '') {
-                                    formData.append('notes', this.clockOutNotes.trim());
-                                }
-
-                                try {
-                                    const response = await this.fetchWithTimeout(targetUrl, {
-                                        method: 'POST',
-                                        headers: {
-                                            'Accept': 'application/json',
-                                            'X-Requested-With': 'XMLHttpRequest',
-                                            'X-CSRF-TOKEN': this.csrfToken || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
-                                        },
-                                        body: formData,
-                                    }, 30000);
-
-                                    const result = await this.parseServerResponse(response);
-
-                                    if (typeof result.distance === 'number') {
-                                        this.distanceMeters = result.distance;
-                                        this.isInsideGeofence = !result.is_outside;
-                                    }
-
-                                    if (response.ok && result.success) {
-                                        this.feedbackSuccess = true;
-                                        this.feedbackMessage = result.message;
-                                        const modalToClose = action === 'clock-in' ? 'clock-in-selfie-modal' : 'clock-out-selfie-modal';
-                                        window.dispatchEvent(new CustomEvent('close-modal', { detail: modalToClose }));
-                                        setTimeout(() => window.location.reload(), 500);
-                                    } else {
-                                        this.feedbackSuccess = false;
-                                        this.feedbackMessage = result.message || this.i18n.errValidation;
-                                        this.submitting = false;
-                                    }
-                                } catch (error) {
                                     this.feedbackSuccess = false;
-                                    this.feedbackMessage = (error && error.name === 'AbortError')
-                                        ? this.i18n.errUploadTimeout
-                                        : this.i18n.errNetwork;
+                                    this.feedbackMessage = result.message || this.i18n.errValidation;
                                     this.submitting = false;
                                 }
-                            };
-
-                            if (allowGpsFallback) {
-                                executeRequest(this.gpsState === 'locked' && this.userLat !== null && this.userLon !== null);
-                            } else if (this.gpsState === 'locked' && this.userLat !== null && this.userLon !== null) {
-                                executeRequest(true);
-                            } else {
-                                this.detectLocation(executeRequest);
+                            } catch (error) {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = (error && error.name === 'AbortError')
+                                    ? this.i18n.errUploadTimeout
+                                    : this.i18n.errNetwork;
+                                this.submitting = false;
                             }
                         },
 
@@ -2070,14 +2188,20 @@
                                         $staffName = $emp?->user?->name ?? '-';
                                         $staffPos = $emp?->position ?? '-';
                                         $staffAvatar = $emp?->user?->avatar_src;
+                                        $orderedSchedules = $empSchedules->sortBy(function ($schedule): string {
+                                            $prefix = (bool) $schedule->getAttribute('is_overnight_from_yesterday') ? '0_' : '1_';
+
+                                            return $prefix . $schedule->getEffectiveStartTime();
+                                        })->values();
+                                        $isMultiTrack = $orderedSchedules->count() > 1;
                                         // Badge MOD hanya untuk shift bertipe MOD pada hari berjalan (bukan tag profil statis).
-                                        $hasMod = $empSchedules->contains(fn ($schedule) => ! $schedule->isOff()
+                                        $hasMod = $orderedSchedules->contains(fn ($schedule) => ! $schedule->isOff()
                                             && $schedule->shift !== null
                                             && ($schedule->shift->code === 'MOD' || ($schedule->shift->is_mod ?? false)));
                                     @endphp
-                                    <div class="flex items-center hover:bg-surface-muted/20 transition-colors">
+                                    <div class="flex items-stretch hover:bg-surface-muted/20 transition-colors">
                                         <!-- Kolom Kiri Staf (Sticky Left) -->
-                                        <div class="sticky left-0 z-20 w-36 sm:w-48 shrink-0 bg-surface border-r border-line shadow-[2px_0_6px_-2px_rgba(0,0,0,0.08)] px-2.5 sm:px-3 h-10 sm:h-12 flex items-center gap-2 border-b border-line/40">
+                                        <div class="sticky left-0 z-20 w-36 sm:w-48 shrink-0 bg-surface border-r border-line shadow-[2px_0_6px_-2px_rgba(0,0,0,0.08)] px-2.5 sm:px-3 min-h-10 sm:min-h-12 flex items-center gap-2 border-b border-line/40">
                                             @if ($staffAvatar)
                                                 <img src="{{ $staffAvatar }}"
                                                      alt="{{ $staffName }}"
@@ -2103,51 +2227,138 @@
                                         </div>
 
                                         <!-- Kolom Kanan Linimasa 24 Jam -->
-                                        <div class="flex-1 min-w-0 relative h-10 sm:h-12 border-b border-line/40 overflow-hidden">
-                                            <!-- Garis Grid Vertikal Penanda Waktu per 2 Jam (12 Segmen) -->
-                                            <div class="pointer-events-none absolute inset-0 grid grid-cols-12 divide-x divide-line/40 z-0">
-                                                <div></div><div></div><div></div><div></div><div></div><div></div>
-                                                <div></div><div></div><div></div><div></div><div></div><div></div>
-                                            </div>
+                                        @if ($isMultiTrack)
+                                            <div class="flex-1 min-w-0 flex flex-col divide-y divide-line/20 border-b border-line/40">
+                                                @foreach ($orderedSchedules as $sched)
+                                                    @php
+                                                        $isFromYesterday = (bool) $sched->getAttribute('is_overnight_from_yesterday');
+                                                        $originDateFormatted = (string) ($sched->getAttribute('origin_date_formatted') ?: '');
+                                                        $startStr = $sched->getEffectiveStartTime();
+                                                        $endStr = $sched->getEffectiveEndTime();
+                                                        $startShort = $startStr !== '' ? substr($startStr, 0, 5) : '00:00';
+                                                        $endShort = $endStr !== '' ? substr($endStr, 0, 5) : '24:00';
+                                                        if ($isFromYesterday) {
+                                                            $endParts = $endStr !== '' ? explode(':', $endStr) : [0, 0];
+                                                            $endHours = ((int) ($endParts[0] ?? 0)) + (((int) ($endParts[1] ?? 0)) / 60.0);
+                                                            $leftPercent = 0;
+                                                            $widthPercent = $endHours > 0 ? round(($endHours / 24.0) * 100, 2) : 4.17;
+                                                        } else {
+                                                            $startParts = $startStr !== '' ? explode(':', $startStr) : [0, 0];
+                                                            $effectiveStartHour = ((int) ($startParts[0] ?? 0)) + (((int) ($startParts[1] ?? 0)) / 60.0);
+                                                            $durationHours = $sched->isOff() ? 24.0 : $sched->getDurationInHours();
+                                                            $leftPercent = $sched->isOff() ? 0 : round(($effectiveStartHour / 24.0) * 100, 2);
+                                                            $widthPercent = $sched->isOff() ? 100 : round(($durationHours / 24.0) * 100, 2);
+                                                        }
+                                                        $isCrossDay = ! $sched->isOff() && $startStr !== '' && $endStr !== '' && $endStr <= $startStr;
+                                                        $shiftCode = $sched->shift ? $sched->shift->code : 'OFF';
+                                                        $shiftColor = $sched->shift ? $sched->shift->color_badge : '#71717A';
+                                                    @endphp
+                                                    <div class="relative h-10 sm:h-11 overflow-hidden">
+                                                        <div class="pointer-events-none absolute inset-0 grid grid-cols-12 divide-x divide-line/40 z-0">
+                                                            <div></div><div></div><div></div><div></div><div></div><div></div>
+                                                            <div></div><div></div><div></div><div></div><div></div><div></div>
+                                                        </div>
 
-                                            @foreach ($empSchedules as $sched)
-                                                @php
-                                                    $startStr = $sched->getEffectiveStartTime();
-                                                    $endStr = $sched->getEffectiveEndTime();
-                                                    $startShort = $startStr !== '' ? substr($startStr, 0, 5) : '00:00';
-                                                    $endShort = $endStr !== '' ? substr($endStr, 0, 5) : '24:00';
-                                                    $startParts = $startStr !== '' ? explode(':', $startStr) : [0, 0];
-                                                    $effectiveStartHour = ((int) ($startParts[0] ?? 0)) + (((int) ($startParts[1] ?? 0)) / 60.0);
-                                                    $durationHours = $sched->isOff() ? 24.0 : $sched->getDurationInHours();
-                                                    $leftPercent = $sched->isOff() ? 0 : round(($effectiveStartHour / 24.0) * 100, 2);
-                                                    $widthPercent = $sched->isOff() ? 100 : round(($durationHours / 24.0) * 100, 2);
-                                                    $isCrossDay = ! $sched->isOff() && $startStr !== '' && $endStr !== '' && $endStr <= $startStr;
-                                                    $shiftCode = $sched->shift ? $sched->shift->code : 'OFF';
-                                                    $shiftColor = $sched->shift ? $sched->shift->color_badge : '#71717A';
-                                                @endphp
-                                                <div class="absolute top-1 bottom-1 rounded-md px-2 py-0.5 text-white flex items-center justify-between overflow-hidden shadow-2xs z-10 {{ $sched->status === 'draft' ? 'opacity-75 border border-dashed border-amber-400' : 'border border-line-strong/40' }} {{ $isCrossDay ? 'border-r-4 border-r-amber-300 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(255,255,255,0.16)_6px,rgba(255,255,255,0.16)_12px)]' : '' }}"
-                                                     style="background-color: {{ $shiftColor }}; left: {{ $leftPercent }}%; width: {{ $widthPercent }}%;"
-                                                     title="{{ $staffName }} — {{ $shiftCode }} ({{ $startShort }} - {{ $endShort }})">
-                                                    <div class="flex items-center gap-1.5 min-w-0 pr-5">
-                                                        @if ($sched->status === 'draft')
-                                                            <span class="h-1.5 w-1.5 rounded-full bg-amber-300 shrink-0" title="{{ __('roster.status_draft') }}"></span>
-                                                        @endif
-                                                        <span class="text-[11px] font-bold leading-none shrink-0">{{ $shiftCode }}</span>
+                                                        <div class="absolute top-1 bottom-1 rounded-md px-2 py-0.5 text-white flex items-center justify-between overflow-hidden shadow-2xs z-10 {{ $sched->status === 'draft' ? 'opacity-75 border border-dashed border-amber-400' : 'border border-line-strong/40' }} {{ $isFromYesterday ? 'border-l-4 border-l-amber-300 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(255,255,255,0.16)_6px,rgba(255,255,255,0.16)_12px)]' : ($isCrossDay ? 'border-r-4 border-r-amber-300 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(255,255,255,0.16)_6px,rgba(255,255,255,0.16)_12px)]' : '') }}"
+                                                             style="background-color: {{ $shiftColor }}; left: {{ $leftPercent }}%; width: {{ $widthPercent }}%;"
+                                                             data-schedule-id="{{ $sched->id }}"
+                                                             data-overnight-yesterday="{{ $isFromYesterday ? 'true' : 'false' }}"
+                                                             title="{{ $staffName }} — {{ $shiftCode }} ({{ $startShort }} - {{ $endShort }}){{ $isFromYesterday ? ' • ' . __('dashboard.badge_started_yesterday') . ($originDateFormatted !== '' ? ' (' . $originDateFormatted . ')' : '') : '' }}">
+                                                            <div class="flex items-center gap-1.5 min-w-0 pr-5">
+                                                                @if ($sched->status === 'draft')
+                                                                    <span class="h-1.5 w-1.5 rounded-full bg-amber-300 shrink-0" title="{{ __('roster.status_draft') }}"></span>
+                                                                @endif
+                                                                @if ($isFromYesterday)
+                                                                    <span class="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/35 text-amber-200 shrink-0 whitespace-nowrap">
+                                                                        <svg class="w-2.5 h-2.5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                                                            <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z" />
+                                                                        </svg>
+                                                                        <span>{{ __('dashboard.badge_started_yesterday') }}</span>
+                                                                    </span>
+                                                                @endif
+                                                                <span class="text-[11px] font-bold leading-none shrink-0">{{ $shiftCode }}</span>
+                                                                @if (! $sched->isOff())
+                                                                    <span class="text-[10px] font-mono opacity-90 truncate whitespace-nowrap">{{ $startShort }} - {{ $endShort }}</span>
+                                                                @endif
+                                                                @if ($isCrossDay && ! $isFromYesterday)
+                                                                    <span class="text-[8px] font-mono px-1 rounded bg-black/30 text-amber-200 shrink-0">{{ __('roster.cross_day_badge') }}</span>
+                                                                @endif
+                                                            </div>
+                                                            @if (! $sched->isOff())
+                                                                <span class="absolute top-0.5 right-1 text-3xs font-bold opacity-75 dark:opacity-90 leading-none pointer-events-none select-none">
+                                                                    {{ $sched->getDurationInHours() }}h
+                                                                </span>
+                                                            @endif
+                                                        </div>
+                                                    </div>
+                                                @endforeach
+                                            </div>
+                                        @else
+                                            <div class="flex-1 min-w-0 relative h-10 sm:h-12 border-b border-line/40 overflow-hidden">
+                                                <!-- Garis Grid Vertikal Penanda Waktu per 2 Jam (12 Segmen) -->
+                                                <div class="pointer-events-none absolute inset-0 grid grid-cols-12 divide-x divide-line/40 z-0">
+                                                    <div></div><div></div><div></div><div></div><div></div><div></div>
+                                                    <div></div><div></div><div></div><div></div><div></div><div></div>
+                                                </div>
+
+                                                @foreach ($orderedSchedules as $sched)
+                                                    @php
+                                                        $isFromYesterday = (bool) $sched->getAttribute('is_overnight_from_yesterday');
+                                                        $originDateFormatted = (string) ($sched->getAttribute('origin_date_formatted') ?: '');
+                                                        $startStr = $sched->getEffectiveStartTime();
+                                                        $endStr = $sched->getEffectiveEndTime();
+                                                        $startShort = $startStr !== '' ? substr($startStr, 0, 5) : '00:00';
+                                                        $endShort = $endStr !== '' ? substr($endStr, 0, 5) : '24:00';
+                                                        if ($isFromYesterday) {
+                                                            $endParts = $endStr !== '' ? explode(':', $endStr) : [0, 0];
+                                                            $endHours = ((int) ($endParts[0] ?? 0)) + (((int) ($endParts[1] ?? 0)) / 60.0);
+                                                            $leftPercent = 0;
+                                                            $widthPercent = $endHours > 0 ? round(($endHours / 24.0) * 100, 2) : 4.17;
+                                                        } else {
+                                                            $startParts = $startStr !== '' ? explode(':', $startStr) : [0, 0];
+                                                            $effectiveStartHour = ((int) ($startParts[0] ?? 0)) + (((int) ($startParts[1] ?? 0)) / 60.0);
+                                                            $durationHours = $sched->isOff() ? 24.0 : $sched->getDurationInHours();
+                                                            $leftPercent = $sched->isOff() ? 0 : round(($effectiveStartHour / 24.0) * 100, 2);
+                                                            $widthPercent = $sched->isOff() ? 100 : round(($durationHours / 24.0) * 100, 2);
+                                                        }
+                                                        $isCrossDay = ! $sched->isOff() && $startStr !== '' && $endStr !== '' && $endStr <= $startStr;
+                                                        $shiftCode = $sched->shift ? $sched->shift->code : 'OFF';
+                                                        $shiftColor = $sched->shift ? $sched->shift->color_badge : '#71717A';
+                                                    @endphp
+                                                    <div class="absolute top-1 bottom-1 rounded-md px-2 py-0.5 text-white flex items-center justify-between overflow-hidden shadow-2xs z-10 {{ $sched->status === 'draft' ? 'opacity-75 border border-dashed border-amber-400' : 'border border-line-strong/40' }} {{ $isFromYesterday ? 'border-l-4 border-l-amber-300 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(255,255,255,0.16)_6px,rgba(255,255,255,0.16)_12px)]' : ($isCrossDay ? 'border-r-4 border-r-amber-300 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(255,255,255,0.16)_6px,rgba(255,255,255,0.16)_12px)]' : '') }}"
+                                                         style="background-color: {{ $shiftColor }}; left: {{ $leftPercent }}%; width: {{ $widthPercent }}%;"
+                                                         data-schedule-id="{{ $sched->id }}"
+                                                         data-overnight-yesterday="{{ $isFromYesterday ? 'true' : 'false' }}"
+                                                         title="{{ $staffName }} — {{ $shiftCode }} ({{ $startShort }} - {{ $endShort }}){{ $isFromYesterday ? ' • ' . __('dashboard.badge_started_yesterday') . ($originDateFormatted !== '' ? ' (' . $originDateFormatted . ')' : '') : '' }}">
+                                                        <div class="flex items-center gap-1.5 min-w-0 pr-5">
+                                                            @if ($sched->status === 'draft')
+                                                                <span class="h-1.5 w-1.5 rounded-full bg-amber-300 shrink-0" title="{{ __('roster.status_draft') }}"></span>
+                                                            @endif
+                                                            @if ($isFromYesterday)
+                                                                <span class="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/35 text-amber-200 shrink-0 whitespace-nowrap">
+                                                                    <svg class="w-2.5 h-2.5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z" />
+                                                                    </svg>
+                                                                    <span>{{ __('dashboard.badge_started_yesterday') }}</span>
+                                                                </span>
+                                                            @endif
+                                                            <span class="text-[11px] font-bold leading-none shrink-0">{{ $shiftCode }}</span>
+                                                            @if (! $sched->isOff())
+                                                                <span class="text-[10px] font-mono opacity-90 truncate whitespace-nowrap">{{ $startShort }} - {{ $endShort }}</span>
+                                                            @endif
+                                                            @if ($isCrossDay && ! $isFromYesterday)
+                                                                <span class="text-[8px] font-mono px-1 rounded bg-black/30 text-amber-200 shrink-0">{{ __('roster.cross_day_badge') }}</span>
+                                                            @endif
+                                                        </div>
                                                         @if (! $sched->isOff())
-                                                            <span class="text-[10px] font-mono opacity-90 truncate whitespace-nowrap">{{ $startShort }} - {{ $endShort }}</span>
-                                                        @endif
-                                                        @if ($isCrossDay)
-                                                            <span class="text-[8px] font-mono px-1 rounded bg-black/30 text-amber-200 shrink-0">{{ __('roster.cross_day_badge') }}</span>
+                                                            <span class="absolute top-0.5 right-1 text-3xs font-bold opacity-75 dark:opacity-90 leading-none pointer-events-none select-none">
+                                                                {{ $sched->getDurationInHours() }}h
+                                                            </span>
                                                         @endif
                                                     </div>
-                                                    @if (! $sched->isOff())
-                                                        <span class="absolute top-0.5 right-1 text-3xs font-bold opacity-75 dark:opacity-90 leading-none pointer-events-none select-none">
-                                                            {{ $sched->getDurationInHours() }}h
-                                                        </span>
-                                                    @endif
-                                                </div>
-                                            @endforeach
-                                        </div>
+                                                @endforeach
+                                            </div>
+                                        @endif
                                     </div>
                                 @endforeach
                             @endforeach

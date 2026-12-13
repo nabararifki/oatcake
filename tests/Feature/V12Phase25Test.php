@@ -251,7 +251,7 @@ class V12Phase25Test extends TestCase
             ->all();
 
         $this->assertSame(
-            ['CAS', 'DW', 'HOD', 'MOD_ELIGIBLE', 'OJT', 'VIEW_ALL_ATTENDANCES', 'VIEW_ALL_SCHEDULES'],
+            ['CAS', 'DW', 'HOD', 'MOD_ELIGIBLE', 'OJT', 'VIEW_ALL_ATTENDANCES', 'VIEW_ALL_LEAVES', 'VIEW_ALL_SCHEDULES'],
             $seededCodes
         );
 

@@ -19,4 +19,5 @@ return [
     'dp_balance_label'          => 'Saldo DP Aktif (DP)',
     'eo_balance_label'          => 'Saldo Extra Off (EO)',
     'days_short'                => 'Hari',
+    'badge_started_yesterday'   => 'Mulai Kemarin',
 ];
