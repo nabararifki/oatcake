@@ -81,7 +81,7 @@ class AuditLogController extends Controller
                 "COUNT(*) as total_logs, "
                 ."SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) as today_logs, "
                 ."SUM(CASE WHEN auditable_type IN ('company','department','shift','employee','public_holiday','smart_department_weight','company_leave_type_setting') THEN 1 ELSE 0 END) as master_config_changes, "
-                ."SUM(CASE WHEN event_type IN ('approved_tier1','approved_tier2','rejected','ledger_adjusted','published','verified') THEN 1 ELSE 0 END) as approval_ledger_actions",
+                ."SUM(CASE WHEN event_type IN ('approved_tier1','approved_tier2','approval_revoked','rejected','ledger_adjusted','published','verified') THEN 1 ELSE 0 END) as approval_ledger_actions",
                 [$todayStartUtc]
             )
             ->first();

@@ -278,25 +278,31 @@ class LeaveRequest extends Model
     }
 
     /**
-     * Determine whether the leave request can be approved at Tier 1.
-     * Regular staff: Manager approves (pending_manager). HOD: HR approves first (pending_hr).
+     * Determine whether this is a legacy v1.3.1 in-flight HOD request
+     * that already passed Tier 1 (HR) and is awaiting Tier 2 (Superior).
      */
-    public function canBeApprovedTier1(): bool
+    public function isLegacyInFlightHodPendingSuperior(): bool
     {
-        return $this->isHodApplicant()
-            ? $this->status === self::STATUS_PENDING_HR
-            : $this->status === self::STATUS_PENDING_MANAGER;
+        return $this->status === self::STATUS_PENDING_MANAGER
+            && $this->hr_approved_by !== null
+            && $this->manager_approved_by === null
+            && $this->ledger_entry_id === null;
     }
 
     /**
-     * Determine whether the leave request can be approved at Tier 2.
-     * Regular staff: HR approves final (pending_hr). HOD: Superior/GM approves final (pending_manager).
+     * Determine whether the leave request can be approved at Tier 1 (Direct Superior / Manager).
+     */
+    public function canBeApprovedTier1(): bool
+    {
+        return $this->status === self::STATUS_PENDING_MANAGER;
+    }
+
+    /**
+     * Determine whether the leave request can be approved at Tier 2 (HRD).
      */
     public function canBeApprovedTier2(): bool
     {
-        return $this->isHodApplicant()
-            ? $this->status === self::STATUS_PENDING_MANAGER
-            : $this->status === self::STATUS_PENDING_HR;
+        return $this->status === self::STATUS_PENDING_HR;
     }
 
     /**
@@ -305,6 +311,46 @@ class LeaveRequest extends Model
     public function canBeRejected(): bool
     {
         return $this->isPending();
+    }
+
+    /**
+     * Determine whether an executive actor can step back (roll back) the current approval stage.
+     * - approved -> pending_hr (emergency override permitted even for running/past leave)
+     * - pending_hr -> pending_manager (only if applicant passed Tier 1 via direct manager)
+     */
+    public function canBeRolledBack(): bool
+    {
+        if ($this->status === self::STATUS_APPROVED) {
+            return true;
+        }
+
+        if ($this->status === self::STATUS_PENDING_HR) {
+            $employee = $this->relationLoaded('employee')
+                ? $this->employee
+                : Employee::withoutGlobalScopes()->find($this->employee_id);
+
+            return $employee !== null
+                && $employee->manager_id !== null
+                && $this->manager_approved_by !== null;
+        }
+
+        return false;
+    }
+
+    /**
+     * Resolve the target status when stepping back the current approval stage.
+     */
+    public function rollbackTargetStatus(): ?string
+    {
+        if ($this->status === self::STATUS_APPROVED) {
+            return self::STATUS_PENDING_HR;
+        }
+
+        if ($this->status === self::STATUS_PENDING_HR && $this->canBeRolledBack()) {
+            return self::STATUS_PENDING_MANAGER;
+        }
+
+        return null;
     }
 
     /**

@@ -4,12 +4,12 @@
 
 # OATCAKE
 
-![Version](https://img.shields.io/badge/version-v1.3.1-1A5FB4?style=flat-square)
+![Version](https://img.shields.io/badge/version-v1.3.2-1A5FB4?style=flat-square)
 ![Laravel](https://img.shields.io/badge/Laravel-12-FF2D20?style=flat-square)
 ![PHP](https://img.shields.io/badge/PHP-8.4%2B-777BB4?style=flat-square)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-336791?style=flat-square)
 
-**Hospitality HRIS & 24-Hour Roster Scheduling Platform — `v1.3.1`**
+**Hospitality HRIS & 24-Hour Roster Scheduling Platform — `v1.3.2`**
 
 OATCAKE adalah platform manajemen SDM dan penjadwalan rotasi kerja 24 jam non-stop yang dirancang khusus untuk operasional industri perhotelan dan resort berskala enterprise.
 
@@ -87,7 +87,7 @@ OATCAKE adalah platform manajemen SDM dan penjadwalan rotasi kerja 24 jam non-st
 
 ## Pengujian
 
-Jalankan seluruh rangkaian pengujian otomatis (**338 pengujian / 9.248 asersi**):
+Jalankan seluruh rangkaian pengujian otomatis (**351 pengujian / 9.601 asersi**):
 
 ```bash
 php artisan test
@@ -97,6 +97,9 @@ Contoh eksekusi pengujian berdasarkan domain modul utama:
 ```bash
 # Autentikasi, RBAC & Kepatuhan Tema WCAG AA
 php artisan test --filter "DualAuthenticationTest|RoleAwareLayoutAndPolicyTest|AccentTest|LangParityTest|Phase45RbacAutonomyTest"
+
+# Rilis v1.3.2 (Approval Unification, Cross-Dept Manager, Case-Insensitive Auth & Approval Rollback Engine)
+php artisan test --filter "V132Phase1Test|V132Phase2Test"
 
 # Rilis v1.3.0 (Dynamic Theme, E-Signature, Multi-Bucket FIFO, Anniversary AL, Delegation & 12-Hour Breaker)
 php artisan test --filter "V13Phase1Test|V13Phase2Test|V13Phase3Test|LeaveMultiBucketFifoTest|LeaveAnniversaryAccrualTest|LeaveManualGrantAuthorizationTest"

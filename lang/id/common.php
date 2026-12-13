@@ -82,6 +82,8 @@ return [
     'login_identity_label'          => 'Username atau Email',
     'login_identity_placeholder'    => 'username atau email@perusahaan.com',
     'login_password_label'          => 'Password',
+    'login_show_password'           => 'Tampilkan password',
+    'login_hide_password'           => 'Sembunyikan password',
     'login_remember_me'             => 'Remember me',
     'login_forgot_password'         => 'Lupa password?',
     'login_submit_button'           => 'Masuk',

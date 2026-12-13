@@ -113,8 +113,12 @@
                             class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-accent">
                         <option value="">{{ __('audit.filter_all_events') }}</option>
                         @foreach ($eventOptions as $eventOpt)
+                            @php
+                                $eventOptKey = 'audit.event_'.$eventOpt;
+                                $eventOptLabel = \Illuminate\Support\Facades\Lang::has($eventOptKey) ? __($eventOptKey) : $eventOpt;
+                            @endphp
                             <option value="{{ $eventOpt }}" @selected($filterEvent === $eventOpt)>
-                                {{ $eventOpt }}
+                                {{ $eventOptLabel }}
                             </option>
                         @endforeach
                     </select>
@@ -199,9 +203,12 @@
                                     $eventBadgeClass = match ($log->event_type) {
                                         'created', 'approved_tier2', 'verified', 'published' => 'o-badge-success',
                                         'updated', 'approved_tier1', 'ledger_adjusted' => 'o-badge-accent',
+                                        'approval_revoked' => 'o-badge-warning',
                                         'deleted', 'rejected', 'cancelled' => 'o-badge-danger',
                                         default => 'o-badge-neutral',
                                     };
+                                    $eventLabelKey = 'audit.event_'.$log->event_type;
+                                    $eventLabel = \Illuminate\Support\Facades\Lang::has($eventLabelKey) ? __($eventLabelKey) : $log->event_type;
                                     $changedKeys = $log->getChangedKeys();
                                     $createdWib = $log->created_at?->timezone('Asia/Jakarta');
                                 @endphp
@@ -221,7 +228,7 @@
                                         @endif
                                     </td>
                                     <td>
-                                        <span class="o-badge {{ $eventBadgeClass }} font-mono">{{ $log->event_type }}</span>
+                                        <span class="o-badge {{ $eventBadgeClass }}" title="{{ $log->event_type }}">{{ $eventLabel }}</span>
                                     </td>
                                     <td class="whitespace-normal min-w-[260px] max-w-md">
                                         <div class="text-xs font-medium text-ink">{{ $log->description }}</div>

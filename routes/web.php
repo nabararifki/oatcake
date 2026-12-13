@@ -91,6 +91,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/leave/{leaveRequest}/approve-tier1', [LeaveRequestController::class, 'approveTier1'])->name('leave.approveTier1');
     Route::post('/leave/{leaveRequest}/approve-tier2', [LeaveRequestController::class, 'approveTier2'])->name('leave.approveTier2');
     Route::post('/leave/{leaveRequest}/reject', [LeaveRequestController::class, 'reject'])->name('leave.reject');
+    Route::post('/leave/{leaveRequest}/rollback-approval', [LeaveRequestController::class, 'rollbackApproval'])->name('leave.rollbackApproval');
     Route::get('/leave/{leaveRequest}/smart-analysis', [LeaveRequestController::class, 'smartAnalysis'])->name('leave.smartAnalysis');
     Route::get('/leave/{leaveRequest}/attachment', [LeaveRequestController::class, 'streamAttachment'])->name('leave.attachment');
     Route::get('/leave/{leaveRequest}/print', [LeaveRequestController::class, 'print'])->name('leave.print');

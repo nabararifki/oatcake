@@ -185,15 +185,35 @@ class WebPushService
     }
 
     /**
-     * Resolve active department managers for a company & department, falling back to company admins if none exist.
+     * Resolve active direct manager (if provided), otherwise department managers, falling back to company admins.
      *
      * @return \Illuminate\Support\Collection<int, User>
      */
     public function resolveDepartmentManagersOrCompanyAdmins(
         int $companyId,
         ?int $departmentId,
-        ?int $excludeUserId = null
+        ?int $excludeUserId = null,
+        ?int $directManagerEmployeeId = null
     ) {
+        if ($directManagerEmployeeId !== null) {
+            $directManagerEmployee = \App\Models\Employee::withoutGlobalScopes()
+                ->with('user')
+                ->where('id', $directManagerEmployeeId)
+                ->where('company_id', $companyId)
+                ->where('status', 'active')
+                ->first();
+
+            $directManagerUser = $directManagerEmployee?->user;
+            if (
+                $directManagerUser !== null
+                && $directManagerUser->is_active
+                && ($directManagerUser->isSuperAdmin() || (int) $directManagerUser->company_id === $companyId)
+                && ($excludeUserId === null || (int) $directManagerUser->id !== $excludeUserId)
+            ) {
+                return collect([$directManagerUser]);
+            }
+        }
+
         if ($departmentId !== null) {
             $managers = User::query()
                 ->where('company_id', $companyId)

@@ -52,4 +52,16 @@ return [
     'loading_diff'             => 'Memuat data perbandingan forensik...',
     'error_loading_diff'       => 'Gagal memuat detail log audit.',
     'btn_close'                => 'Tutup',
+
+    'event_created'            => 'Dibuat',
+    'event_updated'            => 'Diperbarui',
+    'event_deleted'            => 'Dihapus',
+    'event_approved_tier1'     => 'Disetujui Tier 1',
+    'event_approved_tier2'     => 'Disetujui Final (HR)',
+    'event_approval_revoked'   => 'Persetujuan Dibatalkan',
+    'event_rejected'           => 'Ditolak',
+    'event_cancelled'          => 'Dibatalkan',
+    'event_ledger_adjusted'    => 'Penyesuaian Buku Besar',
+    'event_published'          => 'Roster Dipublikasikan',
+    'event_verified'           => 'Presensi Diverifikasi',
 ];

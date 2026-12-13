@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.3.2] - 2026-12-13
+
+### Added
+- **Mesin *Approval Rollback* Cuti & Pemulihan Saldo FIFO Aktif (`POST /leave/{leaveRequest}/rollback-approval`)**:
+  - Penambahan rute `leave.rollbackApproval`, kebijakan eksekutif `LeaveRequestPolicy::rollbackApproval()` (khusus `super_user` satu tenant dan `super_admin`), metode model `LeaveRequest::canBeRolledBack()` dan `rollbackTargetStatus()`, serta `LeaveApprovalService::rollbackApproval()` dengan *row-level locking* `lockForUpdate()`, *concurrency guard* `expected_status` agar permintaan paralel tidak memicu *rollback* ganda dua tahap, dan kewajiban alasan audit minimal 5 karakter.
+  - Penambahan `LeaveLedgerService::recordApprovalRollbackRefund()` (*append-only*) yang memulihkan kuota tepat ke *source bucket* yang masih aktif (non-kedaluwarsa) agar tidak memunculkan *phantom balance*, melepas jadwal terkunci `LEAVE:` di roster secara aman, serta membersihkan `hr_approved_by`/`manager_approved_by` sesuai tahapannya.
+  - Penambahan migrasi `2026_12_13_000002_add_revoked_action_to_leave_request_approvals_table` untuk memperbarui constraint `CHECK` PostgreSQL dengan nilai `'revoked'` (`LeaveRequestApproval::ACTION_REVOKED`), pencatatan audit event `approval_revoked` (beserta KPI `AuditLogController`, lencana `o-badge-warning`, dan terjemahan `audit.event_approval_revoked` di `lang/id/audit.php` & `lang/en/audit.php`), lencana riwayat `'revoked'` terlokalisasi (`leave.approval_action_revoked`) di `/leave`, serta modal konfirmasi `rollback-approval-modal` di `resources/views/leave/index.blade.php` (`lang/id/leave.php`, `lang/en/leave.php`).
+- **Keunikan `username` *Case-Insensitive* & Tombol Lihat Password**:
+  - Penambahan migrasi `2026_12_13_000001_add_case_insensitive_username_unique_index` (`CREATE UNIQUE INDEX users_username_lower_unique ON users (LOWER(username))` dengan *fallback* non-unik aman bila ada duplikat historis).
+  - Penambahan tombol *toggle* tampilkan/sembunyikan kata sandi aksesibel (`x-data="{ showPassword: false }"`, `aria-label`, `aria-pressed`) pada `resources/views/auth/login.blade.php` beserta kunci kamus `login_show_password` dan `login_hide_password` di `lang/id/common.php` & `lang/en/common.php`.
+- **Cakupan Uji Otomatis Rilis v1.3.2**:
+  - Penambahan 2 *feature test suite* baru (`tests/Feature/V132Phase1Test.php` dan `tests/Feature/V132Phase2Test.php`) serta pembaruan `tests/Feature/LeaveApprovalWorkflowTest.php`.
+
+### Changed
+- **Penyatuan Alur Persetujuan Cuti 2-Tier (HOD & `manager_id = null`)**:
+  - Penyelarasan `LeaveRequestService::resolveInitialStatus()`, `LeaveRequest`, `LeaveRequestPolicy`, `LeaveApprovalService`, `LeaveRequestController`, dan `resources/views/leave/index.blade.php`: seluruh pemohon yang memiliki atasan langsung (`manager_id != null`, termasuk HOD/Manager) kini selalu melalui Tier 1 Atasan Langsung (`pending_manager`) $\rightarrow$ Tier 2 HR (`pending_hr`), sementara HOD/peran manajerial dengan `manager_id = null` langsung masuk `pending_hr` (melewati Tier 1); tetap menjaga kompatibilitas mundur penyelesaian pengajuan HOD *in-flight* warisan v1.3.1 melalui `LeaveRequest::isLegacyInFlightHodPendingSuperior()`.
+- **Sinkronisasi Bukti Cuti (Cetak A4)**:
+  - Pembaruan `LeaveRequestController::print()` dan `resources/views/leave/print.blade.php`: mencabut tanda tangan tahap yang dibatalkan (*rollback*) secara otomatis, merender tata letak 2 kolom (`.signature-grid--two`) untuk pengajuan tanpa Tier 1 (`requiresTier1Signature`), dan menyederhanakan label menjadi *Disetujui Oleh* / *Diketahui Oleh*.
+- **Perluasan *Scope* Peran `manager` Lintas Departemen**:
+  - Perluasan visibilitas dan wewenang `manager` terhadap bawahan langsungnya (`employee.manager_id`) lintas departemen dalam satu tenant pada `DashboardController`, `AttendanceController`, `AttendanceVerificationController`, `AttendancePolicy` (`viewVerifications()` & `verify()`), `LeaveRequestController`, `LeaveRequestPolicy`, `WebPushService::resolveDepartmentManagersOrCompanyAdmins()`, serta tampilan `resources/views/attendance/verifications/index.blade.php`, `sidebar.blade.php`, dan `mobile-drawer.blade.php`.
+- **Autentikasi & Konsistensi Saldo Kedaluwarsa**:
+  - Normalisasi `LOWER(username)` pada `LoginRequest` serta validasi trim & keunikan *case-insensitive* pada `StoreEmployeeUserRequest` dan `UpdateEmployeeRequest`.
+  - Pembaruan `PruneExpiredLeaveBalancesCommand` untuk menghitung `balance_after` secara konsisten menggunakan `LeaveLedgerService::getBalance()`.
+
+### Verified
+- `npm run build` dan `php artisan test` lulus 100%: **351 pengujian (9.601 asersi) lulus 100%**.
+
 ## [v1.3.1] - 2026-12-06
 
 ### Changed

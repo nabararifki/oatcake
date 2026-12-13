@@ -215,7 +215,7 @@ class DashboardController extends Controller
             $directSubordinates = $user->employee
                 ? Employee::with(['user', 'department', 'tags'])
                     ->active()
-                    ->where('department_id', $deptId)
+                    ->where('company_id', $user->employee->company_id)
                     ->where('manager_id', $user->employee->id)
                     ->orderBy('id')
                     ->get()

@@ -82,6 +82,8 @@ return [
     'login_identity_label'          => 'Username or Email',
     'login_identity_placeholder'    => 'username or email@company.com',
     'login_password_label'          => 'Password',
+    'login_show_password'           => 'Show password',
+    'login_hide_password'           => 'Hide password',
     'login_remember_me'             => 'Remember me',
     'login_forgot_password'         => 'Forgot password?',
     'login_submit_button'           => 'Sign In',

@@ -90,6 +90,10 @@ class AttendancePolicy
                 ? $attendance->employee
                 : Employee::withoutGlobalScopes()->find($attendance->employee_id);
 
+            if ($this->isDirectManagerOf($user, $employee)) {
+                return true;
+            }
+
             return $managerDeptId !== null
                 && $employee !== null
                 && (int) $employee->department_id === (int) $managerDeptId;
@@ -120,11 +124,20 @@ class AttendancePolicy
             return false;
         }
 
+        $isSelf = $user->employee !== null && (int) $user->employee->id === (int) $attendance->employee_id;
+        if ($isSelf && ! $user->isAdminOrAbove()) {
+            return false;
+        }
+
         if ($user->isSupervisorOrManager()) {
             $managerDeptId = $user->employee?->department_id;
             $employee = $attendance->relationLoaded('employee')
                 ? $attendance->employee
                 : Employee::withoutGlobalScopes()->find($attendance->employee_id);
+
+            if ($this->isDirectManagerOf($user, $employee)) {
+                return true;
+            }
 
             return $managerDeptId !== null
                 && $employee !== null
@@ -132,6 +145,18 @@ class AttendancePolicy
         }
 
         return true;
+    }
+
+    /**
+     * Determine whether the acting user is the direct superior (manager_id) of the target employee within the same tenant.
+     */
+    private function isDirectManagerOf(User $user, ?Employee $employee): bool
+    {
+        return $user->employee !== null
+            && $employee !== null
+            && $employee->manager_id !== null
+            && (int) $user->employee->id === (int) $employee->manager_id
+            && (int) $user->employee->company_id === (int) $employee->company_id;
     }
 
     /**

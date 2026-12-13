@@ -4,6 +4,8 @@ namespace App\Console\Commands;
 
 use App\Models\Employee;
 use App\Models\LeaveLedgerEntry;
+use App\Models\LeaveType;
+use App\Services\LeaveLedgerService;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -64,18 +66,23 @@ class PruneExpiredLeaveBalancesCommand extends Command
 
                 $expiredAmount = (int) round((float) $lockedBucket->remaining_amount);
 
-                $latestEntry = LeaveLedgerEntry::withoutGlobalScopes()
-                    ->where('company_id', $lockedBucket->company_id)
-                    ->where('employee_id', $lockedBucket->employee_id)
-                    ->where('leave_type_id', $lockedBucket->leave_type_id)
-                    ->orderByDesc('id')
-                    ->first();
-
-                $currentBalance = $latestEntry !== null ? (int) round((float) $latestEntry->balance_after) : 0;
-                $balanceAfter = max(0, (int) ($currentBalance - $expiredAmount));
-
                 $lockedBucket->remaining_amount = 0;
                 $lockedBucket->save();
+
+                $leaveType = LeaveType::withoutGlobalScopes()->find($lockedBucket->leave_type_id);
+                if ($leaveType !== null) {
+                    $balanceAfter = app(LeaveLedgerService::class)->getBalance($lockedEmployee, $leaveType);
+                } else {
+                    $latestEntry = LeaveLedgerEntry::withoutGlobalScopes()
+                        ->where('company_id', $lockedBucket->company_id)
+                        ->where('employee_id', $lockedBucket->employee_id)
+                        ->where('leave_type_id', $lockedBucket->leave_type_id)
+                        ->orderByDesc('id')
+                        ->first();
+
+                    $currentBalance = $latestEntry !== null ? (int) round((float) $latestEntry->balance_after) : 0;
+                    $balanceAfter = max(0, (int) ($currentBalance - $expiredAmount));
+                }
 
                 LeaveLedgerEntry::withoutGlobalScopes()->create([
                     'company_id' => $lockedBucket->company_id,

@@ -191,6 +191,7 @@
                             'proof_url' => $proofUrl,
                             'approve_url' => $approveUrl,
                             'reject_url' => $rejectUrl,
+                            'can_verify' => auth()->user()->can('verify', $item),
                         ];
                     @endphp
                     <tr>
@@ -370,7 +371,7 @@
                     </div>
 
                     <!-- Kontrol Keputusan Manajer (Setujui / Tolak) -->
-                    <template x-if="activeItem && activeItem.status === 'pending_verification'">
+                    <template x-if="activeItem && activeItem.status === 'pending_verification' && activeItem.can_verify">
                         <div class="space-y-3 pt-2 border-t border-line">
                             <div x-show="showRejectInput" x-cloak class="space-y-2">
                                 <label for="modal_rejection_reason" class="block text-xs font-semibold text-ink">

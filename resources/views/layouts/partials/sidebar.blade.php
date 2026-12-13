@@ -54,7 +54,7 @@
         </a>
 
         <!-- Outside Duty Attendance Verification Console (Admin Staff, Manager, Admin HR, Super User, Super Admin) -->
-        @if ($user && $user->isSupervisorOrAbove())
+        @if ($user && $user->can('viewVerifications', \App\Models\Attendance::class))
             <a href="{{ route('attendance.verifications.index') }}"
                :title="$store.sidebar.collapsed ? '{{ __('nav.attendance_verifications') }}' : ''"
                class="o-sidebar-item flex items-center gap-3 py-2.5 text-xs transition-colors duration-150 {{ request()->routeIs('attendance.verifications.*') ? 'bg-brand text-[var(--color-brand-fg,#ffffff)] font-semibold rounded-xl shadow-md' : 'text-ink-muted hover:bg-brand/10 hover:text-brand rounded-xl font-medium' }} focus:outline-none focus:ring-2 focus:ring-brand">

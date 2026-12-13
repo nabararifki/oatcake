@@ -989,7 +989,7 @@ class LeaveApprovalWorkflowTest extends TestCase
         $accrual = $this->ledgerService->recordAccrual($this->foManagerEmployee, 'AL', 12, ['accrual_year' => 2026]);
         $alType = LeaveType::withoutGlobalScopes()->where('code', 'AL')->firstOrFail();
 
-        // 3. HOD submits leave -> starts in pending_hr (Tier 1 = HRD)
+        // 3. HOD with direct superior (GM / manager_id) submits leave -> starts in pending_manager (Tier 1 = Atasan Langsung)
         $hodRequest = $this->leaveRequestService->submitRequest($this->foManagerEmployee->fresh(), [
             'leave_type_id' => $alType->id,
             'start_date' => '2026-12-10',
@@ -997,7 +997,7 @@ class LeaveApprovalWorkflowTest extends TestCase
             'reason' => 'Cuti tahunan Head of Department FO.',
         ], null, $this->foManagerUser);
 
-        $this->assertSame(LeaveRequest::STATUS_PENDING_HR, $hodRequest->status);
+        $this->assertSame(LeaveRequest::STATUS_PENDING_MANAGER, $hodRequest->status);
         $this->assertTrue($hodRequest->isHodApplicant());
         $this->assertTrue($hodRequest->canBeApprovedTier1());
         $this->assertFalse($hodRequest->canBeApprovedTier2());
@@ -1010,26 +1010,31 @@ class LeaveApprovalWorkflowTest extends TestCase
             ->postJson(route('leave.approveTier1', $hodRequest))
             ->assertForbidden();
 
-        // 4. Admin HR approves Tier 1 -> transitions pending_hr -> pending_manager (no ledger debit yet)
-        $this->actingAs($this->adminUser)
-            ->postJson(route('leave.approveTier1', $hodRequest), ['notes' => 'Saldo & berkas HR OK.'])
+        // 4. Direct superior (GM / manager_id) sees HOD request on /leave and approves Tier 1 -> pending_hr (no ledger debit yet)
+        $this->actingAs($gmUser)
+            ->get(route('leave.index'))
             ->assertOk()
-            ->assertJsonPath('data.status', LeaveRequest::STATUS_PENDING_MANAGER);
+            ->assertSee('Hendra Wijaya');
+
+        $this->actingAs($gmUser)
+            ->postJson(route('leave.approveTier1', $hodRequest), ['notes' => 'Disetujui Tier 1 oleh GM.'])
+            ->assertOk()
+            ->assertJsonPath('data.status', LeaveRequest::STATUS_PENDING_HR);
 
         $hodRequest->refresh();
-        $this->assertSame(LeaveRequest::STATUS_PENDING_MANAGER, $hodRequest->status);
-        $this->assertSame($this->adminUser->id, $hodRequest->hr_approved_by);
+        $this->assertSame(LeaveRequest::STATUS_PENDING_HR, $hodRequest->status);
+        $this->assertSame($gmUser->id, $hodRequest->manager_approved_by);
         $this->assertNull($hodRequest->ledger_entry_id);
         $this->assertTrue($hodRequest->canBeApprovedTier2());
         $this->assertDatabaseHas('leave_request_approvals', [
             'leave_request_id' => $hodRequest->id,
             'tier' => LeaveRequestApproval::TIER_MANAGER, // tier = 1
-            'approver_id' => $this->adminUser->id,
+            'approver_id' => $gmUser->id,
             'action' => LeaveRequestApproval::ACTION_APPROVED,
         ]);
 
-        // 5. At Tier 2 (pending_manager): Admin HR (not direct manager) and unrelated HK Manager are forbidden (403)
-        $this->actingAs($this->adminUser)
+        // 5. At Tier 2 (pending_hr): GM, unrelated HK Manager, and HOD applicant are forbidden (403)
+        $this->actingAs($gmUser)
             ->postJson(route('leave.approveTier2', $hodRequest))
             ->assertForbidden();
         $this->actingAs($this->hkManagerUser)
@@ -1039,30 +1044,25 @@ class LeaveApprovalWorkflowTest extends TestCase
             ->postJson(route('leave.approveTier2', $hodRequest))
             ->assertForbidden();
 
-        // 6. Direct superior (GM / manager_id) sees HOD request on /leave and approves Tier 2 -> approved + FIFO debit
-        $this->actingAs($gmUser)
-            ->get(route('leave.index'))
-            ->assertOk()
-            ->assertSee('Hendra Wijaya');
-
-        $this->actingAs($gmUser)
-            ->postJson(route('leave.approveTier2', $hodRequest), ['notes' => 'Disetujui final oleh GM.'])
+        // 6. Admin HR approves Tier 2 -> approved + FIFO debit
+        $this->actingAs($this->adminUser)
+            ->postJson(route('leave.approveTier2', $hodRequest), ['notes' => 'Disetujui final oleh HR.'])
             ->assertOk()
             ->assertJsonPath('data.status', LeaveRequest::STATUS_APPROVED);
 
         $hodRequest->refresh();
         $this->assertSame(LeaveRequest::STATUS_APPROVED, $hodRequest->status);
-        $this->assertSame($gmUser->id, $hodRequest->manager_approved_by);
+        $this->assertSame($this->adminUser->id, $hodRequest->hr_approved_by);
         $this->assertNotNull($hodRequest->ledger_entry_id);
         $this->assertSame(10, (int) $accrual->fresh()->remaining_amount);
         $this->assertDatabaseHas('leave_request_approvals', [
             'leave_request_id' => $hodRequest->id,
             'tier' => LeaveRequestApproval::TIER_HR, // tier = 2
-            'approver_id' => $gmUser->id,
+            'approver_id' => $this->adminUser->id,
             'action' => LeaveRequestApproval::ACTION_APPROVED,
         ]);
 
-        // 7. Verify Super User emergency fallback can approve Tier 2 & reject at Tier 2 for an HOD request
+        // 7. Verify Super User emergency fallback can approve Tier 2 for an HOD request
         $hodRequest2 = $this->leaveRequestService->submitRequest($this->foManagerEmployee->fresh(), [
             'leave_type_id' => $alType->id,
             'start_date' => '2026-12-15',
@@ -1070,7 +1070,7 @@ class LeaveApprovalWorkflowTest extends TestCase
             'reason' => 'Pengajuan kedua HOD untuk uji fallback super_user.',
         ], null, $this->foManagerUser);
 
-        $this->actingAs($this->adminUser)
+        $this->actingAs($gmUser)
             ->postJson(route('leave.approveTier1', $hodRequest2))
             ->assertOk();
 
@@ -1079,7 +1079,7 @@ class LeaveApprovalWorkflowTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', LeaveRequest::STATUS_APPROVED);
 
-        // 8. Verify Tier 2 HOD rejection by direct superior records tier = 2 & blocks Admin HR
+        // 8. Verify Tier 2 HOD rejection by Admin HR records tier = 2 & blocks GM at Tier 2
         $hodRequest3 = $this->leaveRequestService->submitRequest($this->foManagerEmployee->fresh(), [
             'leave_type_id' => $alType->id,
             'start_date' => '2026-12-20',
@@ -1087,23 +1087,23 @@ class LeaveApprovalWorkflowTest extends TestCase
             'reason' => 'Pengajuan ketiga HOD untuk uji penolakan Tier 2.',
         ], null, $this->foManagerUser);
 
-        $this->actingAs($this->adminUser)
+        $this->actingAs($gmUser)
             ->postJson(route('leave.approveTier1', $hodRequest3))
             ->assertOk();
 
-        $this->actingAs($this->adminUser)
-            ->postJson(route('leave.reject', $hodRequest3), ['reason' => 'HR tidak berhak menolak Tier 2 HOD.'])
+        $this->actingAs($gmUser)
+            ->postJson(route('leave.reject', $hodRequest3), ['reason' => 'Atasan tidak berhak menolak di tahap Tier 2 HR.'])
             ->assertForbidden();
 
-        $this->actingAs($gmUser)
-            ->postJson(route('leave.reject', $hodRequest3), ['reason' => 'Ditolak GM karena jadwal audit hotel.'])
+        $this->actingAs($this->adminUser)
+            ->postJson(route('leave.reject', $hodRequest3), ['reason' => 'Ditolak HR karena dokumen pendukung belum lengkap.'])
             ->assertOk()
             ->assertJsonPath('data.status', LeaveRequest::STATUS_REJECTED);
 
         $this->assertDatabaseHas('leave_request_approvals', [
             'leave_request_id' => $hodRequest3->id,
             'tier' => LeaveRequestApproval::TIER_HR, // tier = 2
-            'approver_id' => $gmUser->id,
+            'approver_id' => $this->adminUser->id,
             'action' => LeaveRequestApproval::ACTION_REJECTED,
         ]);
     }

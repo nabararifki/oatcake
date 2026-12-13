@@ -233,7 +233,7 @@ class LeaveRequestController extends Controller
                     $activeIdsByDept[(int) $emp->department_id][] = (int) $emp->id;
                 }
             }
-        } elseif ($isManagerTier && $employee !== null && $employee->department_id !== null) {
+        } elseif ($isManagerTier && $employee !== null) {
             $actorRank = $user->roleRank();
 
             $ledgerEmployees = Employee::withoutGlobalScopes()
@@ -243,11 +243,23 @@ class LeaveRequestController extends Controller
                     'tags' => fn ($tq) => $tq->withoutGlobalScopes(),
                 ])
                 ->where('company_id', $employee->company_id)
-                ->where('department_id', $employee->department_id)
                 ->where('status', 'active')
+                ->where(function ($q) use ($employee): void {
+                    $q->where('manager_id', $employee->id)
+                        ->orWhere('id', $employee->id);
+                    if ($employee->department_id !== null) {
+                        $q->orWhere('department_id', $employee->department_id);
+                    }
+                })
                 ->orderBy('id')
                 ->get()
-                ->filter(fn (Employee $emp): bool => User::rankForRole($emp->user?->role ?? 'user') <= $actorRank)
+                ->filter(function (Employee $emp) use ($employee, $actorRank): bool {
+                    if ((int) $emp->manager_id === (int) $employee->id || (int) $emp->id === (int) $employee->id) {
+                        return true;
+                    }
+
+                    return User::rankForRole($emp->user?->role ?? 'user') <= $actorRank;
+                })
                 ->values();
         } elseif ($employee !== null) {
             $employee->loadMissing([
@@ -259,6 +271,21 @@ class LeaveRequestController extends Controller
         }
 
         $query = LeaveRequest::withoutGlobalScopes()
+            ->select('leave_requests.*')
+            ->addSelect([
+                'latest_approval_action' => LeaveRequestApproval::withoutGlobalScopes()
+                    ->select('action')
+                    ->whereColumn('leave_request_id', 'leave_requests.id')
+                    ->orderByDesc('acted_at')
+                    ->orderByDesc('id')
+                    ->limit(1),
+                'latest_approval_notes' => LeaveRequestApproval::withoutGlobalScopes()
+                    ->select('notes')
+                    ->whereColumn('leave_request_id', 'leave_requests.id')
+                    ->orderByDesc('acted_at')
+                    ->orderByDesc('id')
+                    ->limit(1),
+            ])
             ->with([
                 'managerApprover',
                 'hrApprover',
@@ -279,8 +306,11 @@ class LeaveRequestController extends Controller
                 ->whereHas('employee', function ($eq) use ($employee): void {
                     $eq->withoutGlobalScopes()
                         ->where(function ($sub) use ($employee): void {
-                            $sub->where('department_id', $employee->department_id)
-                                ->orWhere('manager_id', $employee->id);
+                            $sub->where('manager_id', $employee->id)
+                                ->orWhere('id', $employee->id);
+                            if ($employee->department_id !== null) {
+                                $sub->orWhere('department_id', $employee->department_id);
+                            }
                         });
                 });
         } elseif ($employee !== null) {
@@ -640,7 +670,7 @@ class LeaveRequestController extends Controller
     }
 
     /**
-     * Tier 1 Approval (Regular: Manager -> pending_hr; HOD: HR -> pending_manager).
+     * Tier 1 Approval (Manager / Direct Superior -> pending_hr; or legacy in-flight HOD completion).
      */
     public function approveTier1(Request $request, LeaveRequest $leaveRequest): JsonResponse|RedirectResponse
     {
@@ -654,13 +684,14 @@ class LeaveRequestController extends Controller
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $isHod = $leaveRequest->isHodApplicant();
         $updated = $this->leaveApprovalService->approveTier1(
             $leaveRequest,
             $request->user(),
             $validated['notes'] ?? null
         );
-        $msg = $isHod ? __('leave.msg_tier1_hod_approved') : __('leave.msg_tier1_approved');
+        $msg = $updated->status === LeaveRequest::STATUS_APPROVED
+            ? __('leave.msg_tier2_approved')
+            : __('leave.msg_tier1_approved');
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -683,7 +714,7 @@ class LeaveRequestController extends Controller
     }
 
     /**
-     * Tier 2 Final Approval (Regular: HR/Admin -> approved; HOD: Superior/GM/Fallback -> approved).
+     * Tier 2 Final Approval (HR/Admin -> approved).
      */
     public function approveTier2(Request $request, LeaveRequest $leaveRequest): JsonResponse|RedirectResponse
     {
@@ -697,13 +728,12 @@ class LeaveRequestController extends Controller
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $isHod = $leaveRequest->isHodApplicant();
         $updated = $this->leaveApprovalService->approveTier2(
             $leaveRequest,
             $request->user(),
             $validated['notes'] ?? null
         );
-        $msg = $isHod ? __('leave.msg_tier2_hod_approved') : __('leave.msg_tier2_approved');
+        $msg = __('leave.msg_tier2_approved');
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -768,6 +798,61 @@ class LeaveRequestController extends Controller
         }
 
         return redirect()->route('leave.index')->with('success', __('leave.msg_rejected'));
+    }
+
+    /**
+     * Roll back (cancel) the latest approval tier by one step (super_user / super_admin emergency override).
+     */
+    public function rollbackApproval(Request $request, LeaveRequest $leaveRequest): JsonResponse|RedirectResponse
+    {
+        $leaveRequest->loadMissing([
+            'employee' => fn ($q) => $q->withoutGlobalScopes(),
+            'leaveType' => fn ($q) => $q->withoutGlobalScopes(),
+        ]);
+
+        Gate::authorize('rollbackApproval', $leaveRequest);
+
+        if (! $request->filled('reason') && $request->filled('notes')) {
+            $request->merge(['reason' => $request->input('notes')]);
+        }
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+            'expected_status' => ['nullable', 'string', 'in:approved,pending_hr'],
+        ]);
+
+        $previousStatus = $leaveRequest->status;
+        $updated = $this->leaveApprovalService->rollbackApproval(
+            $leaveRequest,
+            $request->user(),
+            $validated['reason'],
+            $validated['expected_status'] ?? $leaveRequest->status
+        );
+
+        $msg = $updated->status === LeaveRequest::STATUS_PENDING_HR
+            ? __('leave.msg_rollback_to_hr_success')
+            : __('leave.msg_rollback_to_manager_success');
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'status' => 'ok',
+                'success' => true,
+                'message' => $msg,
+                'data' => [
+                    'id' => $updated->id,
+                    'uuid' => $updated->uuid,
+                    'previous_status' => $previousStatus,
+                    'status' => $updated->status,
+                    'ledger_entry_id' => $updated->ledger_entry_id,
+                    'manager_approved_by' => $updated->manager_approved_by,
+                    'manager_approved_at' => $updated->manager_approved_at?->timezone('Asia/Jakarta')->toIso8601String(),
+                    'hr_approved_by' => $updated->hr_approved_by,
+                    'hr_approved_at' => $updated->hr_approved_at?->timezone('Asia/Jakarta')->toIso8601String(),
+                ],
+            ]);
+        }
+
+        return redirect()->route('leave.index')->with('success', $msg);
     }
 
     /**
@@ -1292,7 +1377,6 @@ class LeaveRequestController extends Controller
             };
         };
 
-        $isHod = $leaveRequest->isHodApplicant();
         $applicantUser = $employee?->user;
 
         $applicantSignature = [
@@ -1302,35 +1386,62 @@ class LeaveRequestController extends Controller
             'signed_at' => $leaveRequest->created_at,
         ];
 
-        $tier1Approval = $leaveRequest->approvals
-            ->where('action', LeaveRequestApproval::ACTION_APPROVED)
+        $latestTier1Entry = $leaveRequest->approvals
             ->where('tier', LeaveRequestApproval::TIER_MANAGER)
             ->last();
 
-        $tier1User = $tier1Approval?->approver
-            ?? ($isHod ? $leaveRequest->hrApprover : $leaveRequest->managerApprover);
+        $tier1User = ($leaveRequest->manager_approved_by !== null)
+            ? ($leaveRequest->managerApprover
+                ?? ($latestTier1Entry && $latestTier1Entry->action === LeaveRequestApproval::ACTION_APPROVED
+                    ? $latestTier1Entry->approver
+                    : null))
+            : null;
+
+        $tier1SignedAt = ($leaveRequest->manager_approved_by !== null)
+            ? ($leaveRequest->manager_approved_at
+                ?? ($latestTier1Entry && $latestTier1Entry->action === LeaveRequestApproval::ACTION_APPROVED
+                    ? $latestTier1Entry->acted_at
+                    : null))
+            : null;
 
         $tier1Signature = [
             'name' => $tier1User?->name,
             'position' => $tier1User?->employee?->position ?? ($tier1User ? $roleLabel($tier1User) : null),
             'signature_src' => $tier1User?->signature_src,
-            'signed_at' => $tier1Approval?->acted_at ?? ($isHod ? $leaveRequest->hr_approved_at : $leaveRequest->manager_approved_at),
+            'signed_at' => $tier1SignedAt,
         ];
 
-        $tier2Approval = $leaveRequest->approvals
-            ->where('action', LeaveRequestApproval::ACTION_APPROVED)
+        $latestTier2Entry = $leaveRequest->approvals
             ->where('tier', LeaveRequestApproval::TIER_HR)
             ->last();
 
-        $tier2User = $tier2Approval?->approver
-            ?? ($isHod ? $leaveRequest->managerApprover : $leaveRequest->hrApprover);
+        $tier2User = ($leaveRequest->hr_approved_by !== null)
+            ? ($leaveRequest->hrApprover
+                ?? ($latestTier2Entry && $latestTier2Entry->action === LeaveRequestApproval::ACTION_APPROVED
+                    ? $latestTier2Entry->approver
+                    : null))
+            : null;
+
+        $tier2SignedAt = ($leaveRequest->hr_approved_by !== null)
+            ? ($leaveRequest->hr_approved_at
+                ?? ($latestTier2Entry && $latestTier2Entry->action === LeaveRequestApproval::ACTION_APPROVED
+                    ? $latestTier2Entry->acted_at
+                    : null))
+            : null;
 
         $tier2Signature = [
             'name' => $tier2User?->name,
             'position' => $tier2User?->employee?->position ?? ($tier2User ? $roleLabel($tier2User) : null),
             'signature_src' => $tier2User?->signature_src,
-            'signed_at' => $tier2Approval?->acted_at ?? ($isHod ? $leaveRequest->manager_approved_at : $leaveRequest->hr_approved_at),
+            'signed_at' => $tier2SignedAt,
         ];
+
+        $requiresTier1Signature = ! (
+            $employee !== null
+            && $employee->manager_id === null
+            && $leaveRequest->manager_approved_by === null
+            && $leaveRequest->status !== LeaveRequest::STATUS_PENDING_MANAGER
+        );
 
         return view('leave.print', [
             'leaveRequest' => $leaveRequest,
@@ -1343,6 +1454,7 @@ class LeaveRequestController extends Controller
             'applicantSignature' => $applicantSignature,
             'tier1Signature' => $tier1Signature,
             'tier2Signature' => $tier2Signature,
+            'requiresTier1Signature' => $requiresTier1Signature,
         ]);
     }
 }

@@ -77,6 +77,23 @@ class StoreEmployeeUserRequest extends FormRequest
         return $allowedRoles;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $updates = [];
+
+        if (is_string($this->input('username'))) {
+            $updates['username'] = trim($this->input('username'));
+        }
+
+        if (is_string($this->input('email'))) {
+            $updates['email'] = trim($this->input('email'));
+        }
+
+        if ($updates !== []) {
+            $this->merge($updates);
+        }
+    }
+
     /**
      * Get the validation rules that apply to the request.
      *
@@ -93,7 +110,23 @@ class StoreEmployeeUserRequest extends FormRequest
 
         return [
             'name' => ['required', 'string', 'max:255'],
-            'username' => ['required', 'string', 'max:100', 'alpha_dash', Rule::unique('users', 'username')],
+            'username' => [
+                'required',
+                'string',
+                'max:100',
+                'alpha_dash',
+                Rule::unique('users', 'username'),
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    $normalized = mb_strtolower(trim((string) $value), 'UTF-8');
+                    $exists = User::query()
+                        ->whereRaw('LOWER(username) = ?', [$normalized])
+                        ->exists();
+
+                    if ($exists) {
+                        $fail(__('validation.unique', ['attribute' => 'username']));
+                    }
+                },
+            ],
             'email' => ['required', 'string', $emailRule, 'max:255', 'unique:users,email'],
             'department_id' => [
                 'required',

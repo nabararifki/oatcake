@@ -41,7 +41,8 @@ class AttendanceVerificationController extends Controller
             : ($user->company ?? Company::first());
 
         $isManager = $user->isSupervisorOrManager();
-        $managerDeptId = $isManager ? $user->employee?->department_id : null;
+        $actorEmployee = $user->employee;
+        $managerDeptId = $isManager ? $actorEmployee?->department_id : null;
 
         $departmentsQuery = Department::withoutGlobalScopes()
             ->where('company_id', $company?->id)
@@ -55,12 +56,12 @@ class AttendanceVerificationController extends Controller
 
         $statusFilter = (string) $request->query('status', 'pending_verification');
         $selectedDeptId = $isManager
-            ? $managerDeptId
+            ? null
             : ($request->filled('department_id') ? (int) $request->query('department_id') : null);
         $dateFrom = $request->filled('date_from') ? (string) $request->query('date_from') : null;
         $dateTo = $request->filled('date_to') ? (string) $request->query('date_to') : null;
 
-        $baseScopedQuery = function () use ($company, $isManager, $managerDeptId): Builder {
+        $baseScopedQuery = function () use ($company, $isManager, $actorEmployee, $managerDeptId): Builder {
             $q = Attendance::withoutGlobalScopes()
                 ->where('company_id', $company?->id)
                 ->where(function (Builder $w): void {
@@ -70,9 +71,21 @@ class AttendanceVerificationController extends Controller
                 });
 
             if ($isManager) {
-                $q->whereHas('employee', function (Builder $empQuery) use ($managerDeptId): void {
-                    $empQuery->where('department_id', $managerDeptId ?? 0);
-                });
+                if ($actorEmployee === null) {
+                    $q->whereRaw('1 = 0');
+                } else {
+                    $q->where('employee_id', '!=', $actorEmployee->id)
+                        ->whereHas('employee', function (Builder $empQuery) use ($actorEmployee, $managerDeptId): void {
+                            $empQuery->withoutGlobalScopes()
+                                ->where('company_id', $actorEmployee->company_id)
+                                ->where(function (Builder $sub) use ($actorEmployee, $managerDeptId): void {
+                                    $sub->where('manager_id', $actorEmployee->id);
+                                    if ($managerDeptId !== null) {
+                                        $sub->orWhere('department_id', $managerDeptId);
+                                    }
+                                });
+                        });
+                }
             }
 
             return $q;
@@ -143,7 +156,9 @@ class AttendanceVerificationController extends Controller
      */
     public function approve(Request $request, Attendance $attendance): JsonResponse|RedirectResponse
     {
-        $attendance->loadMissing('employee');
+        $attendance->loadMissing([
+            'employee' => fn ($q) => $q->withoutGlobalScopes(),
+        ]);
 
         Gate::authorize('verify', $attendance);
 
@@ -200,7 +215,9 @@ class AttendanceVerificationController extends Controller
      */
     public function reject(Request $request, Attendance $attendance): JsonResponse|RedirectResponse
     {
-        $attendance->loadMissing('employee');
+        $attendance->loadMissing([
+            'employee' => fn ($q) => $q->withoutGlobalScopes(),
+        ]);
 
         Gate::authorize('verify', $attendance);
 
@@ -255,7 +272,9 @@ class AttendanceVerificationController extends Controller
      */
     public function streamProofPhoto(Request $request, Attendance $attendance): BinaryFileResponse
     {
-        $attendance->loadMissing('employee');
+        $attendance->loadMissing([
+            'employee' => fn ($q) => $q->withoutGlobalScopes(),
+        ]);
 
         Gate::authorize('viewProof', $attendance);
 

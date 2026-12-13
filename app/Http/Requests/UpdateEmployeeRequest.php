@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Employee;
+use App\Models\User;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -23,6 +24,23 @@ class UpdateEmployeeRequest extends FormRequest
         }
 
         return $user->can('update', $employee);
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $updates = [];
+
+        if (is_string($this->input('username'))) {
+            $updates['username'] = trim($this->input('username'));
+        }
+
+        if (is_string($this->input('email'))) {
+            $updates['email'] = trim($this->input('email'));
+        }
+
+        if ($updates !== []) {
+            $this->merge($updates);
+        }
     }
 
     /**
@@ -51,6 +69,17 @@ class UpdateEmployeeRequest extends FormRequest
                 'max:100',
                 'alpha_dash',
                 Rule::unique('users', 'username')->ignore($targetUserId),
+                function (string $attribute, mixed $value, Closure $fail) use ($targetUserId): void {
+                    $normalized = mb_strtolower(trim((string) $value), 'UTF-8');
+                    $exists = User::query()
+                        ->when($targetUserId !== null, fn ($q) => $q->where('id', '!=', $targetUserId))
+                        ->whereRaw('LOWER(username) = ?', [$normalized])
+                        ->exists();
+
+                    if ($exists) {
+                        $fail(__('validation.unique', ['attribute' => 'username']));
+                    }
+                },
             ],
             'email' => [
                 'required',

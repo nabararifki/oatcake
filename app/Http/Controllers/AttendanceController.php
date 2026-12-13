@@ -254,7 +254,16 @@ class AttendanceController extends Controller
             }
         } elseif ($isManagerTier && $employee !== null) {
             $query->where('company_id', $employee->company_id)
-                ->whereHas('employee', fn ($eq) => $eq->withoutGlobalScopes()->where('department_id', $employee->department_id));
+                ->whereHas('employee', function ($eq) use ($employee): void {
+                    $eq->withoutGlobalScopes()
+                        ->where(function ($sub) use ($employee): void {
+                            $sub->where('manager_id', $employee->id)
+                                ->orWhere('id', $employee->id);
+                            if ($employee->department_id !== null) {
+                                $sub->orWhere('department_id', $employee->department_id);
+                            }
+                        });
+                });
         } elseif ($employee !== null) {
             // Regular User: strictly isolated to self
             $query->where('company_id', $employee->company_id)
@@ -580,7 +589,8 @@ class AttendanceController extends Controller
             $recipientIds = $push->resolveDepartmentManagersOrCompanyAdmins(
                 (int) $company->id,
                 $employee->department_id,
-                $user->id
+                $user->id,
+                $employee->manager_id
             )->pluck('id')->all();
 
             if ($recipientIds !== []) {

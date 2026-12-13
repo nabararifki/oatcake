@@ -17,6 +17,7 @@ class LeaveRequestApproval extends Model
 
     public const ACTION_APPROVED = 'approved';
     public const ACTION_REJECTED = 'rejected';
+    public const ACTION_REVOKED = 'revoked';
 
     /**
      * The attributes that are mass assignable.

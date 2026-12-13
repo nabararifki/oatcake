@@ -396,12 +396,13 @@
 
                 @forelse ($leaveRequests as $req)
                     @php
-                        $isHodReq = $req->isHodApplicant();
                         $canTier1 = $req->canBeApprovedTier1() && auth()->user()->can('approveTier1', $req);
                         $canTier2 = $req->canBeApprovedTier2() && auth()->user()->can('approveTier2', $req);
                         $canRejectReq = $req->isPending() && auth()->user()->can('reject', $req);
                         $canEditReq = $req->canBeEdited() && auth()->user()->can('update', $req);
                         $canCancelReq = $req->canBeCancelled() && auth()->user()->can('cancel', $req);
+                        $canRollbackReq = $req->canBeRolledBack() && auth()->user()->can('rollbackApproval', $req);
+                        $rollbackTargetStatus = $req->rollbackTargetStatus();
                         $canPrintReq = auth()->user()->can('viewPrint', $req);
                     @endphp
                     <tr>
@@ -486,7 +487,6 @@
                                                     approveTier2Url: {{ Js::from(route('leave.approveTier2', $req)) }},
                                                     canReject: {{ Js::from($canRejectReq) }},
                                                     rejectUrl: {{ Js::from(route('leave.reject', $req)) }},
-                                                    isHodApplicant: {{ Js::from($isHodReq) }},
                                                 })"
                                                 class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface-muted px-2 py-0.5 text-2xs font-semibold text-ink hover:bg-surface transition cursor-pointer">
                                             <span>{{ __('leave.btn_smart_analysis') }}</span>
@@ -522,6 +522,15 @@
                                     {{ __('leave.status_cancelled') }}
                                 </span>
                             @endif
+
+                            @if (($req->latest_approval_action ?? null) === \App\Models\LeaveRequestApproval::ACTION_REVOKED)
+                                <div class="mt-1">
+                                    <span class="inline-flex items-center rounded-md bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                                          title="{{ $req->latest_approval_notes ?? '' }}">
+                                        {{ __('leave.approval_action_revoked') }}
+                                    </span>
+                                </div>
+                            @endif
                         </td>
 
                         <td class="whitespace-nowrap">
@@ -556,7 +565,7 @@
                                         @csrf
                                         <button type="submit"
                                                 class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-2xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition cursor-pointer">
-                                            {{ $isHodReq ? __('leave.btn_approve_tier1_hod') : __('leave.btn_approve_tier1') }}
+                                            {{ __('leave.btn_approve_tier1') }}
                                         </button>
                                     </form>
                                 @endif
@@ -566,7 +575,7 @@
                                         @csrf
                                         <button type="submit"
                                                 class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-2xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition cursor-pointer">
-                                            {{ $isHodReq ? __('leave.btn_approve_tier2_hod') : __('leave.btn_approve_tier2') }}
+                                            {{ __('leave.btn_approve_tier2') }}
                                         </button>
                                     </form>
                                 @endif
@@ -603,6 +612,24 @@
                                     </button>
                                 @endif
 
+                                @if ($canRollbackReq)
+                                    <button type="button"
+                                            data-rollback-url="{{ route('leave.rollbackApproval', $req) }}"
+                                            @click="openRollbackModal({
+                                                actionUrl: {{ Js::from(route('leave.rollbackApproval', $req)) }},
+                                                currentStatus: {{ Js::from($req->status) }},
+                                                targetStatus: {{ Js::from($rollbackTargetStatus) }},
+                                                currentLabel: {{ Js::from($req->status === \App\Models\LeaveRequest::STATUS_APPROVED ? __('leave.status_approved') : __('leave.status_pending_hr')) }},
+                                                targetLabel: {{ Js::from($rollbackTargetStatus === \App\Models\LeaveRequest::STATUS_PENDING_HR ? __('leave.status_pending_hr') : __('leave.status_pending_manager')) }},
+                                            })"
+                                            class="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-2xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 focus:outline-none focus:ring-2 focus:ring-brand transition cursor-pointer">
+                                        <svg class="w-3.5 h-3.5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" />
+                                        </svg>
+                                        <span>{{ __('leave.btn_rollback_approval') }}</span>
+                                    </button>
+                                @endif
+
                                 @if ($canPrintReq)
                                     <button type="button"
                                             data-receipt-url="{{ route('leave.print', $req) }}"
@@ -619,7 +646,7 @@
                                     </button>
                                 @endif
 
-                                @if (! $canTier1 && ! $canTier2 && ! $canRejectReq && ! $canEditReq && ! $canCancelReq && ! $canPrintReq)
+                                @if (! $canTier1 && ! $canTier2 && ! $canRejectReq && ! $canEditReq && ! $canCancelReq && ! $canRollbackReq && ! $canPrintReq)
                                     <span class="text-xs text-ink-muted">—</span>
                                 @endif
                             </div>
@@ -1010,6 +1037,64 @@
             </form>
         </x-ui.modal>
 
+        <!-- Modal Konfirmasi Rollback Persetujuan Cuti (Super User / Super Admin) -->
+        <x-ui.modal name="rollback-approval-modal" :title="__('leave.modal_rollback_title')" maxWidth="md">
+            <form method="POST" :action="rollbackForm.actionUrl" class="space-y-4">
+                @csrf
+                <input type="hidden" name="expected_status" :value="rollbackForm.currentStatus">
+                <div class="rounded-xl border border-line bg-surface-muted/60 p-3 space-y-1.5">
+                    <span class="block text-2xs font-semibold uppercase tracking-wider text-ink-muted">
+                        {{ __('leave.modal_rollback_transition_label') }}
+                    </span>
+                    <div class="flex flex-wrap items-center gap-2 text-xs font-semibold text-ink">
+                        <span class="inline-flex items-center rounded-md bg-surface px-2.5 py-0.5 border border-line"
+                              x-text="rollbackForm.currentLabel"></span>
+                        <svg class="w-4 h-4 text-ink-muted shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+                        </svg>
+                        <span class="inline-flex items-center rounded-md bg-amber-500/10 px-2.5 py-0.5 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                              x-text="rollbackForm.targetLabel"></span>
+                    </div>
+                </div>
+
+                <div class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+                    <p x-show="rollbackForm.currentStatus === 'approved'">
+                        {{ __('leave.modal_rollback_warning_tier2') }}
+                    </p>
+                    <p x-show="rollbackForm.currentStatus !== 'approved'" x-cloak>
+                        {{ __('leave.modal_rollback_warning_tier1') }}
+                    </p>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label for="rollback_reason_input" class="block text-xs font-semibold text-ink">
+                        {{ __('leave.field_rollback_reason') }} <span class="text-red-500">*</span>
+                    </label>
+                    <textarea id="rollback_reason_input"
+                              name="reason"
+                              x-model="rollbackForm.reason"
+                              rows="3"
+                              minlength="5"
+                              maxlength="500"
+                              required
+                              placeholder="{{ __('leave.field_rollback_reason_placeholder') }}"
+                              class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:border-brand focus:ring-brand"></textarea>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2">
+                    <button type="button"
+                            @click="$dispatch('close-modal', 'rollback-approval-modal')"
+                            class="rounded-xl border border-line bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-surface-muted transition cursor-pointer">
+                        {{ __('common.cancel') }}
+                    </button>
+                    <button type="submit"
+                            class="rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-amber-700 transition cursor-pointer">
+                        {{ __('leave.btn_confirm_rollback') }}
+                    </button>
+                </div>
+            </form>
+        </x-ui.modal>
+
         <!-- Modal Detail Analisis Objektif SPK SMART (Mode A & Mode B) -->
         @if ($showEmployeeColumn)
             <x-ui.modal name="smart-analysis-modal" :title="__('leave.modal_smart_analysis_title')" maxWidth="2xl">
@@ -1124,8 +1209,7 @@
                                 <form method="POST" :action="smartAnalysisActions.approveTier1Url" class="inline">
                                     @csrf
                                     <button type="submit"
-                                            class="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition cursor-pointer"
-                                            x-text="smartAnalysisActions.isHodApplicant ? '{{ __('leave.btn_approve_tier1_hod') }}' : '{{ __('leave.btn_approve_tier1') }}'">
+                                            class="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition cursor-pointer">
                                         {{ __('leave.btn_approve_tier1') }}
                                     </button>
                                 </form>
@@ -1135,8 +1219,7 @@
                                 <form method="POST" :action="smartAnalysisActions.approveTier2Url" class="inline">
                                     @csrf
                                     <button type="submit"
-                                            class="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition cursor-pointer"
-                                            x-text="smartAnalysisActions.isHodApplicant ? '{{ __('leave.btn_approve_tier2_hod') }}' : '{{ __('leave.btn_approve_tier2') }}'">
+                                            class="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition cursor-pointer">
                                         {{ __('leave.btn_approve_tier2') }}
                                     </button>
                                 </form>
@@ -1999,6 +2082,14 @@
                 effectiveDays: 0,
                 cancelActionUrl: '',
                 rejectActionUrl: '',
+                rollbackForm: {
+                    actionUrl: '',
+                    currentStatus: 'approved',
+                    targetStatus: 'pending_hr',
+                    currentLabel: '',
+                    targetLabel: '',
+                    reason: '',
+                },
                 loadingAnalysis: false,
                 smartAnalysisData: null,
                 smartAnalysisActions: {
@@ -2008,7 +2099,6 @@
                     approveTier2Url: '',
                     canReject: false,
                     rejectUrl: '',
-                    isHodApplicant: false,
                 },
                 liveSmartScores: config.liveSmartScores || {},
                 smartWeightsByDept: config.smartWeightsByDept || {},
@@ -2449,6 +2539,18 @@
                     window.dispatchEvent(new CustomEvent('open-modal', { detail: 'reject-leave-request-modal' }));
                 },
 
+                openRollbackModal(payload) {
+                    this.rollbackForm = {
+                        actionUrl: payload.actionUrl || '',
+                        currentStatus: payload.currentStatus || 'approved',
+                        targetStatus: payload.targetStatus || 'pending_hr',
+                        currentLabel: payload.currentLabel || '',
+                        targetLabel: payload.targetLabel || '',
+                        reason: '',
+                    };
+                    window.dispatchEvent(new CustomEvent('open-modal', { detail: 'rollback-approval-modal' }));
+                },
+
                 async openSmartAnalysisModal(options) {
                     const analysisUrl = typeof options === 'string' ? options : options.analysisUrl;
                     this.smartAnalysisActions = typeof options === 'object' && options !== null
@@ -2459,7 +2561,6 @@
                             approveTier2Url: options.approveTier2Url || '',
                             canReject: Boolean(options.canReject),
                             rejectUrl: options.rejectUrl || '',
-                            isHodApplicant: Boolean(options.isHodApplicant),
                         }
                         : {
                             canApproveTier1: false,
@@ -2468,7 +2569,6 @@
                             approveTier2Url: '',
                             canReject: false,
                             rejectUrl: '',
-                            isHodApplicant: false,
                         };
 
                     this.loadingAnalysis = true;

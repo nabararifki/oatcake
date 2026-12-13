@@ -119,7 +119,7 @@
             <span class="truncate">{{ __('nav.attendance') }}</span>
         </a>
 
-        @if ($user && $user->isSupervisorOrAbove())
+        @if ($user && $user->can('viewVerifications', \App\Models\Attendance::class))
             <a href="{{ route('attendance.verifications.index') }}"
                class="flex items-center gap-3 px-3.5 py-2.5 text-xs transition-all duration-150 {{ request()->routeIs('attendance.verifications.*') ? 'bg-brand text-[var(--color-brand-fg,#ffffff)] font-semibold rounded-xl shadow-md' : 'text-ink-muted hover:bg-brand/10 hover:text-brand rounded-xl font-medium' }} focus:outline-none focus:ring-2 focus:ring-brand">
                 <svg class="w-5 h-5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor">

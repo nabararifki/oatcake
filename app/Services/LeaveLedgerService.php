@@ -555,6 +555,146 @@ class LeaveLedgerService
     }
 
     /**
+     * Restore debited quota during an approval rollback (approved -> pending_hr) back to non-expired source buckets only.
+     * Expired source buckets are NOT revived (remaining_amount stays untouched), preventing phantom balances
+     * and ensuring getBalance(), balance_after, and leave:prune-expired remain strictly consistent.
+     *
+     * @return array{
+     *     entry: LeaveLedgerEntry,
+     *     restored_active_days: int,
+     *     expired_forfeited_days: int
+     * }
+     */
+    public function recordApprovalRollbackRefund(
+        Employee $employee,
+        LeaveType|string $leaveType,
+        int|float $amount,
+        LeaveRequest $leaveRequest,
+        ?User $actor = null,
+        ?string $notes = null
+    ): array {
+        $type = $this->resolveLeaveType($leaveType, (int) $employee->company_id);
+        $requestedRefund = (int) round(abs((float) $amount));
+
+        if ($requestedRefund <= 0) {
+            throw new InvalidArgumentException('Refund amount must be greater than zero.');
+        }
+
+        return DB::transaction(function () use (
+            $employee,
+            $type,
+            $requestedRefund,
+            $leaveRequest,
+            $actor,
+            $notes
+        ): array {
+            $lockedEmployee = Employee::withoutGlobalScopes()
+                ->whereKey($employee->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $debitEntry = $leaveRequest->ledger_entry_id !== null
+                ? LeaveLedgerEntry::withoutGlobalScopes()
+                    ->with('allocations')
+                    ->find($leaveRequest->ledger_entry_id)
+                : null;
+
+            $todayStr = Carbon::today('Asia/Jakarta')->toDateString();
+            $restoredActiveDays = 0;
+            $expiredForfeitedDays = 0;
+            $earliestActiveExpiresAt = null;
+
+            $applyBucketRestoration = function (LeaveLedgerEntry $lockedSource, int $restoreQty) use (
+                $todayStr,
+                &$restoredActiveDays,
+                &$expiredForfeitedDays,
+                &$earliestActiveExpiresAt
+            ): void {
+                $sourceExpStr = $lockedSource->expires_at !== null
+                    ? Carbon::parse($lockedSource->expires_at, 'Asia/Jakarta')->toDateString()
+                    : null;
+
+                $isExpired = $sourceExpStr !== null && $sourceExpStr < $todayStr;
+
+                if ($isExpired) {
+                    $expiredForfeitedDays += $restoreQty;
+
+                    return;
+                }
+
+                $lockedSource->remaining_amount = (int) $lockedSource->remaining_amount + $restoreQty;
+                $lockedSource->save();
+
+                $restoredActiveDays += $restoreQty;
+
+                if ($sourceExpStr !== null && ($earliestActiveExpiresAt === null || $sourceExpStr < $earliestActiveExpiresAt)) {
+                    $earliestActiveExpiresAt = $sourceExpStr;
+                }
+            };
+
+            if ($debitEntry !== null && $debitEntry->allocations->isNotEmpty()) {
+                foreach ($debitEntry->allocations as $allocation) {
+                    $lockedSource = LeaveLedgerEntry::withoutGlobalScopes()
+                        ->whereKey($allocation->source_entry_id)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($lockedSource === null) {
+                        continue;
+                    }
+
+                    $applyBucketRestoration($lockedSource, (int) $allocation->allocated_amount);
+                }
+            } else {
+                $sourceBucket = $this->resolveSourceBucket($leaveRequest->ledger_entry_id);
+
+                if ($sourceBucket !== null) {
+                    $lockedSource = LeaveLedgerEntry::withoutGlobalScopes()
+                        ->whereKey($sourceBucket->id)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($lockedSource !== null) {
+                        $applyBucketRestoration($lockedSource, $requestedRefund);
+                    }
+                }
+            }
+
+            $balanceAfter = $this->getBalance($lockedEmployee, $type);
+            $baseNote = ($notes !== null && trim($notes) !== '')
+                ? trim($notes)
+                : "Rollback persetujuan cuti #{$leaveRequest->id}";
+
+            $auditNotes = $expiredForfeitedDays > 0
+                ? "{$baseNote} ({$restoredActiveDays} hari dipulihkan ke bucket aktif; {$expiredForfeitedDays} hari berasal dari bucket kedaluwarsa)"
+                : $baseNote;
+
+            $refundEntry = LeaveLedgerEntry::withoutGlobalScopes()->create([
+                'company_id' => $lockedEmployee->company_id,
+                'employee_id' => $lockedEmployee->id,
+                'leave_type_id' => $type->id,
+                'transaction_type' => LeaveLedgerEntry::TYPE_REFUND,
+                'amount' => $restoredActiveDays,
+                'remaining_amount' => 0,
+                'balance_after' => $balanceAfter,
+                'source_entry_id' => $leaveRequest->ledger_entry_id,
+                'reference_type' => 'leave_approval_rollback',
+                'reference_id' => $leaveRequest->id,
+                'accrual_year' => null,
+                'expires_at' => $earliestActiveExpiresAt,
+                'notes' => $auditNotes,
+                'created_by' => $actor?->id ?? auth()->id(),
+            ]);
+
+            return [
+                'entry' => $refundEntry,
+                'restored_active_days' => $restoredActiveDays,
+                'expired_forfeited_days' => $expiredForfeitedDays,
+            ];
+        }, 3);
+    }
+
+    /**
      * Resolve the underlying positive source bucket entry for a debit or credit source pointer.
      */
     private function resolveSourceBucket(?int $sourceEntryId): ?LeaveLedgerEntry

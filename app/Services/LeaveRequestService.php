@@ -258,18 +258,13 @@ class LeaveRequestService
                 );
             }
 
-            // 5. Determine initial approval status based on applicant's User role or HOD tag
+            // 5. Determine initial approval status uniformly based on direct superior (manager_id) or top-of-hierarchy role
             $lockedEmployee->loadMissing(['tags' => fn ($q) => $q->withoutGlobalScopes()]);
             $applicantUser = $actor
                 ?? ($lockedEmployee->relationLoaded('user') ? $lockedEmployee->user : null)
                 ?? ($lockedEmployee->user_id ? User::find($lockedEmployee->user_id) : null);
 
-            $isHodOrManagerial = $lockedEmployee->hasTag('HOD')
-                || ($applicantUser !== null && in_array($applicantUser->role, ['manager', 'admin_hr', 'super_user', 'super_admin'], true));
-
-            $initialStatus = $isHodOrManagerial
-                ? LeaveRequest::STATUS_PENDING_HR
-                : LeaveRequest::STATUS_PENDING_MANAGER;
+            $initialStatus = $this->resolveInitialStatus($lockedEmployee, $applicantUser);
 
             $leaveRequest = LeaveRequest::withoutGlobalScopes()->create([
                 'company_id' => $lockedEmployee->company_id,
@@ -537,12 +532,7 @@ class LeaveRequestService
                 ?? ($lockedEmployee->user_id ? User::find($lockedEmployee->user_id) : null)
                 ?? $actor;
 
-            $isHodOrManagerial = $lockedEmployee->hasTag('HOD')
-                || ($applicantUser !== null && in_array($applicantUser->role, ['manager', 'admin_hr', 'super_user', 'super_admin'], true));
-
-            $resetStatus = $isHodOrManagerial
-                ? LeaveRequest::STATUS_PENDING_HR
-                : LeaveRequest::STATUS_PENDING_MANAGER;
+            $resetStatus = $this->resolveInitialStatus($lockedEmployee, $applicantUser);
 
             $lockedRequest->update([
                 'leave_type_id' => $newLeaveType->id,
@@ -614,7 +604,8 @@ class LeaveRequestService
                 $recipientIds = $push->resolveDepartmentManagersOrCompanyAdmins(
                     (int) $employee->company_id,
                     $employee->department_id,
-                    $applicantUser?->id
+                    $applicantUser?->id,
+                    $employee->manager_id
                 )->pluck('id')->all();
 
                 if ($recipientIds !== []) {
@@ -693,6 +684,27 @@ class LeaveRequestService
             $startDateStr,
             $endDateStr
         );
+    }
+
+    /**
+     * Resolve initial approval status uniformly:
+     * - Any employee (including HOD/Manager) with manager_id enters Tier 1 (pending_manager).
+     * - HOD/managerial roles with manager_id = null (top of hierarchy) go straight to Tier 2 (pending_hr).
+     * - Regular staff without explicit manager_id fall back to department manager (pending_manager).
+     */
+    private function resolveInitialStatus(Employee $employee, ?User $applicantUser): string
+    {
+        if ($employee->manager_id !== null) {
+            return LeaveRequest::STATUS_PENDING_MANAGER;
+        }
+
+        $employee->loadMissing(['tags' => fn ($q) => $q->withoutGlobalScopes()]);
+        $isHodOrManagerial = $employee->hasTag('HOD')
+            || ($applicantUser !== null && in_array($applicantUser->role, ['manager', 'admin_hr', 'super_user', 'super_admin'], true));
+
+        return $isHodOrManagerial
+            ? LeaveRequest::STATUS_PENDING_HR
+            : LeaveRequest::STATUS_PENDING_MANAGER;
     }
 
     /**

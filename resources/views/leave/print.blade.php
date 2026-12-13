@@ -256,6 +256,10 @@
             page-break-inside: avoid;
         }
 
+        .signature-grid--two {
+            grid-template-columns: repeat(2, 1fr);
+        }
+
         .signature-col {
             text-align: center;
             border: 1px solid #e4e4e7;
@@ -353,9 +357,11 @@
         };
         $signatureParties = [
             ['heading' => __('leave.print_sig_applicant'), 'data' => $applicantSignature],
-            ['heading' => __('leave.print_sig_tier1'), 'data' => $tier1Signature],
-            ['heading' => __('leave.print_sig_tier2'), 'data' => $tier2Signature],
         ];
+        if ($requiresTier1Signature ?? true) {
+            $signatureParties[] = ['heading' => __('leave.print_sig_tier1'), 'data' => $tier1Signature];
+        }
+        $signatureParties[] = ['heading' => __('leave.print_sig_tier2'), 'data' => $tier2Signature];
     @endphp
 
     <div class="no-print">
@@ -454,7 +460,7 @@
             <p class="reason-text">{{ $leaveRequest->reason ?: '—' }}</p>
         </section>
 
-        <section class="signature-grid">
+        <section class="signature-grid {{ count($signatureParties) === 2 ? 'signature-grid--two' : '' }}">
             @foreach ($signatureParties as $party)
                 @php
                     $sig = $party['data'];

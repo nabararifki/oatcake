@@ -223,8 +223,8 @@ class LeaveRequestPolicy
 
     /**
      * Determine whether the user can execute Tier 1 approval on a leave request.
-     * - Regular staff: Manager / Admin Staff (non-AL) / Admin+
-     * - HOD-tagged applicant: Admin HR / Super User / Super Admin (Tier 1 = pending_hr)
+     * Unified flow: Direct superior (manager_id), department manager/supervisor (non-HOD, non-AL for admin_staff),
+     * or Admin HR / Super User / Super Admin.
      */
     public function approveTier1(User $user, LeaveRequest $leaveRequest): bool
     {
@@ -241,13 +241,11 @@ class LeaveRequestPolicy
             return false;
         }
 
-        if ($isHod) {
-            return $user->isAdminOrAbove();
-        }
-
         if ($user->isAdminOrAbove()) {
             return true;
         }
+
+        $isDirectManager = $this->isDirectManagerOf($user, $reqEmployee);
 
         if ($user->isAdminStaff()) {
             // Admin Staff (Supervisor / Duty Manager) is strictly forbidden from approving Annual Leave (AL).
@@ -255,18 +253,28 @@ class LeaveRequestPolicy
                 return false;
             }
 
+            if ($isDirectManager) {
+                return true;
+            }
+
             $deptId = $user->employee?->department_id;
 
             return $deptId !== null
                 && $reqEmployee !== null
+                && ! $isHod
                 && (int) $reqEmployee->department_id === (int) $deptId;
         }
 
         if ($user->isManager()) {
+            if ($isDirectManager) {
+                return true;
+            }
+
             $managerDeptId = $user->employee?->department_id;
 
             return $managerDeptId !== null
                 && $reqEmployee !== null
+                && ! $isHod
                 && (int) $reqEmployee->department_id === (int) $managerDeptId;
         }
 
@@ -275,8 +283,8 @@ class LeaveRequestPolicy
 
     /**
      * Determine whether the user can execute Tier 2 (final) approval on a leave request.
-     * - Regular staff: Admin HR / Super User / Super Admin
-     * - HOD-tagged applicant: HOD's direct superior (employee.manager_id) or Super User / Super Admin emergency fallback
+     * Unified flow: Admin HR / Super User / Super Admin (Tier 2 = pending_hr).
+     * Also preserves backward compatibility for legacy v1.3.1 in-flight HOD requests.
      */
     public function approveTier2(User $user, LeaveRequest $leaveRequest): bool
     {
@@ -284,21 +292,16 @@ class LeaveRequestPolicy
             return false;
         }
 
+        if ($leaveRequest->isLegacyInFlightHodPendingSuperior()) {
+            return $this->approveTier1($user, $leaveRequest);
+        }
+
         $reqEmployee = $this->resolveRequestEmployee($leaveRequest);
         $isHod = $reqEmployee !== null && $reqEmployee->hasTag('HOD');
+        $isSelf = $user->employee !== null && (int) $user->employee->id === (int) $leaveRequest->employee_id;
 
-        if ($isHod) {
-            $isSelf = $user->employee !== null && (int) $user->employee->id === (int) $leaveRequest->employee_id;
-            if ($isSelf && ! $user->isSuperAdmin()) {
-                return false;
-            }
-
-            // Super Admin & Super User always act as executive/emergency fallback for Tier 2
-            if ($user->isSuperAdmin() || $user->isSuperUser()) {
-                return true;
-            }
-
-            return $this->isDirectManagerOf($user, $reqEmployee);
+        if ($isSelf && $isHod && ! $user->isSuperAdmin()) {
+            return false;
         }
 
         return $user->isAdminOrAbove();
@@ -321,6 +324,19 @@ class LeaveRequestPolicy
     }
 
     /**
+     * Determine whether the executive user (super_user in same tenant, or super_admin)
+     * can execute an emergency approval rollback on a leave request.
+     */
+    public function rollbackApproval(User $user, LeaveRequest $leaveRequest): bool
+    {
+        if (! $user->is_active || ! $this->isSameTenant($user, $leaveRequest)) {
+            return false;
+        }
+
+        return $user->isSuperAdmin() || $user->isSuperUser();
+    }
+
+    /**
      * Determine whether the user can view the leave ledger history of a specific employee.
      */
     public function viewLedger(User $user, Employee $employee): bool
@@ -339,7 +355,12 @@ class LeaveRequestPolicy
             return true;
         }
 
-        // 3. Manager or Admin Staff of the same department
+        // 3. Direct manager of the employee (cross-department allowed within same tenant)
+        if ($this->isDirectManagerOf($user, $employee)) {
+            return true;
+        }
+
+        // 4. Manager or Admin Staff of the same department
         if ($user->isSupervisorOrManager()) {
             return $user->employee !== null
                 && $user->employee->department_id !== null
@@ -384,14 +405,15 @@ class LeaveRequestPolicy
     }
 
     /**
-     * Determine whether the acting user is the direct superior (manager_id) of the applicant employee.
+     * Determine whether the acting user is the direct superior (manager_id) of the applicant employee within the same tenant.
      */
     private function isDirectManagerOf(User $user, ?Employee $employee): bool
     {
         return $user->employee !== null
             && $employee !== null
             && $employee->manager_id !== null
-            && (int) $user->employee->id === (int) $employee->manager_id;
+            && (int) $user->employee->id === (int) $employee->manager_id
+            && (int) $user->employee->company_id === (int) $employee->company_id;
     }
 
     /**

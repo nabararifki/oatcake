@@ -52,4 +52,16 @@ return [
     'loading_diff'             => 'Loading forensic diff payload...',
     'error_loading_diff'       => 'Failed to load audit log details.',
     'btn_close'                => 'Close',
+
+    'event_created'            => 'Created',
+    'event_updated'            => 'Updated',
+    'event_deleted'            => 'Deleted',
+    'event_approved_tier1'     => 'Approved Tier 1',
+    'event_approved_tier2'     => 'Final Approved (HR)',
+    'event_approval_revoked'   => 'Approval Revoked',
+    'event_rejected'           => 'Rejected',
+    'event_cancelled'          => 'Cancelled',
+    'event_ledger_adjusted'    => 'Ledger Adjusted',
+    'event_published'          => 'Roster Published',
+    'event_verified'           => 'Attendance Verified',
 ];

@@ -56,11 +56,10 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
-        $loginInput = strtolower(trim((string) $this->login));
-        $loginType = filter_var($this->login, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
+        $loginInput = mb_strtolower(trim((string) $this->input('login')), 'UTF-8');
+        $loginColumn = filter_var($loginInput, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
 
-        $user = User::where($loginType, $loginInput)->first()
-            ?? User::whereRaw("LOWER({$loginType}) = ?", [$loginInput])->first();
+        $user = User::whereRaw("LOWER({$loginColumn}) = ?", [$loginInput])->first();
 
         if (! $user || ! Hash::check((string) $this->password, (string) $user->password)) {
             RateLimiter::hit($this->throttleKey());
@@ -111,6 +110,6 @@ class LoginRequest extends FormRequest
      */
     public function throttleKey(): string
     {
-        return Str::transliterate(Str::lower($this->string('login')).'|'.$this->ip());
+        return Str::transliterate(Str::lower(trim((string) $this->input('login'))).'|'.$this->ip());
     }
 }
