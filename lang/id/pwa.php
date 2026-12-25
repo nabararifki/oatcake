@@ -104,7 +104,7 @@ return [
 
     // Preferensi Web Push per Modul
     'notifications_tab_inbox'               => 'Riwayat',
-    'notifications_tab_preferences'         => 'Pengaturan Push',
+    'notifications_tab_preferences'         => 'Pengaturan',
     'pref_section_title'                    => 'Preferensi Notifikasi Perangkat (Web Push)',
     'pref_webpush_only_notice'              => 'Sakelar ini hanya mengatur pengiriman Web Push ke perangkat/browser Anda. Notifikasi di dalam aplikasi (riwayat lonceng) tetap masuk dan tersimpan.',
     'pref_device_inactive_hint'             => 'Web Push belum aktif pada perangkat ini. Aktifkan notifikasi perangkat di bagian atas agar pilihan modul dapat dikirim ke browser Anda.',

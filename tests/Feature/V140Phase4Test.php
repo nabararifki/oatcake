@@ -256,6 +256,6 @@ class V140Phase4Test extends TestCase
         $this->assertStringContainsString('<div class="max-h-72 overflow-y-auto space-y-1.5 pr-1">', $staffHtml);
 
         $dashboardHtml = $this->actingAs($f['adminUser'])->get(route('dashboard'))->assertOk()->getContent();
-        $this->assertStringContainsString('w-full max-h-[65dvh] overflow-x-auto overflow-y-auto overscroll-x-contain overscroll-y-contain rounded-2xl', $dashboardHtml);
+        $this->assertStringContainsString('w-full flex-1 min-h-0 overflow-x-auto overflow-y-auto overscroll-x-contain overscroll-y-contain rounded-2xl', $dashboardHtml);
     }
 }

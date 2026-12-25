@@ -4,12 +4,12 @@
 
 # OATCAKE
 
-![Version](https://img.shields.io/badge/version-v1.5.0-1A5FB4?style=flat-square)
+![Version](https://img.shields.io/badge/version-v1.5.1-1A5FB4?style=flat-square)
 ![Laravel](https://img.shields.io/badge/Laravel-12-FF2D20?style=flat-square)
 ![PHP](https://img.shields.io/badge/PHP-8.4%2B-777BB4?style=flat-square)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-336791?style=flat-square)
 
-**Hospitality HRIS & 24-Hour Roster Scheduling Platform — `v1.5.0`**
+**Hospitality HRIS & 24-Hour Roster Scheduling Platform — `v1.5.1`**
 
 OATCAKE adalah platform manajemen SDM dan penjadwalan rotasi kerja 24 jam non-stop yang dirancang khusus untuk operasional industri perhotelan dan resort berskala enterprise.
 
@@ -88,7 +88,7 @@ OATCAKE adalah platform manajemen SDM dan penjadwalan rotasi kerja 24 jam non-st
 
 ## Pengujian
 
-Jalankan seluruh rangkaian pengujian otomatis (**397 pengujian / 10.932 asersi**):
+Jalankan seluruh rangkaian pengujian otomatis (**400 pengujian / 10.987 asersi**):
 
 ```bash
 php artisan test
@@ -98,6 +98,9 @@ Contoh eksekusi pengujian berdasarkan domain modul utama:
 ```bash
 # Autentikasi, RBAC & Kepatuhan Tema WCAG AA
 php artisan test --filter "DualAuthenticationTest|RoleAwareLayoutAndPolicyTest|AccentTest|LangParityTest|Phase45RbacAutonomyTest"
+
+# Rilis v1.5.1 (Perluasan Modal Jadwal Hari Ini & Filter Shift Collapsible)
+php artisan test --filter "V151TodayModalLayoutTest"
 
 # Rilis v1.5.0 (Filter Shift Dashboard, Kontrol WebPush, Reminder Absen, Broadcast Engine & QA Remediation)
 php artisan test --filter "V150Phase1Test|V150Phase2Test|V150Phase3Test|V150Phase4Test|V150QaRemediationTest"

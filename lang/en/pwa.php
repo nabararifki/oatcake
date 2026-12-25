@@ -104,7 +104,7 @@ return [
 
     // Per-Module Web Push Preferences
     'notifications_tab_inbox'               => 'History',
-    'notifications_tab_preferences'         => 'Push Settings',
+    'notifications_tab_preferences'         => 'Settings',
     'pref_section_title'                    => 'Device Notification Preferences (Web Push)',
     'pref_webpush_only_notice'              => 'These switches only control Web Push alerts sent to your device/browser. In-app notifications (bell history) are always recorded.',
     'pref_device_inactive_hint'             => 'Web Push is not active on this device yet. Enable device notifications above so selected modules can alert your browser.',

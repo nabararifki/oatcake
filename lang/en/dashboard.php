@@ -22,6 +22,8 @@ return [
     'badge_started_yesterday'   => 'Started Yesterday',
     'today_shift_filter_label'  => 'Filter Today\'s Shifts',
     'today_shift_filter_reset'  => 'All Shifts',
+    'today_shift_filter_show'   => 'Show',
+    'today_shift_filter_hide'   => 'Hide',
     'today_shift_selected_unit' => 'shifts selected',
     'today_total_staff_label'   => 'Total Staff Working Today',
     'today_filtered_staff_label' => 'Staff on Selected Shifts',

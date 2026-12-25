@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.5.1] - 2026-12-25
+
+### Changed
+- **Perluasan Tinggi Vertikal Modal "Jadwal Hari Ini" & Prop `:fullHeight` (`resources/views/components/ui/modal.blade.php`, `resources/views/dashboard.blade.php`)**:
+  - Penambahan prop opt-in `:fullHeight` (default `false`) pada `<x-ui.modal>` sehingga modal lain tetap mempertahankan `max-h-[70dvh] overflow-y-auto`, sementara mode `fullHeight` menerapkan padding luar vertikal `py-3 sm:py-5`, tinggi responsif `h-[90vh] supports-[height:1dvh]:h-[90dvh] max-h-[92vh] supports-[height:1dvh]:max-h-[92dvh] flex flex-col overflow-hidden`, header/footer `shrink-0`, serta kontainer isi `flex-1 min-h-0 flex flex-col overflow-hidden`.
+  - Pengaktifan `:fullHeight="true"` pada `today-schedules-modal` dan penghapusan batas `max-h-[65dvh]` pada kontainer scroll tabel jadwal (`flex-1 min-h-0 overflow-x-auto overflow-y-auto`) dengan urutan vertikal **Header** → **Tabel/Timeline Jadwal** → **Jumlah Staf Masuk** → **Panel *Collapsible* Filter Shift**.
+- **Panel *Collapsible* Filter Shift di Bawah Baris Jumlah Staf (`resources/views/dashboard.blade.php`, `lang/id/dashboard.php`, `lang/en/dashboard.php`)**:
+  - Pemindahan blok filter shift (`data-today-shift-filter-bar`) ke bawah baris total staf unik (`data-today-schedules-footer`).
+  - Penambahan state awal `shiftFilterOpen: false` pada `todaySchedulesModalFilter` yang di-reset bersama `selectedShiftKeys` melalui `resetModalState()` setiap modal dibuka/ditutup (`@open-modal.window`, `@close-modal.window`, dan event native `dialog` `close`).
+  - Penambahan tombol *toggle* aksesibel (`data-today-shift-filter-toggle`, `:aria-expanded`, `aria-controls="today-shift-filter-panel"`, ikon chevron `rotate-180`), lencana jumlah shift terpilih serta tombol reset cepat (`data-today-shift-filter-reset`, `@click.stop="resetFilter()"`) yang tetap terlihat saat panel terlipat, batas tinggi scroll `max-h-36 overflow-y-auto` pada `#today-shift-filter-panel` (`x-collapse`), dan kunci terjemahan simetris `today_shift_filter_show` & `today_shift_filter_hide`.
+- **Penyempurnaan Label Tab Pengaturan Notifikasi (`lang/id/pwa.php`, `lang/en/pwa.php`)**:
+  - Penyederhanaan nilai `notifications_tab_preferences` dari `Pengaturan Push` / `Push Settings` menjadi `Pengaturan` / `Settings` secara simetris pada kamus ID dan EN.
+
+### Added
+- **Cakupan Uji Otomatis Rilis v1.5.1**:
+  - Penambahan *feature test suite* `tests/Feature/V151TodayModalLayoutTest.php` untuk memverifikasi layout vertikal memanjang, urutan DOM ketat, state awal & aksesibilitas filter *collapsible*, penyembunyian blok filter saat `available_shifts` kosong, kepatuhan token semantik tanpa `bg-white`/emoji mentah, dan kompatibilitas modal standar.
+  - Pembaruan asersi kelas scroll tabel jadwal dashboard (`max-h-[65dvh]` → `flex-1 min-h-0`) pada `tests/Feature/DashboardScheduleTest.php` dan `tests/Feature/V140Phase4Test.php`.
+
+### Verified
+- `npm run build` dan `php artisan test` lulus penuh: **400 pengujian (10.987 asersi) lulus 100%**.
+
 ## [v1.5.0] - 2026-12-25
 
 ### Added

@@ -3,6 +3,7 @@
     'title' => null,
     'maxWidth' => 'md',
     'persistent' => false,
+    'fullHeight' => false,
 ])
 
 @php
@@ -19,6 +20,21 @@
         default => 'sm:max-w-md',
     };
     $titleId = 'modal-title-' . \Illuminate\Support\Str::slug($name);
+    $dialogClass = $fullHeight
+        ? "o-modal z-modal m-auto w-[calc(100%-1.5rem)] sm:w-full max-w-full max-h-[100vh] supports-[height:1dvh]:max-h-[100dvh] py-3 sm:py-5 px-0 bg-transparent border-0 outline-none sm:modal-middle {$maxWidthClass} backdrop:bg-zinc-950/50 backdrop:backdrop-blur-[2px]"
+        : "o-modal z-modal m-3 sm:m-auto w-[calc(100%-1.5rem)] sm:w-full max-w-full max-h-[90vh] p-0 bg-transparent border-0 outline-none sm:modal-middle {$maxWidthClass} backdrop:bg-zinc-950/50 backdrop:backdrop-blur-[2px]";
+    $panelClass = $fullHeight
+        ? 'w-full h-[90vh] supports-[height:1dvh]:h-[90dvh] max-h-[92vh] supports-[height:1dvh]:max-h-[92dvh] bg-surface-raised text-ink border border-line-strong rounded-2xl sm:rounded-3xl shadow-lg p-4 sm:p-5 flex flex-col gap-3 overflow-hidden'
+        : 'w-full max-h-[90vh] bg-surface-raised text-ink border border-line-strong rounded-2xl sm:rounded-3xl shadow-lg p-5 flex flex-col gap-4 overflow-hidden';
+    $headerClass = $fullHeight
+        ? 'shrink-0 flex items-center justify-between gap-4 border-b border-line pb-3'
+        : 'flex items-center justify-between gap-4 border-b border-line pb-3';
+    $bodyClass = $fullHeight
+        ? 'flex-1 min-h-0 flex flex-col overflow-hidden text-sm text-ink'
+        : 'max-h-[70dvh] overflow-y-auto text-sm text-ink';
+    $footerClass = $fullHeight
+        ? 'shrink-0 border-t border-line pt-4 flex justify-end gap-2'
+        : 'border-t border-line pt-4 flex justify-end gap-2';
 @endphp
 
 <dialog
@@ -35,7 +51,7 @@
     aria-modal="true"
     @if ($title) aria-labelledby="{{ $titleId }}" @endif
     {{ $attributes->merge([
-        'class' => "o-modal z-modal m-3 sm:m-auto w-[calc(100%-1.5rem)] sm:w-full max-w-full max-h-[90vh] p-0 bg-transparent border-0 outline-none sm:modal-middle {$maxWidthClass} backdrop:bg-zinc-950/50 backdrop:backdrop-blur-[2px]",
+        'class' => $dialogClass,
     ]) }}
 >
     <div
@@ -46,10 +62,10 @@
         x-transition:leave="transition ease-in duration-150"
         x-transition:leave-start="translate-y-0 sm:scale-100 opacity-100"
         x-transition:leave-end="translate-y-4 sm:translate-y-0 sm:scale-95 opacity-0"
-        class="w-full max-h-[90vh] bg-surface-raised text-ink border border-line-strong rounded-2xl sm:rounded-3xl shadow-lg p-5 flex flex-col gap-4 overflow-hidden"
+        class="{{ $panelClass }}"
     >
         @if ($title || ! $persistent)
-            <div class="flex items-center justify-between gap-4 border-b border-line pb-3">
+            <div class="{{ $headerClass }}">
                 @if ($title)
                     <h2 id="{{ $titleId }}" class="text-lg font-semibold text-ink">
                         {{ $title }}
@@ -74,12 +90,12 @@
             </div>
         @endif
 
-        <div class="max-h-[70dvh] overflow-y-auto text-sm text-ink">
+        <div class="{{ $bodyClass }}">
             {{ $slot }}
         </div>
 
         @isset($footer)
-            <div class="border-t border-line pt-4 flex justify-end gap-2">
+            <div class="{{ $footerClass }}">
                 {{ $footer }}
             </div>
         @endisset

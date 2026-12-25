@@ -22,6 +22,8 @@ return [
     'badge_started_yesterday'   => 'Mulai Kemarin',
     'today_shift_filter_label'  => 'Filter Shift Hari Ini',
     'today_shift_filter_reset'  => 'Semua Shift',
+    'today_shift_filter_show'   => 'Tampilkan',
+    'today_shift_filter_hide'   => 'Sembunyikan',
     'today_shift_selected_unit' => 'shift dipilih',
     'today_total_staff_label'   => 'Total Staf Masuk Hari Ini',
     'today_filtered_staff_label' => 'Staf pada Shift Terpilih',

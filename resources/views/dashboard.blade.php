@@ -2154,7 +2154,7 @@
         {{-- =====================================================================
              MODAL NATIVE: JADWAL HARI INI LINTAS DEPARTEMEN (PURE 24-HOUR GANTT)
              ===================================================================== --}}
-        <x-ui.modal name="today-schedules-modal" :title="__('dashboard.modal_today_title', ['date' => $todayFormatted ?? ''])" maxWidth="4xl">
+        <x-ui.modal name="today-schedules-modal" :title="__('dashboard.modal_today_title', ['date' => $todayFormatted ?? ''])" maxWidth="4xl" :fullHeight="true">
             @php
                 $todayAvailableShiftsList = $todayAvailableShifts ?? [];
                 $todayUniqueTotal = (int) ($todayUniqueStaffCount ?? ($todaySchedules ?? collect())->pluck('employee_id')->filter()->unique()->count());
@@ -2169,70 +2169,16 @@
                     i18n: {
                         selectedUnit: {{ Js::from(__('dashboard.today_shift_selected_unit')) }},
                         ofTotal: {{ Js::from(__('dashboard.today_of_total_staff', ['total' => ':total'])) }},
+                        showFilter: {{ Js::from(__('dashboard.today_shift_filter_show')) }},
+                        hideFilter: {{ Js::from(__('dashboard.today_shift_filter_hide')) }},
                     }
                  })"
-                 @open-modal.window="if ($event.detail === 'today-schedules-modal') { resetFilter(); }"
-                 @close-modal.window="if ($event.detail === 'today-schedules-modal') { resetFilter(); }"
-                 x-init="const dlg = $el.closest('dialog'); if (dlg) { dlg.addEventListener('close', () => resetFilter()); }"
-                 class="space-y-3">
-                @if (! empty($todayAvailableShiftsList))
-                    <div data-today-shift-filter-bar
-                         class="rounded-xl border border-line bg-surface-muted/60 px-3 py-2.5 space-y-2">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div class="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-ink-muted">
-                                <svg class="w-3.5 h-3.5 shrink-0 text-ink-muted" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 0 1-.659 1.591l-5.432 5.432a2.25 2.25 0 0 0-.659 1.591v2.927a2.25 2.25 0 0 1-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 0 0-.659-1.591L3.659 7.409A2.25 2.25 0 0 1 3 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0 1 12 3Z" />
-                                </svg>
-                                <span>{{ __('dashboard.today_shift_filter_label') }}</span>
-                                <span x-show="isFiltered"
-                                      x-cloak
-                                      class="inline-flex items-center rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-ink"
-                                      x-text="selectedShiftKeys.length + ' ' + i18n.selectedUnit"></span>
-                            </div>
-                            <button type="button"
-                                    data-today-shift-filter-reset
-                                    x-show="isFiltered"
-                                    x-cloak
-                                    @click="resetFilter()"
-                                    class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1 text-2xs font-semibold text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors cursor-pointer">
-                                <svg class="w-3 h-3 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-                                </svg>
-                                <span>{{ __('dashboard.today_shift_filter_reset') }}</span>
-                            </button>
-                        </div>
-
-                        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="{{ __('dashboard.today_shift_filter_label') }}">
-                            @foreach ($todayAvailableShiftsList as $shiftOpt)
-                                @php
-                                    $optKey = (string) $shiftOpt['shift_filter_key'];
-                                    $optCode = (string) $shiftOpt['shift_code'];
-                                    $optName = (string) $shiftOpt['shift_name'];
-                                    $optTime = $shiftOpt['start_time'] . '–' . $shiftOpt['end_time'];
-                                    $optColor = (string) $shiftOpt['color_badge'];
-                                    $optCount = (int) $shiftOpt['staff_count'];
-                                @endphp
-                                <button type="button"
-                                        @click="toggleShift({{ Js::from($optKey) }})"
-                                        :aria-pressed="isShiftSelected({{ Js::from($optKey) }}) ? 'true' : 'false'"
-                                        :class="isShiftSelected({{ Js::from($optKey) }})
-                                            ? 'border-brand bg-brand/10 text-ink ring-1 ring-brand shadow-2xs'
-                                            : 'border-line bg-surface text-ink-muted hover:text-ink hover:bg-surface-muted'"
-                                        data-shift-filter-pill="{{ $optKey }}"
-                                        title="{{ $optName }} ({{ $optTime }})"
-                                        class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-2xs font-semibold transition-all cursor-pointer">
-                                    <span class="h-2 w-2 rounded-full shrink-0" style="background-color: {{ $optColor }};"></span>
-                                    <span class="font-bold">{{ $optCode }}</span>
-                                    <span class="font-mono text-[10px] opacity-80">{{ $optTime }}</span>
-                                    <span class="inline-flex items-center justify-center rounded-full bg-surface-muted px-1.5 py-0.5 text-[10px] font-mono font-bold text-ink leading-none">{{ $optCount }}</span>
-                                </button>
-                            @endforeach
-                        </div>
-                    </div>
-                @endif
-
-                <div class="rounded-2xl border border-line bg-surface overflow-hidden shadow-2xs">
-                    <div class="w-full max-h-[65dvh] overflow-x-auto overflow-y-auto overscroll-x-contain overscroll-y-contain rounded-2xl">
+                 @open-modal.window="if ($event.detail === 'today-schedules-modal') { resetModalState(); }"
+                 @close-modal.window="if ($event.detail === 'today-schedules-modal') { resetModalState(); }"
+                 x-init="const dlg = $el.closest('dialog'); if (dlg) { dlg.addEventListener('close', () => resetModalState()); }"
+                 class="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+                <div class="flex-1 min-h-0 flex flex-col rounded-2xl border border-line bg-surface overflow-hidden shadow-2xs">
+                    <div class="w-full flex-1 min-h-0 overflow-x-auto overflow-y-auto overscroll-x-contain overscroll-y-contain rounded-2xl">
                         <div class="min-w-[720px] sm:min-w-[860px] relative rounded-2xl bg-surface flex flex-col">
                             <!-- Header Sumbu Waktu 24 Jam (Sticky Top) -->
                             <div class="sticky top-0 z-30 flex items-center bg-surface-muted border-b border-line rounded-t-2xl">
@@ -2479,26 +2425,114 @@
                     </div>
                 </div>
 
-                <!-- Footer Total Staf Masuk (Karyawan Unik) -->
-                <div data-today-schedules-footer
-                     class="rounded-xl border border-line bg-surface-muted/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2 text-xs font-semibold text-ink">
-                        <svg class="w-4 h-4 shrink-0 text-ink-muted" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
-                        </svg>
-                        <span x-show="!isFiltered">{{ __('dashboard.today_total_staff_label') }}</span>
-                        <span x-show="isFiltered" x-cloak>{{ __('dashboard.today_filtered_staff_label') }}</span>
+                <!-- Area Bawah: Jumlah Staf Masuk & Panel Collapsible Filter Shift -->
+                <div class="shrink-0 flex flex-col gap-2">
+                    <!-- Footer Total Staf Masuk (Karyawan Unik) -->
+                    <div data-today-schedules-footer
+                         class="shrink-0 rounded-xl border border-line bg-surface-muted/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 text-xs font-semibold text-ink">
+                            <svg class="w-4 h-4 shrink-0 text-ink-muted" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
+                            </svg>
+                            <span x-show="!isFiltered">{{ __('dashboard.today_total_staff_label') }}</span>
+                            <span x-show="isFiltered" x-cloak>{{ __('dashboard.today_filtered_staff_label') }}</span>
+                        </div>
+                        <div class="flex items-baseline gap-1.5">
+                            <span data-today-unique-staff-count
+                                  x-text="filteredUniqueStaffCount"
+                                  class="text-base font-mono font-bold text-ink">{{ $todayUniqueTotal }}</span>
+                            <span class="text-xs font-semibold text-ink-muted">{{ __('dashboard.today_staff_unit') }}</span>
+                            <span x-show="isFiltered"
+                                  x-cloak
+                                  x-text="'(' + i18n.ofTotal.replace(':total', totalUniqueStaff) + ')'"
+                                  class="text-2xs text-ink-muted"></span>
+                        </div>
                     </div>
-                    <div class="flex items-baseline gap-1.5">
-                        <span data-today-unique-staff-count
-                              x-text="filteredUniqueStaffCount"
-                              class="text-base font-mono font-bold text-ink">{{ $todayUniqueTotal }}</span>
-                        <span class="text-xs font-semibold text-ink-muted">{{ __('dashboard.today_staff_unit') }}</span>
-                        <span x-show="isFiltered"
-                              x-cloak
-                              x-text="'(' + i18n.ofTotal.replace(':total', totalUniqueStaff) + ')'"
-                              class="text-2xs text-ink-muted"></span>
-                    </div>
+
+                    @if (! empty($todayAvailableShiftsList))
+                        <div data-today-shift-filter-bar
+                             class="shrink-0 rounded-xl border border-line bg-surface-muted/60 overflow-hidden">
+                            <div class="flex items-center justify-between gap-2 px-3 py-2">
+                                <button type="button"
+                                        data-today-shift-filter-toggle
+                                        @click="shiftFilterOpen = !shiftFilterOpen"
+                                        :aria-expanded="shiftFilterOpen.toString()"
+                                        aria-controls="today-shift-filter-panel"
+                                        class="flex-1 min-w-0 flex items-center justify-between gap-2 text-left cursor-pointer focus:outline-none">
+                                    <span class="flex flex-wrap items-center gap-1.5 min-w-0 text-2xs font-bold uppercase tracking-wider text-ink-muted">
+                                        <svg class="w-3.5 h-3.5 shrink-0 text-ink-muted" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 0 1-.659 1.591l-5.432 5.432a2.25 2.25 0 0 0-.659 1.591v2.927a2.25 2.25 0 0 1-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 0 0-.659-1.591L3.659 7.409A2.25 2.25 0 0 1 3 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0 1 12 3Z" />
+                                        </svg>
+                                        <span>{{ __('dashboard.today_shift_filter_label') }}</span>
+                                        <span x-show="isFiltered"
+                                              x-cloak
+                                              class="inline-flex items-center rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-ink"
+                                              x-text="selectedShiftKeys.length + ' ' + i18n.selectedUnit"></span>
+                                    </span>
+                                    <span class="flex items-center gap-1.5 shrink-0 text-2xs font-semibold text-ink-muted">
+                                        <span class="hidden sm:inline" x-text="shiftFilterOpen ? i18n.hideFilter : i18n.showFilter">{{ __('dashboard.today_shift_filter_show') }}</span>
+                                        <svg class="w-4 h-4 shrink-0 transition-transform duration-200"
+                                             :class="{ 'rotate-180': shiftFilterOpen }"
+                                             xmlns="http://www.w3.org/2000/svg"
+                                             fill="none"
+                                             viewBox="0 0 24 24"
+                                             stroke-width="2"
+                                             stroke="currentColor"
+                                             aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+                                        </svg>
+                                    </span>
+                                </button>
+                                <button type="button"
+                                        data-today-shift-filter-reset
+                                        x-show="isFiltered"
+                                        x-cloak
+                                        @click.stop="resetFilter()"
+                                        class="shrink-0 inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1 text-2xs font-semibold text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors cursor-pointer">
+                                    <svg class="w-3 h-3 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+                                    </svg>
+                                    <span>{{ __('dashboard.today_shift_filter_reset') }}</span>
+                                </button>
+                            </div>
+
+                            <div id="today-shift-filter-panel"
+                                 data-today-shift-filter-panel
+                                 x-show="shiftFilterOpen"
+                                 x-collapse
+                                 x-cloak
+                                 class="border-t border-line/70">
+                                <div class="max-h-36 overflow-y-auto px-3 py-2.5">
+                                    <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="{{ __('dashboard.today_shift_filter_label') }}">
+                                        @foreach ($todayAvailableShiftsList as $shiftOpt)
+                                            @php
+                                                $optKey = (string) $shiftOpt['shift_filter_key'];
+                                                $optCode = (string) $shiftOpt['shift_code'];
+                                                $optName = (string) $shiftOpt['shift_name'];
+                                                $optTime = $shiftOpt['start_time'] . '–' . $shiftOpt['end_time'];
+                                                $optColor = (string) $shiftOpt['color_badge'];
+                                                $optCount = (int) $shiftOpt['staff_count'];
+                                            @endphp
+                                            <button type="button"
+                                                    @click="toggleShift({{ Js::from($optKey) }})"
+                                                    :aria-pressed="isShiftSelected({{ Js::from($optKey) }}) ? 'true' : 'false'"
+                                                    :class="isShiftSelected({{ Js::from($optKey) }})
+                                                        ? 'border-brand bg-brand/10 text-ink ring-1 ring-brand shadow-2xs'
+                                                        : 'border-line bg-surface text-ink-muted hover:text-ink hover:bg-surface-muted'"
+                                                    data-shift-filter-pill="{{ $optKey }}"
+                                                    title="{{ $optName }} ({{ $optTime }})"
+                                                    class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-2xs font-semibold transition-all cursor-pointer">
+                                                <span class="h-2 w-2 rounded-full shrink-0" style="background-color: {{ $optColor }};"></span>
+                                                <span class="font-bold">{{ $optCode }}</span>
+                                                <span class="font-mono text-[10px] opacity-80">{{ $optTime }}</span>
+                                                <span class="inline-flex items-center justify-center rounded-full bg-surface-muted px-1.5 py-0.5 text-[10px] font-mono font-bold text-ink leading-none">{{ $optCount }}</span>
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
                 </div>
             </div>
         </x-ui.modal>
@@ -2506,10 +2540,11 @@
         <script>
             document.addEventListener('alpine:init', () => {
                 Alpine.data('todaySchedulesModalFilter', (config) => ({
+                    shiftFilterOpen: false,
                     selectedShiftKeys: [],
                     schedules: Array.isArray(config.schedules) ? config.schedules : [],
                     totalUniqueStaff: Number(config.totalUniqueStaff || 0),
-                    i18n: config.i18n || { selectedUnit: '', ofTotal: '' },
+                    i18n: config.i18n || { selectedUnit: '', ofTotal: '', showFilter: '', hideFilter: '' },
 
                     get isFiltered() {
                         return this.selectedShiftKeys.length > 0;
@@ -2529,6 +2564,11 @@
 
                     resetFilter() {
                         this.selectedShiftKeys = [];
+                    },
+
+                    resetModalState() {
+                        this.selectedShiftKeys = [];
+                        this.shiftFilterOpen = false;
                     },
 
                     matchesShift(key) {
