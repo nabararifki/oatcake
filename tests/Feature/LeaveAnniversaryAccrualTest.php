@@ -226,4 +226,64 @@ class LeaveAnniversaryAccrualTest extends TestCase
         $this->assertSame('Asia/Jakarta', $event->timezone);
         $this->assertTrue($event->withoutOverlapping);
     }
+
+    public function test_anniversary_accrual_is_not_blocked_by_legacy_annual_accrual_in_same_year(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 6, 15, 0, 15, 0, 'Asia/Jakarta'));
+
+        $employee = $this->createStaffEmployee('2024-06-15', 'active', 'legacy2026');
+
+        $legacyEntry = $this->ledgerService->recordAccrual($employee, 'AL', 12, [
+            'accrual_year' => 2026,
+            'expires_at' => '2026-12-31',
+        ]);
+
+        $this->assertSame('annual_accrual', $legacyEntry->reference_type);
+        $this->assertSame(12, $this->ledgerService->getBalance($employee, 'AL'));
+
+        $this->artisan('leave:accrue-anniversary')->assertExitCode(0);
+
+        $this->assertSame(24, $this->ledgerService->getBalance($employee, 'AL'));
+
+        $anniversaryEntry = LeaveLedgerEntry::withoutGlobalScopes()
+            ->where('employee_id', $employee->id)
+            ->where('transaction_type', LeaveLedgerEntry::TYPE_ACCRUAL)
+            ->where('accrual_year', 2026)
+            ->where('reference_type', 'anniversary_accrual')
+            ->first();
+
+        $this->assertNotNull($anniversaryEntry);
+        $this->assertSame(12, (int) $anniversaryEntry->amount);
+        $this->assertSame('2027-12-15', $anniversaryEntry->expires_at?->toDateString());
+        $this->assertSame(
+            2,
+            LeaveLedgerEntry::withoutGlobalScopes()
+                ->where('employee_id', $employee->id)
+                ->where('transaction_type', LeaveLedgerEntry::TYPE_ACCRUAL)
+                ->where('accrual_year', 2026)
+                ->count()
+        );
+
+        // Idempotency: running a second time must NOT grant a second anniversary accrual
+        $this->artisan('leave:accrue-anniversary')->assertExitCode(0);
+
+        $this->assertSame(24, $this->ledgerService->getBalance($employee, 'AL'));
+        $this->assertSame(
+            1,
+            LeaveLedgerEntry::withoutGlobalScopes()
+                ->where('employee_id', $employee->id)
+                ->where('transaction_type', LeaveLedgerEntry::TYPE_ACCRUAL)
+                ->where('accrual_year', 2026)
+                ->where('reference_type', 'anniversary_accrual')
+                ->count()
+        );
+        $this->assertSame(
+            2,
+            LeaveLedgerEntry::withoutGlobalScopes()
+                ->where('employee_id', $employee->id)
+                ->where('transaction_type', LeaveLedgerEntry::TYPE_ACCRUAL)
+                ->where('accrual_year', 2026)
+                ->count()
+        );
+    }
 }

@@ -5,7 +5,10 @@ namespace App\Services;
 use App\Models\PushSubscription;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Models\UserNotificationPreference;
+use App\Support\WebPushNotificationRegistry;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -119,7 +122,8 @@ class WebPushService
     }
 
     /**
-     * Persist an in-app notification for a user and dispatch Web Push payloads to all their active subscriptions.
+     * Persist an in-app notification for a user and dispatch Web Push payloads to all their active subscriptions
+     * when permitted by their per-module Web Push preferences (always-on modules bypass preference filtering).
      *
      * @param  array<string, mixed>  $meta
      */
@@ -129,7 +133,40 @@ class WebPushService
         string $title,
         string $body,
         ?string $actionUrl = null,
-        array $meta = []
+        array $meta = [],
+        ?string $moduleKey = null
+    ): UserNotification {
+        $resolvedModuleKey = WebPushNotificationRegistry::resolveModuleKey($category, $moduleKey);
+        $allowWebPush = ($resolvedModuleKey === null || WebPushNotificationRegistry::isAlwaysOn($resolvedModuleKey))
+            ? true
+            : $recipient->allowsWebPush($resolvedModuleKey);
+
+        return $this->deliverNotificationToUser(
+            $recipient,
+            $category,
+            $title,
+            $body,
+            $actionUrl,
+            $meta,
+            $allowWebPush
+        );
+    }
+
+    /**
+     * Persist an in-app notification (always) and conditionally deliver Web Push payloads.
+     *
+     * @param  array<string, mixed>  $meta
+     * @param  Collection<int, PushSubscription>|null  $preloadedSubscriptions
+     */
+    private function deliverNotificationToUser(
+        User $recipient,
+        string $category,
+        string $title,
+        string $body,
+        ?string $actionUrl,
+        array $meta,
+        bool $allowWebPush,
+        ?Collection $preloadedSubscriptions = null
     ): UserNotification {
         $sanitizedMeta = array_filter(
             $meta,
@@ -147,7 +184,11 @@ class WebPushService
             'meta' => $sanitizedMeta === [] ? null : $sanitizedMeta,
         ]);
 
-        $subscriptions = PushSubscription::withoutGlobalScopes()
+        if (! $allowWebPush) {
+            return $notification;
+        }
+
+        $subscriptions = $preloadedSubscriptions ?? PushSubscription::withoutGlobalScopes()
             ->where('user_id', $recipient->id)
             ->get();
 
@@ -182,6 +223,163 @@ class WebPushService
         }
 
         return $notification;
+    }
+
+    /**
+     * Dispatch a Web Push-only notification directly to a user's active subscriptions
+     * without persisting any in-app UserNotification row (used for daily attendance reminders).
+     *
+     * @param  array<string, mixed>  $data
+     * @param  Collection<int, PushSubscription>|null  $preloadedSubscriptions
+     */
+    public function sendPushOnlyToUser(
+        User $recipient,
+        string $tag,
+        string $title,
+        string $body,
+        ?string $actionUrl = null,
+        array $data = [],
+        ?Collection $preloadedSubscriptions = null
+    ): bool {
+        $subscriptions = $preloadedSubscriptions ?? PushSubscription::withoutGlobalScopes()
+            ->where('user_id', $recipient->id)
+            ->get();
+
+        if ($subscriptions->isEmpty()) {
+            return false;
+        }
+
+        $sanitizedData = array_filter(
+            $data,
+            static fn ($value, $key): bool => strtolower((string) $key) !== 'nik',
+            ARRAY_FILTER_USE_BOTH
+        );
+
+        $payload = [
+            'title' => mb_substr($title, 0, 200),
+            'body' => $body,
+            'icon' => '/icons/icon-192x192.png',
+            'badge' => '/icons/icon-192x192.png',
+            'tag' => $tag,
+            'data' => array_merge($sanitizedData, [
+                'url' => $actionUrl ?? '/dashboard',
+                'category' => $tag,
+            ]),
+        ];
+
+        $anyPushed = false;
+        foreach ($subscriptions as $subscription) {
+            if ($this->sendToSubscription($subscription, $payload)) {
+                $anyPushed = true;
+            }
+        }
+
+        return $anyPushed;
+    }
+
+    /**
+     * Deliver Web Push payloads for an already-persisted UserNotification (e.g., post-commit after DB::transaction).
+     * Does NOT create any UserNotification row.
+     */
+    public function deliverWebPushForNotification(
+        UserNotification $notification,
+        User $recipient,
+        ?string $moduleKey = null
+    ): bool {
+        $resolvedModuleKey = WebPushNotificationRegistry::resolveModuleKey($notification->category, $moduleKey);
+        $allowWebPush = ($resolvedModuleKey === null || WebPushNotificationRegistry::isAlwaysOn($resolvedModuleKey))
+            ? true
+            : $recipient->allowsWebPush($resolvedModuleKey);
+
+        if (! $allowWebPush) {
+            return false;
+        }
+
+        $subscriptions = PushSubscription::withoutGlobalScopes()
+            ->where('user_id', $recipient->id)
+            ->get();
+
+        if ($subscriptions->isEmpty()) {
+            return false;
+        }
+
+        $payload = [
+            'title' => $notification->title,
+            'body' => $notification->body,
+            'icon' => '/icons/icon-192x192.png',
+            'badge' => '/icons/icon-192x192.png',
+            'tag' => $notification->category,
+            'data' => [
+                'url' => $notification->action_url ?? '/dashboard',
+                'notification_id' => $notification->uuid,
+                'category' => $notification->category,
+            ],
+        ];
+
+        $anyPushed = false;
+        foreach ($subscriptions as $subscription) {
+            if ($this->sendToSubscription($subscription, $payload)) {
+                $anyPushed = true;
+            }
+        }
+
+        if ($anyPushed) {
+            $notification->update([
+                'pushed_at' => Carbon::now('Asia/Jakarta'),
+            ]);
+        }
+
+        return $anyPushed;
+    }
+
+    /**
+     * Dispatch Web Push-only notifications to multiple active recipients in batch (1 query for subscriptions).
+     * Does NOT create any UserNotification rows.
+     *
+     * @param  iterable<User>  $recipients
+     * @param  array<string, mixed>  $data
+     */
+    public function sendPushOnlyToUsers(
+        iterable $recipients,
+        string $tag,
+        string $title,
+        string $body,
+        ?string $actionUrl = null,
+        array $data = []
+    ): int {
+        $uniqueRecipients = [];
+
+        foreach ($recipients as $recipient) {
+            if (! $recipient instanceof User || ! $recipient->is_active) {
+                continue;
+            }
+
+            $userId = (int) $recipient->id;
+            if (isset($uniqueRecipients[$userId])) {
+                continue;
+            }
+
+            $uniqueRecipients[$userId] = $recipient;
+        }
+
+        if ($uniqueRecipients === []) {
+            return 0;
+        }
+
+        $subscriptionsByUserId = PushSubscription::withoutGlobalScopes()
+            ->whereIn('user_id', array_keys($uniqueRecipients))
+            ->get()
+            ->groupBy('user_id');
+
+        $deliveredCount = 0;
+        foreach ($uniqueRecipients as $userId => $recipient) {
+            $userSubscriptions = $subscriptionsByUserId->get($userId, collect());
+            if ($this->sendPushOnlyToUser($recipient, $tag, $title, $body, $actionUrl, $data, $userSubscriptions)) {
+                $deliveredCount++;
+            }
+        }
+
+        return $deliveredCount;
     }
 
     /**
@@ -252,7 +450,8 @@ class WebPushService
     }
 
     /**
-     * Notify multiple unique recipients safely without duplicating notifications for the same user.
+     * Notify multiple unique recipients safely without duplicating notifications or causing N+1 queries.
+     * In-app notifications are always created; Web Push delivery respects per-module preferences loaded in batch.
      *
      * @param  iterable<User>  $recipients
      * @param  array<string, mixed>  $meta
@@ -264,22 +463,66 @@ class WebPushService
         string $title,
         string $body,
         ?string $actionUrl = null,
-        array $meta = []
+        array $meta = [],
+        ?string $moduleKey = null
     ): array {
-        $seenUserIds = [];
-        $notifications = [];
+        $uniqueRecipients = [];
 
         foreach ($recipients as $recipient) {
             if (! $recipient instanceof User || ! $recipient->is_active) {
                 continue;
             }
 
-            if (isset($seenUserIds[$recipient->id])) {
+            $userId = (int) $recipient->id;
+            if (isset($uniqueRecipients[$userId])) {
                 continue;
             }
 
-            $seenUserIds[$recipient->id] = true;
-            $notifications[] = $this->notifyUser($recipient, $category, $title, $body, $actionUrl, $meta);
+            $uniqueRecipients[$userId] = $recipient;
+        }
+
+        if ($uniqueRecipients === []) {
+            return [];
+        }
+
+        $recipientIds = array_keys($uniqueRecipients);
+        $resolvedModuleKey = WebPushNotificationRegistry::resolveModuleKey($category, $moduleKey);
+
+        if ($resolvedModuleKey === null || WebPushNotificationRegistry::isAlwaysOn($resolvedModuleKey)) {
+            $allowedMap = array_fill_keys($recipientIds, true);
+        } else {
+            $allowedMap = UserNotificationPreference::resolveAllowedMapForUserIds($recipientIds, $resolvedModuleKey);
+        }
+
+        $eligibleForPushIds = array_values(array_filter(
+            $recipientIds,
+            static fn (int $userId): bool => (bool) ($allowedMap[$userId] ?? true)
+        ));
+
+        $subscriptionsByUserId = $eligibleForPushIds === []
+            ? collect()
+            : PushSubscription::withoutGlobalScopes()
+                ->whereIn('user_id', $eligibleForPushIds)
+                ->get()
+                ->groupBy('user_id');
+
+        $notifications = [];
+        foreach ($uniqueRecipients as $userId => $recipient) {
+            $allowWebPush = (bool) ($allowedMap[$userId] ?? true);
+            $userSubscriptions = $allowWebPush
+                ? $subscriptionsByUserId->get($userId, collect())
+                : collect();
+
+            $notifications[] = $this->deliverNotificationToUser(
+                $recipient,
+                $category,
+                $title,
+                $body,
+                $actionUrl,
+                $meta,
+                $allowWebPush,
+                $userSubscriptions
+            );
         }
 
         return $notifications;

@@ -107,6 +107,7 @@ class AccrueAnniversaryLeaveCommand extends Command
                                     ->where('leave_type_id', $alType->id)
                                     ->where('transaction_type', LeaveLedgerEntry::TYPE_ACCRUAL)
                                     ->where('accrual_year', $year)
+                                    ->where('reference_type', 'anniversary_accrual')
                                     ->pluck('employee_id')
                                     ->flip()
                                     ->all();

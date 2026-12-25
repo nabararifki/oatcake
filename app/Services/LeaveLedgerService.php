@@ -87,6 +87,7 @@ class LeaveLedgerService
                 ->firstOrFail();
 
             $accrualYear = isset($meta['accrual_year']) ? (int) $meta['accrual_year'] : null;
+            $referenceType = $meta['reference_type'] ?? 'annual_accrual';
 
             if ($accrualYear !== null) {
                 $existingAccrual = LeaveLedgerEntry::withoutGlobalScopes()
@@ -95,6 +96,7 @@ class LeaveLedgerService
                     ->where('leave_type_id', $type->id)
                     ->where('transaction_type', LeaveLedgerEntry::TYPE_ACCRUAL)
                     ->where('accrual_year', $accrualYear)
+                    ->where('reference_type', $referenceType)
                     ->first();
 
                 if ($existingAccrual !== null) {
@@ -130,7 +132,7 @@ class LeaveLedgerService
                 'remaining_amount' => $quotaAmount,
                 'balance_after' => $balanceAfter,
                 'source_entry_id' => $meta['source_entry_id'] ?? null,
-                'reference_type' => $meta['reference_type'] ?? 'annual_accrual',
+                'reference_type' => $referenceType,
                 'reference_id' => $meta['reference_id'] ?? null,
                 'accrual_year' => $accrualYear,
                 'expires_at' => $expiresAt,

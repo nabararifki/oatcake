@@ -22,3 +22,7 @@ Schedule::command('leave:prune-expired')
     ->dailyAt('00:30')
     ->timezone('Asia/Jakarta')
     ->withoutOverlapping();
+
+Schedule::command('attendance:send-reminders')
+    ->everyMinute()
+    ->withoutOverlapping();

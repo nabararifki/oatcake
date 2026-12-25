@@ -171,8 +171,12 @@ class WorkSchedule extends Model
      */
     public function isOff(): bool
     {
-        if ($this->shift_id === null || $this->isLockedLeave()) {
+        if ($this->isLockedLeave()) {
             return true;
+        }
+
+        if ($this->shift_id === null) {
+            return empty($this->custom_start_time) || empty($this->custom_end_time);
         }
 
         if ($this->relationLoaded('shift') && $this->shift !== null) {
@@ -455,9 +459,9 @@ class WorkSchedule extends Model
                 ? $this->schedule_date->toDateString()
                 : (string) $this->schedule_date,
             'shift_id' => $this->shift_id,
-            'shift_code' => $leaveMeta !== null ? 'OFF' : ($shift ? $shift->code : 'OFF'),
-            'shift_name' => $leaveMeta !== null ? $leaveMeta['remarks'] : ($shift ? $shift->name : 'Day Off (DP)'),
-            'color_badge' => $leaveMeta !== null ? '#52525B' : ($shift ? $shift->color_badge : '#71717A'),
+            'shift_code' => $leaveMeta !== null ? 'OFF' : ($shift ? $shift->code : ($isOff ? 'OFF' : __('dashboard.custom_shift_code'))),
+            'shift_name' => $leaveMeta !== null ? $leaveMeta['remarks'] : ($shift ? $shift->name : ($isOff ? 'Day Off (DP)' : __('dashboard.custom_shift_name'))),
+            'color_badge' => $leaveMeta !== null ? '#52525B' : ($shift ? $shift->color_badge : ($isOff ? '#71717A' : '#64748B')),
             'effective_start_time' => $startStr,
             'effective_end_time' => $endStr,
             'custom_start_time' => $this->custom_start_time,

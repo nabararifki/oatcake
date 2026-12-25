@@ -20,10 +20,10 @@
                     </span>
                 @endif
 
-                @if ($todaySchedule && ! $todaySchedule->isOff() && $todaySchedule->shift)
+                @if ($todaySchedule && ! $todaySchedule->isOff())
                     <span class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white shadow-2xs"
-                          style="background-color: {{ $todaySchedule->shift->color_badge ?? '#3B82F6' }};">
-                        <span>{{ $todaySchedule->shift->code }} — {{ $todaySchedule->shift->name }}</span>
+                          style="background-color: {{ $todaySchedule->shift?->color_badge ?? '#64748B' }};">
+                        <span>{{ $todaySchedule->shift?->code ?? __('dashboard.custom_shift_code') }} — {{ $todaySchedule->shift?->name ?? __('dashboard.custom_shift_name') }}</span>
                         <span class="font-mono opacity-90">({{ substr($todaySchedule->getEffectiveStartTime(), 0, 5) }}–{{ substr($todaySchedule->getEffectiveEndTime(), 0, 5) }})</span>
                     </span>
                 @endif
@@ -227,10 +227,10 @@
                         </td>
 
                         <td class="text-xs text-ink whitespace-nowrap">
-                            @if ($record->workSchedule?->shift)
+                            @if ($record->workSchedule && ! $record->workSchedule->isOff())
                                 <span class="inline-flex items-center gap-1.5 font-semibold">
-                                    <span class="h-2 w-2 rounded-full shrink-0" style="background-color: {{ $record->workSchedule->shift->color_badge ?? '#3B82F6' }};"></span>
-                                    <span>{{ $record->workSchedule->shift->code }}</span>
+                                    <span class="h-2 w-2 rounded-full shrink-0" style="background-color: {{ $record->workSchedule->shift?->color_badge ?? '#64748B' }};"></span>
+                                    <span>{{ $record->workSchedule->shift?->code ?? __('dashboard.custom_shift_code') }}</span>
                                     <span class="font-mono text-2xs text-ink-muted">({{ substr($record->workSchedule->getEffectiveStartTime(), 0, 5) }}–{{ substr($record->workSchedule->getEffectiveEndTime(), 0, 5) }})</span>
                                 </span>
                             @else

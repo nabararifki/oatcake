@@ -476,105 +476,115 @@
             <x-pwa.snapshot-viewer />
         </x-ui.modal>
 
-        <!-- Modal Pusat Notifikasi Real-Time & Kontrol Web Push -->
-        <x-ui.modal name="notifications-modal" :title="__('pwa.notifications_title')" maxWidth="lg">
-            <div x-data class="space-y-4">
-                <!-- Baris Status Web Push Perangkat -->
-                <div class="rounded-xl border border-line bg-surface-muted/50 p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                    <div class="flex items-start gap-2.5 min-w-0">
-                        <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-brand/10 text-brand shrink-0">
-                            <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
-                            </svg>
-                        </span>
-                        <div class="min-w-0">
-                            <p class="text-xs font-bold text-ink">{{ __('pwa.device_push_label') }}</p>
-                            <p class="text-2xs text-ink-muted"
-                               x-text="!$store.pwa.pushSupported
-                                   ? '{{ __('pwa.device_push_unsupported') }}'
-                                   : ($store.pwa.pushPermission === 'denied'
-                                       ? '{{ __('pwa.device_push_denied') }}'
-                                       : ($store.pwa.isPushSubscribed ? '{{ __('pwa.device_push_active') }}' : '{{ __('pwa.device_push_inactive') }}'))"></p>
-                        </div>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-2 shrink-0">
-                        <button type="button"
-                                x-show="$store.pwa.pushSupported && $store.pwa.pushPermission !== 'denied'"
-                                @click="$store.pwa.togglePushSubscription()"
-                                :disabled="$store.pwa.pushBusy || !$store.pwa.isOnline"
-                                :class="$store.pwa.isPushSubscribed
-                                    ? 'border border-line bg-surface text-ink hover:bg-surface-muted'
-                                    : 'bg-brand text-[var(--color-brand-fg,#ffffff)] hover:opacity-95'"
-                                class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-2xs font-bold shadow-2xs transition cursor-pointer disabled:opacity-50">
-                            <span x-text="$store.pwa.isPushSubscribed ? '{{ __('pwa.btn_disable_push') }}' : '{{ __('pwa.btn_enable_push') }}'"></span>
-                        </button>
-
-                        <button type="button"
-                                @click="$store.pwa.sendTestNotification()"
-                                :disabled="$store.pwa.pushBusy || !$store.pwa.isOnline"
-                                class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-2xs font-semibold text-ink hover:bg-surface-muted transition cursor-pointer disabled:opacity-50">
-                            <svg class="w-3.5 h-3.5 text-brand" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5" />
-                            </svg>
-                            <span>{{ __('pwa.btn_test_push') }}</span>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Header Riwayat Notifikasi & Tandai Semua Dibaca -->
-                <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
-                        <span class="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                            {{ __('pwa.notifications_bell_label') }}
-                        </span>
-                        <span x-show="$store.pwa.unreadCount > 0"
-                              x-cloak
-                              class="o-badge o-badge-accent">
-                            <span x-text="$store.pwa.unreadCount"></span>
-                            <span>{{ __('pwa.notification_unread_badge') }}</span>
-                        </span>
-                    </div>
-
-                    <button type="button"
-                            x-show="$store.pwa.unreadCount > 0"
-                            x-cloak
-                            @click="$store.pwa.markAllNotificationsRead()"
-                            class="text-2xs font-semibold text-brand hover:underline cursor-pointer">
-                        {{ __('pwa.btn_mark_all_read') }}
-                    </button>
-                </div>
-
-                <!-- Daftar Notifikasi -->
-                <template x-if="$store.pwa.notifications.length === 0">
-                    <div class="rounded-xl border border-dashed border-line bg-surface-muted/30 p-6 text-center text-xs text-ink-muted">
-                        {{ __('pwa.notifications_empty') }}
-                    </div>
-                </template>
-
-                <template x-if="$store.pwa.notifications.length > 0">
-                    <div class="space-y-2 max-h-[45vh] overflow-y-auto pr-1 o-inset-stage">
-                        <template x-for="item in $store.pwa.notifications" :key="item.uuid">
-                            <button type="button"
-                                    @click="$store.pwa.markNotificationRead(item)"
-                                    :class="item.read_at ? 'border-line bg-surface hover:bg-surface-muted/50' : 'border-brand/40 bg-brand/5 hover:bg-brand/10'"
-                                    class="w-full text-left rounded-xl border p-3 transition flex items-start gap-3 cursor-pointer">
-                                <span class="mt-1.5 w-2 h-2 rounded-full shrink-0"
-                                      :class="item.read_at ? 'bg-line-strong' : 'bg-brand'"></span>
-                                <div class="min-w-0 flex-1 space-y-1">
-                                    <div class="flex items-center justify-between gap-2">
-                                        <p class="text-xs font-bold text-ink truncate" x-text="item.title"></p>
-                                        <span class="text-[10px] font-mono text-ink-muted shrink-0"
-                                              x-text="item.created_at_formatted || ''"></span>
-                                    </div>
-                                    <p class="text-xs text-ink-muted leading-relaxed" x-text="item.body"></p>
-                                </div>
-                            </button>
-                        </template>
-                    </div>
-                </template>
-            </div>
-        </x-ui.modal>
+<!-- Modal Pusat Notifikasi Real-Time & Kontrol Web Push -->
+@php
+$canSendBroadcast = (bool) $authUser?->isManagerOrAbove();
+$visibleNotificationModules = $authUser ? \App\Support\WebPushNotificationRegistry::serializeDefinitionsForUser($authUser) : [];
+$reminderBlocks = [
+['key' => 'clock_in', 'label' => __('pwa.reminder_clock_in_label'), 'desc' => __('pwa.reminder_clock_in_desc'), 'enabled' => '$store.pwa.clockInReminderEnabled', 'abs' => '$store.pwa.clockInReminderAbsMinutes', 'dir' => '$store.pwa.clockInReminderDirection'],
+['key' => 'clock_out', 'label' => __('pwa.reminder_clock_out_label'), 'desc' => __('pwa.reminder_clock_out_desc'), 'enabled' => '$store.pwa.clockOutReminderEnabled', 'abs' => '$store.pwa.clockOutReminderAbsMinutes', 'dir' => '$store.pwa.clockOutReminderDirection'],
+];
+$tabBtnCls = 'flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer';
+$fieldCls = 'w-full rounded-xl border border-line bg-canvas px-3 py-2 text-xs text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none';
+$switchCls = 'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50';
+$knobCls = 'inline-block h-4 w-4 rounded-full bg-surface shadow-2xs ring-1 ring-line/40 transition-transform';
+@endphp
+<x-ui.modal name="notifications-modal" :title="__('pwa.notifications_title')" maxWidth="xl">
+<div x-data="{ saveErrorFallback: {{ Js::from(__('pwa.pref_save_error')) }} }" class="space-y-4">
+<div class="rounded-xl border border-line bg-surface-muted/50 p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+<div class="flex items-start gap-2.5 min-w-0">
+<span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-brand/10 text-brand shrink-0"><svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0"/></svg></span>
+<div class="min-w-0"><p class="text-xs font-bold text-ink">{{ __('pwa.device_push_label') }}</p><p class="text-2xs text-ink-muted" x-text="!$store.pwa.pushSupported ? '{{ __('pwa.device_push_unsupported') }}' : ($store.pwa.pushPermission === 'denied' ? '{{ __('pwa.device_push_denied') }}' : ($store.pwa.isPushSubscribed ? '{{ __('pwa.device_push_active') }}' : '{{ __('pwa.device_push_inactive') }}'))"></p></div>
+</div>
+<div class="flex flex-wrap items-center gap-2 shrink-0">
+<button type="button" x-show="$store.pwa.pushSupported && $store.pwa.pushPermission !== 'denied'" @click="$store.pwa.togglePushSubscription()" :disabled="$store.pwa.pushBusy || !$store.pwa.isOnline" :class="$store.pwa.isPushSubscribed ? 'border border-line bg-surface text-ink hover:bg-surface-muted' : 'bg-brand text-[var(--color-brand-fg,#ffffff)] hover:opacity-95'" class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-2xs font-bold shadow-2xs transition cursor-pointer disabled:opacity-50"><span x-text="$store.pwa.isPushSubscribed ? '{{ __('pwa.btn_disable_push') }}' : '{{ __('pwa.btn_enable_push') }}'"></span></button>
+<button type="button" @click="$store.pwa.sendTestNotification()" :disabled="$store.pwa.pushBusy || !$store.pwa.isOnline" class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-2xs font-semibold text-ink hover:bg-surface-muted transition cursor-pointer disabled:opacity-50"><svg class="w-3.5 h-3.5 text-brand" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5"/></svg><span>{{ __('pwa.btn_test_push') }}</span></button>
+</div>
+</div>
+<div class="inline-flex w-full rounded-xl border border-line bg-surface-muted/60 p-1 gap-1" role="tablist">
+<button type="button" role="tab" :aria-selected="($store.pwa.notificationTab==='inbox').toString()" @click="$store.pwa.notificationTab='inbox'" :class="$store.pwa.notificationTab==='inbox'?'bg-surface text-ink shadow-2xs border-line':'border-transparent text-ink-muted hover:text-ink'" class="{{ $tabBtnCls }}"><span>{{ __('pwa.notifications_tab_inbox') }}</span><span x-show="$store.pwa.unreadCount>0" x-cloak x-text="$store.pwa.unreadCount>99?'99+':$store.pwa.unreadCount" class="inline-flex items-center justify-center min-w-[1.2rem] h-4 px-1 rounded-full bg-brand/15 text-brand text-[10px] font-bold leading-none"></span></button>
+<button type="button" role="tab" data-notification-preferences-tab :aria-selected="($store.pwa.notificationTab==='preferences').toString()" @click="$store.pwa.notificationTab='preferences';$store.pwa.fetchNotificationPreferences();" :class="$store.pwa.notificationTab==='preferences'?'bg-surface text-ink shadow-2xs border-line':'border-transparent text-ink-muted hover:text-ink'" class="{{ $tabBtnCls }}"><svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75"/></svg><span>{{ __('pwa.notifications_tab_preferences') }}</span></button>
+@if ($canSendBroadcast)
+<button type="button" role="tab" data-broadcast-tab :aria-selected="($store.pwa.notificationTab==='broadcast').toString()" @click="$store.pwa.notificationTab='broadcast'" :class="$store.pwa.notificationTab==='broadcast'?'bg-surface text-ink shadow-2xs border-line':'border-transparent text-ink-muted hover:text-ink'" class="{{ $tabBtnCls }}"><svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10.34 15.84c-.688-.06-1.386-.09-2.09-.09H7.5a4.5 4.5 0 1 1 0-9h.75c.704 0 1.402-.03 2.09-.09m0 9.18c.253.962.584 1.892.985 2.783.247.55.06 1.21-.463 1.511l-.657.38c-.551.318-1.26.117-1.527-.461a20.845 20.845 0 0 1-1.44-4.282m3.102.069a18.03 18.03 0 0 1-.59-4.59c0-1.586.205-3.124.59-4.59m0 9.18a23.848 23.848 0 0 1 8.835 2.535M10.34 6.66a23.847 23.847 0 0 0 8.835-2.535"/></svg><span>{{ __('pwa.notifications_tab_broadcast') }}</span></button>
+@endif
+</div>
+<div x-show="$store.pwa.notificationTab==='inbox'" class="space-y-3">
+<div class="flex items-center justify-between gap-2">
+<div class="flex items-center gap-2"><span class="text-xs font-bold uppercase tracking-wider text-ink-muted">{{ __('pwa.notifications_bell_label') }}</span><span x-show="$store.pwa.unreadCount>0" x-cloak class="o-badge o-badge-accent"><span x-text="$store.pwa.unreadCount"></span> <span>{{ __('pwa.notification_unread_badge') }}</span></span></div>
+<button type="button" x-show="$store.pwa.unreadCount>0" x-cloak @click="$store.pwa.markAllNotificationsRead()" class="text-2xs font-semibold text-brand hover:underline cursor-pointer">{{ __('pwa.btn_mark_all_read') }}</button>
+</div>
+<template x-if="$store.pwa.notifications.length===0"><div class="rounded-xl border border-dashed border-line bg-surface-muted/30 p-6 text-center text-xs text-ink-muted">{{ __('pwa.notifications_empty') }}</div></template>
+<template x-if="$store.pwa.notifications.length>0"><div class="space-y-2 max-h-[45vh] overflow-y-auto pr-1 o-inset-stage"><template x-for="item in $store.pwa.notifications" :key="item.uuid"><button type="button" @click="$store.pwa.markNotificationRead(item)" :class="item.read_at?'border-line bg-surface hover:bg-surface-muted/50':'border-brand/40 bg-brand/5 hover:bg-brand/10'" class="w-full text-left rounded-xl border p-3 transition flex items-start gap-3 cursor-pointer"><span class="mt-1.5 w-2 h-2 rounded-full shrink-0" :class="item.read_at?'bg-line-strong':'bg-brand'"></span><div class="min-w-0 flex-1 space-y-1"><div class="flex items-center justify-between gap-2"><p class="text-xs font-bold text-ink truncate" x-text="item.title"></p><span class="text-[10px] font-mono text-ink-muted shrink-0" x-text="item.created_at_formatted||''"></span></div><p class="text-xs text-ink-muted leading-relaxed" x-text="item.body"></p></div></button></template></div></template>
+</div>
+<div x-show="$store.pwa.notificationTab==='preferences'" x-cloak data-notification-preferences-panel class="space-y-3">
+<p class="rounded-xl border border-line bg-surface-muted/50 px-3 py-2 text-2xs text-ink-muted leading-relaxed">{{ __('pwa.pref_webpush_only_notice') }}</p>
+<p x-show="!$store.pwa.isPushSubscribed" x-cloak class="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-2xs text-amber-800 dark:text-amber-300 leading-relaxed">{{ __('pwa.pref_device_inactive_hint') }}</p>
+<div x-show="$store.pwa.preferenceFeedback!==''" x-cloak :class="$store.pwa.preferenceFeedbackType==='error'?'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300':'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'" class="rounded-xl border px-3 py-2 text-2xs font-semibold"><span x-text="$store.pwa.preferenceFeedback||saveErrorFallback"></span></div>
+<div class="space-y-2">
+<p class="text-xs font-bold uppercase tracking-wider text-ink-muted">{{ __('pwa.pref_section_title') }}</p>
+@foreach ($visibleNotificationModules as $module)
+@php $mk=(string)$module['key']; $ao=(bool)$module['always_on']; @endphp
+<div data-notif-pref-row="{{ $mk }}" data-always-on="{{ $ao?'true':'false' }}" class="rounded-xl border border-line bg-surface p-3 flex items-center justify-between gap-3">
+<div class="min-w-0 flex-1 space-y-0.5"><div class="flex flex-wrap items-center gap-1.5"><p class="text-xs font-bold text-ink">{{ $module['label'] }}</p>@if ($ao)<span class="inline-flex items-center gap-1 rounded-full border border-line bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-ink-muted"><svg class="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"/></svg><span>{{ __('pwa.pref_badge_always_on') }}</span></span>@endif<span x-show="$store.pwa.savingPreferenceKey==='{{ $mk }}'" x-cloak class="text-[10px] text-ink-muted">{{ __('pwa.pref_saving_status') }}</span></div><p class="text-2xs text-ink-muted leading-relaxed">{{ $module['description'] }}</p></div>
+@if ($ao)
+<button type="button" role="switch" aria-checked="true" aria-disabled="true" aria-label="{{ $module['label'] }}" disabled data-notif-pref-toggle="{{ $mk }}" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-brand/60 opacity-80 cursor-not-allowed"><span class="inline-block h-4 w-4 translate-x-6 rounded-full bg-surface shadow-2xs ring-1 ring-line/40"></span></button>
+@else
+<button type="button" role="switch" :aria-checked="$store.pwa.isNotificationModuleEnabled('{{ $mk }}',true).toString()" aria-label="{{ $module['label'] }}" @click="$store.pwa.toggleNotificationPreference('{{ $mk }}',false)" :disabled="$store.pwa.savingPreferenceKey!==null||!$store.pwa.isOnline" :class="$store.pwa.isNotificationModuleEnabled('{{ $mk }}',true)?'bg-brand':'bg-line-strong'" data-notif-pref-toggle="{{ $mk }}" class="{{ $switchCls }}"><span :class="$store.pwa.isNotificationModuleEnabled('{{ $mk }}',true)?'translate-x-6':'translate-x-1'" class="{{ $knobCls }}"></span></button>
+@endif
+</div>
+@endforeach
+</div>
+<div data-attendance-reminder-section class="pt-3 border-t border-line space-y-2.5">
+<div class="flex flex-wrap items-center justify-between gap-2"><span class="text-xs font-bold uppercase tracking-wider text-ink-muted">{{ __('pwa.reminder_section_title') }}</span><span class="text-[10px] text-ink-muted">{{ __('pwa.reminder_offset_range_hint') }}</span></div>
+<p class="rounded-xl border border-line bg-surface-muted/50 px-3 py-2 text-2xs text-ink-muted leading-relaxed">{{ __('pwa.reminder_webpush_only_note') }}</p>
+<div x-show="$store.pwa.reminderFeedback!==''" x-cloak :class="$store.pwa.reminderFeedbackType==='error'?'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300':'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'" class="rounded-xl border px-3 py-2 text-2xs font-semibold"><span x-text="$store.pwa.reminderFeedback"></span></div>
+@foreach ($reminderBlocks as $rb)
+<div data-reminder-block="{{ $rb['key'] }}" class="rounded-xl border border-line bg-surface p-3 space-y-2">
+<div class="flex items-start justify-between gap-3">
+<div class="min-w-0 flex-1 space-y-0.5"><p class="text-xs font-bold text-ink">{{ $rb['label'] }}</p><p class="text-2xs text-ink-muted">{{ $rb['desc'] }}</p></div>
+<button type="button" role="switch" data-reminder-toggle="{{ $rb['key'] }}" :aria-checked="Boolean({{ $rb['enabled'] }}).toString()" aria-label="{{ $rb['label'] }}" @click="{{ $rb['enabled'] }}=!{{ $rb['enabled'] }}" :disabled="$store.pwa.savingReminders||!$store.pwa.isOnline" :class="{{ $rb['enabled'] }}?'bg-brand':'bg-line-strong'" class="{{ $switchCls }}"><span :class="{{ $rb['enabled'] }}?'translate-x-6':'translate-x-1'" class="{{ $knobCls }}"></span></button>
+</div>
+<div class="flex flex-wrap items-center gap-2" :class="!{{ $rb['enabled'] }}?'opacity-50':''">
+<input type="number" min="0" max="120" step="1" data-reminder-minutes="{{ $rb['key'] }}" aria-label="{{ $rb['label'] }}" x-model.number="{{ $rb['abs'] }}" :disabled="!{{ $rb['enabled'] }}||$store.pwa.savingReminders||!$store.pwa.isOnline" class="w-20 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs font-mono font-semibold text-ink focus:border-brand focus:outline-none disabled:cursor-not-allowed"/>
+<span class="text-2xs font-medium text-ink-muted">{{ __('pwa.reminder_minutes_unit') }}</span>
+<select data-reminder-direction="{{ $rb['key'] }}" aria-label="{{ $rb['label'] }}" x-model="{{ $rb['dir'] }}" :disabled="!{{ $rb['enabled'] }}||Number({{ $rb['abs'] }})===0||$store.pwa.savingReminders||!$store.pwa.isOnline" class="rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs font-semibold text-ink focus:border-brand focus:outline-none disabled:cursor-not-allowed"><option value="before">{{ __('pwa.reminder_direction_before') }}</option><option value="after">{{ __('pwa.reminder_direction_after') }}</option></select>
+<span x-show="Number({{ $rb['abs'] }})===0" x-cloak class="inline-flex items-center rounded-full border border-line bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-ink-muted">{{ __('pwa.reminder_on_time_badge') }}</span>
+</div>
+</div>
+@endforeach
+<div class="flex justify-end"><button type="button" data-reminder-save-btn @click="$store.pwa.saveAttendanceReminders({{ Js::from(__('pwa.reminder_save_error')) }})" :disabled="$store.pwa.savingReminders||!$store.pwa.isOnline" class="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-bold text-[var(--color-brand-fg,#ffffff)] shadow-2xs transition hover:opacity-95 cursor-pointer disabled:opacity-50"><span x-text="$store.pwa.savingReminders?{{ Js::from(__('pwa.pref_saving_status')) }}:{{ Js::from(__('pwa.reminder_btn_save')) }}"></span></button></div>
+</div>
+</div>
+@if ($canSendBroadcast)
+<form x-show="$store.pwa.notificationTab==='broadcast'" x-cloak data-broadcast-panel @submit.prevent="$store.pwa.submitBroadcast({{ Js::from(__('pwa.broadcast_send_error')) }})" class="space-y-3">
+<div x-show="$store.pwa.broadcastFeedback!==''" x-cloak :class="$store.pwa.broadcastFeedbackType==='error'?'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300':'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'" class="rounded-xl border px-3 py-2 text-2xs font-semibold"><span x-text="$store.pwa.broadcastFeedback"></span></div>
+<div class="space-y-1"><label class="block text-2xs font-bold text-ink">{{ __('pwa.broadcast_title_label') }}</label><input type="text" maxlength="150" data-broadcast-title x-model="$store.pwa.broadcastTitle" placeholder="{{ __('pwa.broadcast_title_placeholder') }}" class="{{ $fieldCls }}"/></div>
+<div class="space-y-1"><label class="block text-2xs font-bold text-ink">{{ __('pwa.broadcast_body_label') }} <span class="text-red-500">*</span></label><textarea rows="3" maxlength="2000" required data-broadcast-body x-model="$store.pwa.broadcastBody" placeholder="{{ __('pwa.broadcast_body_placeholder') }}" class="{{ $fieldCls }}"></textarea></div>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+<div class="space-y-1"><label class="block text-2xs font-bold text-ink">{{ __('pwa.broadcast_target_label') }}</label><select data-broadcast-target x-model="$store.pwa.broadcastTargetScope" class="{{ $fieldCls }} font-semibold"><option value="department">{{ __('pwa.broadcast_target_department') }}</option><option value="company">{{ __('pwa.broadcast_target_company') }}</option><option value="specific">{{ __('pwa.broadcast_target_specific') }}</option></select></div>
+<div class="space-y-1"><label class="block text-2xs font-bold text-ink">{{ __('pwa.broadcast_trigger_label') }}</label><select data-broadcast-trigger x-model="$store.pwa.broadcastTriggerMode" class="{{ $fieldCls }} font-semibold"><option value="immediate">{{ __('pwa.broadcast_trigger_immediate') }}</option><option value="after_clock_in">{{ __('pwa.broadcast_trigger_after_clock_in') }}</option><option value="after_clock_out">{{ __('pwa.broadcast_trigger_after_clock_out') }}</option></select></div>
+</div>
+<p class="text-[11px] text-ink-muted leading-relaxed">{{ __('pwa.broadcast_trigger_note') }}</p>
+<div x-show="$store.pwa.broadcastTargetScope==='specific'" x-cloak data-broadcast-recipient-picker @click.outside="$store.pwa.closeBroadcastRecipientDropdown()" class="space-y-1.5 relative">
+<label class="block text-2xs font-bold text-ink">{{ __('pwa.broadcast_recipient_search_label') }}</label>
+<div x-show="$store.pwa.broadcastSelectedRecipients.length>0" class="flex flex-wrap gap-1.5"><template x-for="person in $store.pwa.broadcastSelectedRecipients" :key="person.id"><span class="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand/10 px-2.5 py-0.5 text-[11px] font-semibold text-ink"><span x-text="'@'+person.username+' — '+person.name"></span><button type="button" @click="$store.pwa.removeBroadcastRecipient(person.id)" class="text-ink-muted hover:text-ink cursor-pointer" aria-label="{{ __('common.delete') }}">&times;</button></span></template></div>
+<input type="text" data-broadcast-recipient-input x-model="$store.pwa.broadcastRecipientQuery" @input="$store.pwa.onBroadcastRecipientInput()" @keydown.escape.prevent.stop="$store.pwa.closeBroadcastRecipientDropdown()" placeholder="{{ __('pwa.broadcast_recipient_search_placeholder') }}" autocomplete="off" class="{{ $fieldCls }}"/>
+<p class="text-[10px] text-ink-muted">{{ __('pwa.broadcast_recipient_at_hint') }}</p>
+<div x-show="$store.pwa.broadcastRecipientSuggestions.length>0||($store.pwa.broadcastRecipientSearched&&!$store.pwa.broadcastSearchingRecipients)" x-cloak class="rounded-xl border border-line bg-surface-raised shadow-md max-h-40 overflow-y-auto divide-y divide-line">
+<template x-for="cand in $store.pwa.broadcastRecipientSuggestions" :key="cand.id"><button type="button" @click="$store.pwa.addBroadcastRecipient(cand)" class="w-full text-left px-3 py-2 text-xs hover:bg-surface-muted transition flex items-center justify-between gap-2 cursor-pointer"><span class="truncate"><span class="font-bold text-ink" x-text="'@'+cand.username"></span> <span class="text-ink-muted" x-text="'— '+cand.name"></span></span><span class="text-[10px] font-mono text-ink-muted shrink-0" x-text="cand.department_code||''"></span></button></template>
+<p x-show="$store.pwa.broadcastRecipientSuggestions.length===0&&$store.pwa.broadcastRecipientSearched" class="px-3 py-2 text-2xs text-ink-muted">{{ __('pwa.broadcast_recipient_empty') }}</p>
+</div>
+</div>
+<div class="flex justify-end"><button type="submit" data-broadcast-send-btn :disabled="$store.pwa.broadcastSending||!$store.pwa.isOnline" class="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-xs font-bold text-[var(--color-brand-fg,#ffffff)] shadow-2xs transition hover:opacity-95 cursor-pointer disabled:opacity-50"><span x-text="$store.pwa.broadcastSending?{{ Js::from(__('pwa.broadcast_sending')) }}:{{ Js::from(__('pwa.broadcast_btn_send')) }}"></span></button></div>
+</form>
+@endif
+</div>
+</x-ui.modal>
+<x-ui.modal name="broadcast-message-modal" :title="__('pwa.broadcast_modal_title')" maxWidth="md">
+<div x-data x-init="const d=$el.closest('dialog');if(d){d.addEventListener('close',()=>$store.pwa.onBroadcastModalClosed());}" data-broadcast-viewer-modal class="space-y-4">
+<template x-if="$store.pwa.activeBroadcast"><div class="space-y-3"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="text-sm font-bold text-ink" x-text="$store.pwa.activeBroadcast.title"></p><p class="text-2xs text-ink-muted mt-0.5"><span class="font-semibold">{{ __('pwa.broadcast_from_label') }}:</span> <span x-text="$store.pwa.activeBroadcast.sender_name"></span> <span x-show="$store.pwa.activeBroadcast.sender_role_or_dept" x-text="'('+$store.pwa.activeBroadcast.sender_role_or_dept+')'"></span></p></div><span x-show="$store.pwa.broadcastQueue.length>1" class="inline-flex items-center rounded-full border border-line bg-surface-muted px-2 py-0.5 text-[10px] font-mono font-bold text-ink shrink-0" x-text="($store.pwa.broadcastQueueIndex+1)+' / '+$store.pwa.broadcastQueue.length"></span></div><div class="rounded-xl border border-line bg-surface-muted/40 p-3.5 text-xs text-ink leading-relaxed whitespace-pre-line" x-text="$store.pwa.activeBroadcast.body"></div><p class="text-[10px] font-mono text-ink-muted text-right" x-text="$store.pwa.activeBroadcast.delivered_at_formatted||''"></p><div class="flex items-center justify-end gap-2 pt-1"><button type="button" x-show="$store.pwa.hasNextBroadcast" @click="$store.pwa.nextBroadcastInQueue()" class="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-bold text-[var(--color-brand-fg,#ffffff)] shadow-2xs transition hover:opacity-95 cursor-pointer">{{ __('pwa.broadcast_btn_next') }}</button><button type="button" x-show="!$store.pwa.hasNextBroadcast" @click="$store.pwa.closeBroadcastModal()" class="rounded-lg border border-line bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted transition cursor-pointer">{{ __('pwa.broadcast_btn_close') }}</button></div></div></template>
+</div>
+</x-ui.modal>
 
         <x-ui.toast />
     </body>

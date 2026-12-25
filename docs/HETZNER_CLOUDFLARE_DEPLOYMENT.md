@@ -781,7 +781,7 @@ OATCAKE memerlukan dua proses latar belakang agar operasional berjalan penuh:
 | Waktu (WIB) | Perintah Artisan | Fungsi Operasional |
 | :--- | :--- | :--- |
 | `00:05` setiap hari | `attendance:prune-photos` | Menghapus berkas swafoto presensi kedaluwarsa sesuai retensi kuota masing-masing properti |
-| `00:15` setiap hari | `leave:accrue-annual` | Akrual otomatis saldo cuti tahunan (*Annual Leave*) ke buku besar *append-only* |
+| `00:15` setiap hari | `leave:accrue-anniversary` | Akrual otomatis kuota cuti tahunan (*Annual Leave*) berbasis ulang tahun kerja dengan masa berlaku 18 bulan ke buku besar *append-only* |
 | `00:30` setiap hari | `leave:prune-expired` | Pembersihan/kedaluwarsa saldo cuti berbatas waktu (DP/AL) secara idempoten |
 
 ### 5.1 Systemd Service untuk Queue Worker Web Push (`/etc/systemd/system/oatcake-queue.service`)

@@ -5,6 +5,46 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.5.0] - 2026-12-25
+
+### Added
+- **Filter Multi-Select Shift Interaktif & Total Staf Unik pada Modal "Jadwal Hari Ini" (`DashboardController`, `dashboard.blade.php`)**:
+  - Perluasan `DashboardController::resolveTodaySchedulesData()` untuk menyertakan `available_shifts` dan `shift_filter_key` deterministik bagi shift template, *overnight shift* lanjutan dari kemarin, maupun jadwal jam kustom tanpa `shift_id`.
+  - Penambahan filter tombol/pill *multi-select* shift berbasis Alpine.js (`selectedShiftKeys`, tombol reset saat aktif) dan bar footer penghitung **total staf masuk hari ini** berbasis karyawan unik (`employee_id`) yang berubah reaktif mengikuti filter serta kebal terhadap penghitungan ganda pada shift malam beruntun.
+- **Kontrol On/Off Notifikasi WebPush per Modul Ringkas & Registri Terpusat (`WebPushNotificationRegistry`, `UserNotificationPreference`, `WebPushService`, `PushSubscriptionController`)**:
+  - Penambahan tabel `user_notification_preferences` (migrasi `2026_12_25_000001_create_user_notification_preferences_table`) beserta model `UserNotificationPreference` dan helper pewarisan default tanpa perlu *backfill*.
+  - Pemetaan terpusat seluruh pemanggil `WebPushService` ke modul ringkas pada `app/Support/WebPushNotificationRegistry.php`, visibilitas berbasis peran (modul persetujuan/verifikasi tim disembunyikan dari peran dasar `user`), pencegatan *batch* nol N+1 khusus kanal **WebPush** (notifikasi *in-app* tetap tercipta), serta proteksi ketat **`always_on`** pada modul `broadcast_message` di backend dan UI terkunci di panel menu Notifikasi.
+  - Penambahan endpoint terautentikasi `GET` & `PUT|PATCH /notifications/preferences` dengan validasi anti-tampering dan isolasi `auth()->id()`.
+- **Pengingat Absen Terpisah Clock In & Clock Out via WebPush Saja (`AttendanceReminderService`, `SendAttendanceRemindersCommand`)**:
+  - Penambahan 4 kolom konfigurasi reminder pada `user_notification_preferences` (migrasi `2026_12_25_000002_add_attendance_reminders_to_user_notification_preferences_table`) dengan default **Clock In aktif `-15` menit** dan **Clock Out nonaktif `0` menit** (rentang `-120` s.d. `+120` menit), serta tabel anti-duplikasi `attendance_reminder_logs` (migrasi `2026_12_25_000003_create_attendance_reminder_logs_table`) berindeks unik `['work_schedule_id', 'reminder_type']`.
+  - Penambahan command `attendance:send-reminders` terjadwal `everyMinute()->withoutOverlapping()` di `routes/console.php` dengan evaluasi jendela 3 hari (`yesterday`, `today`, `tomorrow`) sesuai zona waktu perusahaan, jendela toleransi 5 menit, klaim atomik `insertOrIgnore`, *smart suppression* (melewati Clock In bila sudah masuk; melewati Clock Out bila belum masuk, sudah pulang, atau *auto-closed*), serta pengiriman **WebPush-only** non-blocking melalui queue (`SendWebPushNotificationJob` dengan `persistInApp: false`) dan **0 baris** `UserNotification`.
+  - Integrasi blok pengaturan **Pengingat Absen** (sakelar terpisah Clock In/Out, input menit `0–120`, pemilih *Sebelum*/*Sesudah*) pada tab Pengaturan Push di modal Pusat Notifikasi.
+- **Mesin *Broadcast Message*, `@username` Picker & Modal Auto-Open Pasca Presensi (`BroadcastMessageService`, `BroadcastMessageController`, `AttendanceController`, `layouts/app.blade.php`, `resources/js/pwa.js`)**:
+  - Penambahan tabel `broadcast_messages` (migrasi `2026_12_25_000004_create_broadcast_messages_table`) dan `broadcast_message_recipients` (migrasi `2026_12_25_000005_create_broadcast_message_recipients_table`) beserta model `BroadcastMessage` dan `BroadcastMessageRecipient`.
+  - Penambahan endpoint `GET /notifications/broadcasts/recipients` (`@username` picker terisolasi `company_id`), `POST /notifications/broadcasts` (RBAC `manager`+, 3 target `department`/`company`/`specific` mengecualikan pengirim, judul opsional dengan fallback terlokalisasi), dan `GET /notifications/broadcasts/{broadcastMessage}` (anti-leak HTTP 403 untuk penerima berstatus `pending`, sinkronisasi `read_at` dan `UserNotification`).
+  - Dukungan 3 mode pemicu (`immediate`, `after_clock_in` reguler & dinas luar `clockInOutside`, `after_clock_out` termasuk *overnight*) dengan kedaluwarsa harian `valid_date`, *fallback* `fallback_immediate` bagi staf yang sudah presensi hari ini, pengiriman instan *always-on* untuk WebPush, modal viewer global (`broadcast-message-modal`) berantrean multi-pesan, dan deep-link `/dashboard?open_broadcast={id}` dengan pembersihan query via `window.history.replaceState(...)`.
+- **Cakupan Uji Otomatis Rilis v1.5.0**:
+  - Penambahan 5 suite *feature test* baru: `tests/Feature/V150Phase1Test.php`, `V150Phase2Test.php`, `V150Phase3Test.php`, `V150Phase4Test.php`, dan `V150QaRemediationTest.php`, serta perluasan `tests/Feature/LeaveAnniversaryAccrualTest.php`.
+
+### Changed
+- **Pembersihan Label *Sprint / Agile / Scrum***: Pembersihan sisa label fase pengembangan pada tampilan UI dan kamus bahasa (`lang/id/{common,dashboard,pwa}.php`, `lang/en/{common,dashboard,pwa}.php`) dengan paritas terjemahan 100%.
+- **Dukungan Jadwal Jam Kustom (`shift_id = null`)**: Penyelarasan penanganan `WorkSchedule::isOff()` tanpa asumsi `$schedule->shift !== null` pada `WorkSchedule::toMatrixPayload()`, `PwaController`, `resources/views/dashboard.blade.php`, `resources/views/attendance/index.blade.php`, dan `resources/views/attendance/verifications/index.blade.php`.
+
+### Fixed
+- **Pengerasan QA Pra-Rilis**:
+  - Pemindahan pengiriman HTTP WebPush pada `BroadcastMessageService::deliverTriggeredForUser()` ke `DB::afterCommit()` di luar transaksi `lockForUpdate()` melalui helper `WebPushService::deliverWebPushForNotification()`.
+  - Pencegahan kebocoran `session()->flash('triggered_broadcasts')` pada request AJAX JSON di `AttendanceController::deliverTriggeredBroadcasts()`.
+  - Penyelarasan *fallback* `after_clock_out` pada `BroadcastMessageService` agar turut mengenali presensi *auto-closed missing clock-out* hari yang sama, konsisten dengan `AttendanceReminderService`.
+  - Penambahan *sequence guard* (`_broadcastSearchSeq`) terhadap *race condition* fetch, penutupan `@click.outside` dan `@keydown.escape.prevent.stop` pada `@username` picker, serta konversi batas `timestampTz` eksplisit UTC ISO-8601 pada PostgreSQL untuk paritas lintas zona waktu non-UTC.
+- **Akrual Cuti Ulang Tahun Kerja (`AccrueAnniversaryLeaveCommand`, `LeaveLedgerService`)**: Pembatasan pengecekan duplikasi `accrual_year` berdasarkan `reference_type` (`anniversary_accrual` vs `annual_accrual` warisan) sehingga akrual ulang tahun kerja pada tahun kalender yang sama tidak terblokir dan tetap idempoten.
+
+### Documentation & Operational Notes
+- Pembaruan tabel jadwal cron harian `00:15` pada `docs/HETZNER_CLOUDFLARE_DEPLOYMENT.md` dari `leave:accrue-annual` ke `leave:accrue-anniversary` (masa berlaku 18 bulan).
+- **Catatan Operasional Produksi**: Jalankan `php artisan migrate`, pastikan cron per menit `php artisan schedule:run` aktif untuk `attendance:send-reminders`, dan pastikan *queue worker* (`oatcake-queue`) berjalan untuk memproses `SendWebPushNotificationJob` secara non-blocking.
+
+### Verified
+- `npm run build` dan `php artisan test` lulus penuh: **397 pengujian (10.932 asersi) lulus 100%**.
+
 ## [v1.4.0] - 2026-12-13
 
 ### Added

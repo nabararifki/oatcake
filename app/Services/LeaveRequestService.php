@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Jobs\SendWebPushNotificationJob;
+use App\Support\WebPushNotificationRegistry;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\LeaveRequest;
@@ -621,7 +622,8 @@ class LeaveRequestService
                             'days' => $daysStr,
                         ]),
                         $actionUrl,
-                        $meta
+                        $meta,
+                        WebPushNotificationRegistry::MODULE_TEAM_APPROVALS
                     );
                 }
             } elseif ($leaveRequest->status === LeaveRequest::STATUS_PENDING_HR) {
@@ -643,7 +645,8 @@ class LeaveRequestService
                             'days' => $daysStr,
                         ]),
                         $actionUrl,
-                        $meta
+                        $meta,
+                        WebPushNotificationRegistry::MODULE_TEAM_APPROVALS
                     );
                 }
             }

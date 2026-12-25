@@ -20,4 +20,13 @@ return [
     'eo_balance_label'          => 'Extra Off Balance (EO)',
     'days_short'                => 'Days',
     'badge_started_yesterday'   => 'Started Yesterday',
+    'today_shift_filter_label'  => 'Filter Today\'s Shifts',
+    'today_shift_filter_reset'  => 'All Shifts',
+    'today_shift_selected_unit' => 'shifts selected',
+    'today_total_staff_label'   => 'Total Staff Working Today',
+    'today_filtered_staff_label' => 'Staff on Selected Shifts',
+    'today_staff_unit'          => 'Staff',
+    'today_of_total_staff'      => 'of :total total staff',
+    'custom_shift_code'         => 'CUSTOM',
+    'custom_shift_name'         => 'Custom Shift',
 ];

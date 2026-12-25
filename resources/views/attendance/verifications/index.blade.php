@@ -153,8 +153,8 @@
                         $empPos = $item->employee?->position ?? '';
                         $deptName = $item->employee?->department?->name ?? '—';
                         $deptCode = $item->employee?->department?->code ?? '';
-                        $shiftLabel = $item->workSchedule?->shift
-                            ? $item->workSchedule->shift->code . ' (' . substr($item->workSchedule->getEffectiveStartTime(), 0, 5) . '–' . substr($item->workSchedule->getEffectiveEndTime(), 0, 5) . ')'
+                        $shiftLabel = ($item->workSchedule && ! $item->workSchedule->isOff())
+                            ? ($item->workSchedule->shift?->code ?? __('dashboard.custom_shift_code')) . ' (' . substr($item->workSchedule->getEffectiveStartTime(), 0, 5) . '–' . substr($item->workSchedule->getEffectiveEndTime(), 0, 5) . ')'
                             : __('attendance.no_shift');
                         $submittedAtFormatted = $item->clock_in_at?->timezone('Asia/Jakarta')->format('Y-m-d H:i:s') ?? '—';
                         $categoryLabel = $item->isAutoClosedMissingClockOut() && blank($item->outside_category)

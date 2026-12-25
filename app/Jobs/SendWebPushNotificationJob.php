@@ -42,6 +42,8 @@ class SendWebPushNotificationJob implements ShouldQueue
         public readonly string $body,
         public readonly ?string $actionUrl = null,
         public readonly array $meta = [],
+        public readonly ?string $moduleKey = null,
+        public readonly bool $persistInApp = true,
     ) {}
 
     /**
@@ -67,13 +69,27 @@ class SendWebPushNotificationJob implements ShouldQueue
             return;
         }
 
+        if (! $this->persistInApp) {
+            $webPushService->sendPushOnlyToUsers(
+                $recipients,
+                $this->category,
+                $this->title,
+                $this->body,
+                $this->actionUrl,
+                $this->meta
+            );
+
+            return;
+        }
+
         $webPushService->notifyUsers(
             $recipients,
             $this->category,
             $this->title,
             $this->body,
             $this->actionUrl,
-            $this->meta
+            $this->meta,
+            $this->moduleKey
         );
     }
 }

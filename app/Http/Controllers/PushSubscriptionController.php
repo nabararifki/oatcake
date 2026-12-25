@@ -4,11 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\PushSubscription;
 use App\Models\UserNotification;
+use App\Models\UserNotificationPreference;
 use App\Services\WebPushService;
+use App\Support\WebPushNotificationRegistry;
 use Carbon\Carbon;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class PushSubscriptionController extends Controller
 {
@@ -44,6 +47,160 @@ class PushSubscriptionController extends Controller
             'unread_count' => $unreadCount,
             'vapid_public_key' => $this->webPushService->getVapidPublicKey(),
         ])->header('Cache-Control', 'private, no-cache');
+    }
+
+    /**
+     * Return the authenticated user's role-filtered Web Push module preferences and attendance reminder settings.
+     */
+    public function preferences(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $preference = $user->notificationPreference()->first();
+
+        return response()->json([
+            'preferences' => WebPushNotificationRegistry::serializeForUser($user, $preference),
+            'values' => WebPushNotificationRegistry::valuesMapForUser($user, $preference),
+            'reminders' => UserNotificationPreference::resolveReminderSettings($preference),
+            'reminder_bounds' => [
+                'min_offset_minutes' => UserNotificationPreference::REMINDER_OFFSET_MIN,
+                'max_offset_minutes' => UserNotificationPreference::REMINDER_OFFSET_MAX,
+            ],
+        ])->header('Cache-Control', 'private, no-cache');
+    }
+
+    /**
+     * Update the authenticated user's per-module Web Push preferences and/or attendance reminder settings.
+     * Supports backward-compatible Phase 2 payloads containing only `preferences`.
+     */
+    public function updatePreferences(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'preferences' => ['sometimes', 'array'],
+            'preferences.*' => ['boolean'],
+            'reminders' => ['sometimes', 'array'],
+            'reminders.clock_in_reminder_enabled' => ['sometimes', 'boolean'],
+            'reminders.clock_in_reminder_offset_minutes' => ['sometimes', 'integer', 'between:-120,120'],
+            'reminders.clock_out_reminder_enabled' => ['sometimes', 'boolean'],
+            'reminders.clock_out_reminder_offset_minutes' => ['sometimes', 'integer', 'between:-120,120'],
+            'clock_in_reminder_enabled' => ['sometimes', 'boolean'],
+            'clock_in_reminder_offset_minutes' => ['sometimes', 'integer', 'between:-120,120'],
+            'clock_out_reminder_enabled' => ['sometimes', 'boolean'],
+            'clock_out_reminder_offset_minutes' => ['sometimes', 'integer', 'between:-120,120'],
+        ]);
+
+        $reminderKeys = [
+            'clock_in_reminder_enabled',
+            'clock_in_reminder_offset_minutes',
+            'clock_out_reminder_enabled',
+            'clock_out_reminder_offset_minutes',
+        ];
+
+        $reminderUpdates = [];
+        if (isset($validated['reminders']) && is_array($validated['reminders'])) {
+            foreach ($reminderKeys as $rKey) {
+                if (array_key_exists($rKey, $validated['reminders'])) {
+                    $reminderUpdates[$rKey] = str_ends_with($rKey, '_enabled')
+                        ? (bool) $validated['reminders'][$rKey]
+                        : (int) $validated['reminders'][$rKey];
+                }
+            }
+        }
+        foreach ($reminderKeys as $rKey) {
+            if (array_key_exists($rKey, $validated)) {
+                $reminderUpdates[$rKey] = str_ends_with($rKey, '_enabled')
+                    ? (bool) $validated[$rKey]
+                    : (int) $validated[$rKey];
+            }
+        }
+
+        $hasPreferencesPayload = array_key_exists('preferences', $validated);
+        if (! $hasPreferencesPayload && $reminderUpdates === []) {
+            throw ValidationException::withMessages([
+                'preferences' => [__('pwa.pref_save_error')],
+            ]);
+        }
+
+        $errors = [];
+        $sanitizedUpdates = [];
+
+        if ($hasPreferencesPayload) {
+            foreach ($validated['preferences'] as $moduleKey => $rawValue) {
+                $key = (string) $moduleKey;
+
+                if (! WebPushNotificationRegistry::hasModule($key)) {
+                    $errors["preferences.{$key}"] = [__('pwa.pref_err_invalid_module')];
+                    continue;
+                }
+
+                if (WebPushNotificationRegistry::isAlwaysOn($key)) {
+                    if (! (bool) $rawValue) {
+                        $errors["preferences.{$key}"] = [__('pwa.pref_err_always_on_locked')];
+                    }
+                    continue;
+                }
+
+                if (! WebPushNotificationRegistry::visibleFor($user, $key)) {
+                    $errors["preferences.{$key}"] = [__('pwa.pref_err_module_unavailable')];
+                    continue;
+                }
+
+                $sanitizedUpdates[$key] = (bool) $rawValue;
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        $existingPreference = UserNotificationPreference::query()
+            ->where('user_id', $user->id)
+            ->first();
+
+        $existingMap = is_array($existingPreference?->web_push_preferences)
+            ? $existingPreference->web_push_preferences
+            : [];
+
+        $merged = [];
+        foreach ($existingMap as $key => $val) {
+            $keyStr = (string) $key;
+            if (WebPushNotificationRegistry::hasModule($keyStr) && ! WebPushNotificationRegistry::isAlwaysOn($keyStr)) {
+                $merged[$keyStr] = (bool) $val;
+            }
+        }
+
+        foreach ($sanitizedUpdates as $key => $val) {
+            $merged[$key] = (bool) $val;
+        }
+
+        $currentReminders = UserNotificationPreference::resolveReminderSettings($existingPreference);
+        $mergedReminders = array_merge($currentReminders, $reminderUpdates);
+
+        $savedPreference = UserNotificationPreference::query()->updateOrCreate(
+            ['user_id' => $user->id],
+            [
+                'web_push_preferences' => $merged,
+                'clock_in_reminder_enabled' => $mergedReminders['clock_in_reminder_enabled'],
+                'clock_in_reminder_offset_minutes' => $mergedReminders['clock_in_reminder_offset_minutes'],
+                'clock_out_reminder_enabled' => $mergedReminders['clock_out_reminder_enabled'],
+                'clock_out_reminder_offset_minutes' => $mergedReminders['clock_out_reminder_offset_minutes'],
+            ]
+        );
+
+        $isReminderOnly = ! $hasPreferencesPayload && $reminderUpdates !== [];
+
+        return response()->json([
+            'success' => true,
+            'message' => $isReminderOnly ? __('pwa.reminder_saved_feedback') : __('pwa.pref_saved_feedback'),
+            'preferences' => WebPushNotificationRegistry::serializeForUser($user, $savedPreference),
+            'values' => WebPushNotificationRegistry::valuesMapForUser($user, $savedPreference),
+            'reminders' => UserNotificationPreference::resolveReminderSettings($savedPreference),
+            'reminder_bounds' => [
+                'min_offset_minutes' => UserNotificationPreference::REMINDER_OFFSET_MIN,
+                'max_offset_minutes' => UserNotificationPreference::REMINDER_OFFSET_MAX,
+            ],
+        ]);
     }
 
     /**
@@ -231,6 +388,7 @@ class PushSubscriptionController extends Controller
             'id' => $item->id,
             'uuid' => $item->uuid,
             'category' => $item->category,
+            'broadcast_message_id' => isset($item->meta['broadcast_message_id']) ? (int) $item->meta['broadcast_message_id'] : null,
             'title' => $item->title,
             'body' => $item->body,
             'action_url' => $item->action_url,

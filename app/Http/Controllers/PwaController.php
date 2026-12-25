@@ -127,9 +127,9 @@ class PwaController extends Controller
                 return [
                     'date' => $dateStr,
                     'date_formatted' => $dateCarbon->translatedFormat('D, d M Y'),
-                    'shift_code' => $leaveMeta !== null ? 'OFF' : ($ws->shift ? $ws->shift->code : 'OFF'),
-                    'shift_name' => $leaveMeta !== null ? $leaveMeta['remarks'] : ($ws->shift ? $ws->shift->name : __('roster.day_off_dp')),
-                    'color_badge' => $leaveMeta !== null ? '#52525B' : ($ws->shift ? $ws->shift->color_badge : '#71717A'),
+                    'shift_code' => $leaveMeta !== null ? 'OFF' : ($ws->shift ? $ws->shift->code : ($isOff ? 'OFF' : __('dashboard.custom_shift_code'))),
+                    'shift_name' => $leaveMeta !== null ? $leaveMeta['remarks'] : ($ws->shift ? $ws->shift->name : ($isOff ? __('roster.day_off_dp') : __('dashboard.custom_shift_name'))),
+                    'color_badge' => $leaveMeta !== null ? '#52525B' : ($ws->shift ? $ws->shift->color_badge : ($isOff ? '#71717A' : '#64748B')),
                     'start_time' => $startStr !== '' ? substr($startStr, 0, 5) : null,
                     'end_time' => $endStr !== '' ? substr($endStr, 0, 5) : null,
                     'duration_hours' => $ws->getDurationInHours(),

@@ -23,7 +23,7 @@
                     </svg>
                     <span>{{ __('dashboard.btn_view_today_schedule') }}</span>
                     @if (($todaySchedules ?? collect())->isNotEmpty())
-                        <span class="inline-flex items-center justify-center rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] font-bold leading-none">{{ $todaySchedules->count() }}</span>
+                        <span class="inline-flex items-center justify-center rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] font-bold leading-none">{{ $todayUniqueStaffCount ?? $todaySchedules->pluck('employee_id')->filter()->unique()->count() }}</span>
                     @endif
                 </button>
 
@@ -208,10 +208,10 @@
                         </div>
 
                         <!-- Pill Status Shift Hari Ini -->
-                        @if (isset($todaySchedule) && $todaySchedule && ! $todaySchedule->isOff() && $todaySchedule->shift)
+                        @if (isset($todaySchedule) && $todaySchedule && ! $todaySchedule->isOff())
                             <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold text-white shadow-2xs"
-                                  style="background-color: {{ $todaySchedule->shift->color_badge ?? '#3B82F6' }};">
-                                <span>{{ $todaySchedule->shift->code }}</span>
+                                  style="background-color: {{ $todaySchedule->shift?->color_badge ?? '#64748B' }};">
+                                <span>{{ $todaySchedule->shift?->code ?? __('dashboard.custom_shift_code') }}</span>
                                 <span class="font-mono opacity-95">{{ substr($todaySchedule->getEffectiveStartTime(), 0, 5) }}–{{ substr($todaySchedule->getEffectiveEndTime(), 0, 5) }}</span>
                             </span>
                         @else
@@ -1540,7 +1540,12 @@
                                     this.feedbackSuccess = true;
                                     this.feedbackMessage = result.message;
                                     window.dispatchEvent(new CustomEvent('close-modal', { detail: 'dashboard-outside-attendance-modal' }));
-                                    setTimeout(() => window.location.reload(), 500);
+                                    const triggered = Array.isArray(result.triggered_broadcasts) ? result.triggered_broadcasts : [];
+                                    if (triggered.length > 0 && window.Alpine?.store('pwa')?.openBroadcastQueue) {
+                                        window.Alpine.store('pwa').openBroadcastQueue(triggered, { reloadOnClose: true });
+                                    } else {
+                                        setTimeout(() => window.location.reload(), 500);
+                                    }
                                 } else {
                                     this.feedbackSuccess = false;
                                     this.feedbackMessage = result.message || this.i18n.errValidation;
@@ -1726,7 +1731,12 @@
                                     this.feedbackMessage = result.message;
                                     const modalToClose = action === 'clock-in' ? 'clock-in-selfie-modal' : 'clock-out-selfie-modal';
                                     window.dispatchEvent(new CustomEvent('close-modal', { detail: modalToClose }));
-                                    setTimeout(() => window.location.reload(), 500);
+                                    const triggered = Array.isArray(result.triggered_broadcasts) ? result.triggered_broadcasts : [];
+                                    if (triggered.length > 0 && window.Alpine?.store('pwa')?.openBroadcastQueue) {
+                                        window.Alpine.store('pwa').openBroadcastQueue(triggered, { reloadOnClose: true });
+                                    } else {
+                                        setTimeout(() => window.location.reload(), 500);
+                                    }
                                 } else {
                                     this.feedbackSuccess = false;
                                     this.feedbackMessage = result.message || this.i18n.errValidation;
@@ -2080,7 +2090,7 @@
                         @endif
                     </div>
 
-                    <!-- Placeholder Sprint 2 (Shift Hari Ini) & Sprint 4 (Saldo Cuti & DP) -->
+                    <!-- Ringkasan Status Shift Hari Ini, Saldo Cuti Tahunan & Saldo DP -->
                     <div class="space-y-4">
                         <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
                             <div class="flex items-center justify-between gap-2">
@@ -2091,17 +2101,17 @@
                                     <span>{{ __('dashboard.btn_view_today_schedule') }}</span>
                                 </button>
                             </div>
-                            @if (isset($todaySchedule) && $todaySchedule && ! $todaySchedule->isOff() && $todaySchedule->shift)
+                            @if (isset($todaySchedule) && $todaySchedule && ! $todaySchedule->isOff())
                                 <div class="mt-2 text-base font-bold text-ink">
-                                    {{ $todaySchedule->shift->code }} — {{ $todaySchedule->shift->name }} ({{ substr($todaySchedule->getEffectiveStartTime(), 0, 5) }}–{{ substr($todaySchedule->getEffectiveEndTime(), 0, 5) }})
+                                    {{ $todaySchedule->shift?->code ?? __('dashboard.custom_shift_code') }} — {{ $todaySchedule->shift?->name ?? __('dashboard.custom_shift_name') }} ({{ substr($todaySchedule->getEffectiveStartTime(), 0, 5) }}–{{ substr($todaySchedule->getEffectiveEndTime(), 0, 5) }})
                                 </div>
                             @else
                                 <div class="mt-2 text-base font-bold text-ink">
-                                    {{ __('common.not_scheduled_sprint2') }}
+                                    {{ __('common.not_scheduled_today') }}
                                 </div>
                             @endif
                             <p class="mt-1 text-xs text-ink-faint">
-                                {{ __('common.sprint2_roster_desc') }}
+                                {{ __('common.today_shift_roster_desc') }}
                             </p>
                         </div>
 
@@ -2114,14 +2124,14 @@
                                 </a>
                             </div>
                             <div class="mt-2 text-2xl font-bold text-ink">
-                                {{ (int) ($annualLeaveBalance ?? 0) }} <span class="text-xs font-normal text-ink-muted">{{ __('common.working_days_sprint4') }}</span>
+                                {{ (int) ($annualLeaveBalance ?? 0) }} <span class="text-xs font-normal text-ink-muted">{{ __('common.working_days_unit') }}</span>
                             </div>
                             <p class="mt-1 text-xs text-ink-faint">
-                                {{ __('common.sprint4_leave_desc') }}
+                                {{ __('common.annual_leave_desc') }}
                             </p>
                         </div>
 
-                        <!-- Placeholder DP (Day of Payment / Hak Libur Pengganti) -->
+                        <!-- Saldo DP (Day of Payment / Hak Libur Pengganti) -->
                         <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
                             <div class="flex items-center justify-between">
                                 <div class="text-xs font-medium text-ink-muted uppercase">{{ __('common.dp_balance_est') }}</div>
@@ -2145,123 +2155,287 @@
              MODAL NATIVE: JADWAL HARI INI LINTAS DEPARTEMEN (PURE 24-HOUR GANTT)
              ===================================================================== --}}
         <x-ui.modal name="today-schedules-modal" :title="__('dashboard.modal_today_title', ['date' => $todayFormatted ?? ''])" maxWidth="4xl">
-            <div class="rounded-2xl border border-line bg-surface overflow-hidden shadow-2xs">
-                <div class="w-full max-h-[65dvh] overflow-x-auto overflow-y-auto overscroll-x-contain overscroll-y-contain rounded-2xl">
-                    <div class="min-w-[720px] sm:min-w-[860px] relative rounded-2xl bg-surface flex flex-col">
-                        <!-- Header Sumbu Waktu 24 Jam (Sticky Top) -->
-                        <div class="sticky top-0 z-30 flex items-center bg-surface-muted border-b border-line rounded-t-2xl">
-                            <div class="sticky left-0 z-40 w-36 sm:w-48 shrink-0 bg-surface-muted border-r border-line shadow-[2px_0_6px_-2px_rgba(0,0,0,0.08)] px-3 py-2 text-2xs font-bold uppercase tracking-wider text-ink-muted truncate rounded-tl-2xl">
-                                {{ __('dashboard.today_col_staff') }}
+            @php
+                $todayAvailableShiftsList = $todayAvailableShifts ?? [];
+                $todayUniqueTotal = (int) ($todayUniqueStaffCount ?? ($todaySchedules ?? collect())->pluck('employee_id')->filter()->unique()->count());
+                $todaySchedulesFilterEntries = collect($todaySchedulesPayload ?? [])->map(fn (array $item): array => [
+                    'employee_id' => $item['employee_id'],
+                    'shift_filter_key' => $item['shift_filter_key'],
+                ])->values()->all();
+            @endphp
+            <div x-data="todaySchedulesModalFilter({
+                    schedules: {{ Js::from($todaySchedulesFilterEntries) }},
+                    totalUniqueStaff: {{ Js::from($todayUniqueTotal) }},
+                    i18n: {
+                        selectedUnit: {{ Js::from(__('dashboard.today_shift_selected_unit')) }},
+                        ofTotal: {{ Js::from(__('dashboard.today_of_total_staff', ['total' => ':total'])) }},
+                    }
+                 })"
+                 @open-modal.window="if ($event.detail === 'today-schedules-modal') { resetFilter(); }"
+                 @close-modal.window="if ($event.detail === 'today-schedules-modal') { resetFilter(); }"
+                 x-init="const dlg = $el.closest('dialog'); if (dlg) { dlg.addEventListener('close', () => resetFilter()); }"
+                 class="space-y-3">
+                @if (! empty($todayAvailableShiftsList))
+                    <div data-today-shift-filter-bar
+                         class="rounded-xl border border-line bg-surface-muted/60 px-3 py-2.5 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-ink-muted">
+                                <svg class="w-3.5 h-3.5 shrink-0 text-ink-muted" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 0 1-.659 1.591l-5.432 5.432a2.25 2.25 0 0 0-.659 1.591v2.927a2.25 2.25 0 0 1-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 0 0-.659-1.591L3.659 7.409A2.25 2.25 0 0 1 3 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0 1 12 3Z" />
+                                </svg>
+                                <span>{{ __('dashboard.today_shift_filter_label') }}</span>
+                                <span x-show="isFiltered"
+                                      x-cloak
+                                      class="inline-flex items-center rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-ink"
+                                      x-text="selectedShiftKeys.length + ' ' + i18n.selectedUnit"></span>
                             </div>
-                            <div class="flex-1 min-w-0 relative h-8 flex items-center justify-between px-2 text-[10px] font-mono font-semibold text-ink-muted select-none whitespace-nowrap rounded-tr-2xl">
-                                <span class="whitespace-nowrap">00:00</span>
-                                <span class="whitespace-nowrap">02:00</span>
-                                <span class="whitespace-nowrap">04:00</span>
-                                <span class="whitespace-nowrap">06:00</span>
-                                <span class="whitespace-nowrap">08:00</span>
-                                <span class="whitespace-nowrap">10:00</span>
-                                <span class="whitespace-nowrap">12:00</span>
-                                <span class="whitespace-nowrap">14:00</span>
-                                <span class="whitespace-nowrap">16:00</span>
-                                <span class="whitespace-nowrap">18:00</span>
-                                <span class="whitespace-nowrap">20:00</span>
-                                <span class="whitespace-nowrap">22:00</span>
-                                <span class="whitespace-nowrap">24:00</span>
-                            </div>
+                            <button type="button"
+                                    data-today-shift-filter-reset
+                                    x-show="isFiltered"
+                                    x-cloak
+                                    @click="resetFilter()"
+                                    class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1 text-2xs font-semibold text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors cursor-pointer">
+                                <svg class="w-3 h-3 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+                                </svg>
+                                <span>{{ __('dashboard.today_shift_filter_reset') }}</span>
+                            </button>
                         </div>
 
-                        @if (($todaySchedulesByDepartment ?? collect())->isNotEmpty())
-                            @foreach (($todaySchedulesByDepartment ?? collect()) as $deptName => $deptSchedules)
-                                <!-- Baris Header Pemisah Departemen (Sticky Left / Freeze saat Scroll Horizontal) -->
-                                <div class="flex items-center bg-surface-muted border-b border-line">
-                                    <div class="sticky left-0 z-20 w-36 sm:w-48 shrink-0 bg-surface-muted border-r border-line shadow-[2px_0_6px_-2px_rgba(0,0,0,0.08)] px-3 py-1.5 text-2xs font-bold text-ink-muted uppercase tracking-wider truncate"
-                                         title="{{ $deptName }} ({{ $deptSchedules->first()?->employee?->department?->code ?? '-' }})">
-                                        {{ $deptName }} ({{ $deptSchedules->first()?->employee?->department?->code ?? '-' }})
-                                    </div>
-                                    <div class="flex-1 min-w-0 h-7 bg-surface-muted"></div>
+                        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="{{ __('dashboard.today_shift_filter_label') }}">
+                            @foreach ($todayAvailableShiftsList as $shiftOpt)
+                                @php
+                                    $optKey = (string) $shiftOpt['shift_filter_key'];
+                                    $optCode = (string) $shiftOpt['shift_code'];
+                                    $optName = (string) $shiftOpt['shift_name'];
+                                    $optTime = $shiftOpt['start_time'] . '–' . $shiftOpt['end_time'];
+                                    $optColor = (string) $shiftOpt['color_badge'];
+                                    $optCount = (int) $shiftOpt['staff_count'];
+                                @endphp
+                                <button type="button"
+                                        @click="toggleShift({{ Js::from($optKey) }})"
+                                        :aria-pressed="isShiftSelected({{ Js::from($optKey) }}) ? 'true' : 'false'"
+                                        :class="isShiftSelected({{ Js::from($optKey) }})
+                                            ? 'border-brand bg-brand/10 text-ink ring-1 ring-brand shadow-2xs'
+                                            : 'border-line bg-surface text-ink-muted hover:text-ink hover:bg-surface-muted'"
+                                        data-shift-filter-pill="{{ $optKey }}"
+                                        title="{{ $optName }} ({{ $optTime }})"
+                                        class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-2xs font-semibold transition-all cursor-pointer">
+                                    <span class="h-2 w-2 rounded-full shrink-0" style="background-color: {{ $optColor }};"></span>
+                                    <span class="font-bold">{{ $optCode }}</span>
+                                    <span class="font-mono text-[10px] opacity-80">{{ $optTime }}</span>
+                                    <span class="inline-flex items-center justify-center rounded-full bg-surface-muted px-1.5 py-0.5 text-[10px] font-mono font-bold text-ink leading-none">{{ $optCount }}</span>
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
+                <div class="rounded-2xl border border-line bg-surface overflow-hidden shadow-2xs">
+                    <div class="w-full max-h-[65dvh] overflow-x-auto overflow-y-auto overscroll-x-contain overscroll-y-contain rounded-2xl">
+                        <div class="min-w-[720px] sm:min-w-[860px] relative rounded-2xl bg-surface flex flex-col">
+                            <!-- Header Sumbu Waktu 24 Jam (Sticky Top) -->
+                            <div class="sticky top-0 z-30 flex items-center bg-surface-muted border-b border-line rounded-t-2xl">
+                                <div class="sticky left-0 z-40 w-36 sm:w-48 shrink-0 bg-surface-muted border-r border-line shadow-[2px_0_6px_-2px_rgba(0,0,0,0.08)] px-3 py-2 text-2xs font-bold uppercase tracking-wider text-ink-muted truncate rounded-tl-2xl">
+                                    {{ __('dashboard.today_col_staff') }}
                                 </div>
+                                <div class="flex-1 min-w-0 relative h-8 flex items-center justify-between px-2 text-[10px] font-mono font-semibold text-ink-muted select-none whitespace-nowrap rounded-tr-2xl">
+                                    <span class="whitespace-nowrap">00:00</span>
+                                    <span class="whitespace-nowrap">02:00</span>
+                                    <span class="whitespace-nowrap">04:00</span>
+                                    <span class="whitespace-nowrap">06:00</span>
+                                    <span class="whitespace-nowrap">08:00</span>
+                                    <span class="whitespace-nowrap">10:00</span>
+                                    <span class="whitespace-nowrap">12:00</span>
+                                    <span class="whitespace-nowrap">14:00</span>
+                                    <span class="whitespace-nowrap">16:00</span>
+                                    <span class="whitespace-nowrap">18:00</span>
+                                    <span class="whitespace-nowrap">20:00</span>
+                                    <span class="whitespace-nowrap">22:00</span>
+                                    <span class="whitespace-nowrap">24:00</span>
+                                </div>
+                            </div>
 
-                                <!-- Baris Staf & Balok Shift 24 Jam -->
-                                @foreach ($deptSchedules->groupBy('employee_id') as $empId => $empSchedules)
+                            @if (($todaySchedulesByDepartment ?? collect())->isNotEmpty())
+                                @foreach (($todaySchedulesByDepartment ?? collect()) as $deptName => $deptSchedules)
                                     @php
-                                        $emp = $empSchedules->first()?->employee;
-                                        $staffName = $emp?->user?->name ?? '-';
-                                        $staffPos = $emp?->position ?? '-';
-                                        $staffAvatar = $emp?->user?->avatar_src;
-                                        $orderedSchedules = $empSchedules->sortBy(function ($schedule): string {
-                                            $prefix = (bool) $schedule->getAttribute('is_overnight_from_yesterday') ? '0_' : '1_';
-
-                                            return $prefix . $schedule->getEffectiveStartTime();
-                                        })->values();
-                                        $isMultiTrack = $orderedSchedules->count() > 1;
-                                        // Badge MOD hanya untuk shift bertipe MOD pada hari berjalan (bukan tag profil statis).
-                                        $hasMod = $orderedSchedules->contains(fn ($schedule) => ! $schedule->isOff()
-                                            && $schedule->shift !== null
-                                            && ($schedule->shift->code === 'MOD' || ($schedule->shift->is_mod ?? false)));
+                                        $deptShiftKeys = $deptSchedules
+                                            ->map(fn ($schedule) => (string) ($schedule->getAttribute('shift_filter_key') ?: ($schedule->shift_id ? 'shift:' . $schedule->shift_id : 'custom:' . substr($schedule->getEffectiveStartTime(), 0, 5) . '-' . substr($schedule->getEffectiveEndTime(), 0, 5))))
+                                            ->unique()
+                                            ->values()
+                                            ->all();
                                     @endphp
-                                    <div class="flex items-stretch hover:bg-surface-muted/20 transition-colors">
-                                        <!-- Kolom Kiri Staf (Sticky Left) -->
-                                        <div class="sticky left-0 z-20 w-36 sm:w-48 shrink-0 bg-surface border-r border-line shadow-[2px_0_6px_-2px_rgba(0,0,0,0.08)] px-2.5 sm:px-3 min-h-10 sm:min-h-12 flex items-center gap-2 border-b border-line/40">
-                                            @if ($staffAvatar)
-                                                <img src="{{ $staffAvatar }}"
-                                                     alt="{{ $staffName }}"
-                                                     loading="lazy"
-                                                     class="h-6 w-6 rounded-full object-cover border border-line shrink-0 shadow-2xs" />
-                                            @else
-                                                <div class="h-6 w-6 rounded-full flex items-center justify-center text-[10px] font-bold text-accent-fg shrink-0 shadow-2xs"
-                                                     style="background-color: var(--primary-accent);">
-                                                    {{ strtoupper(substr($staffName, 0, 1)) }}
-                                                </div>
-                                            @endif
-                                            <div class="min-w-0 flex-1 truncate">
-                                                <div class="flex items-center gap-1">
-                                                    <span class="text-xs font-semibold text-ink truncate" title="{{ $staffName }}">{{ $staffName }}</span>
-                                                    @if ($hasMod)
-                                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-3xs font-bold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 shrink-0">
-                                                            MOD
-                                                        </span>
-                                                    @endif
-                                                </div>
-                                                <p class="text-[10px] text-ink-muted truncate">{{ $staffPos }}</p>
-                                            </div>
+                                    <!-- Baris Header Pemisah Departemen (Sticky Left / Freeze saat Scroll Horizontal) -->
+                                    <div x-show="departmentMatches({{ Js::from($deptShiftKeys) }})"
+                                         class="flex items-center bg-surface-muted border-b border-line">
+                                        <div class="sticky left-0 z-20 w-36 sm:w-48 shrink-0 bg-surface-muted border-r border-line shadow-[2px_0_6px_-2px_rgba(0,0,0,0.08)] px-3 py-1.5 text-2xs font-bold text-ink-muted uppercase tracking-wider truncate"
+                                             title="{{ $deptName }} ({{ $deptSchedules->first()?->employee?->department?->code ?? '-' }})">
+                                            {{ $deptName }} ({{ $deptSchedules->first()?->employee?->department?->code ?? '-' }})
                                         </div>
+                                        <div class="flex-1 min-w-0 h-7 bg-surface-muted"></div>
+                                    </div>
 
-                                        <!-- Kolom Kanan Linimasa 24 Jam -->
-                                        @if ($isMultiTrack)
-                                            <div class="flex-1 min-w-0 flex flex-col divide-y divide-line/20 border-b border-line/40">
-                                                @foreach ($orderedSchedules as $sched)
-                                                    @php
-                                                        $isFromYesterday = (bool) $sched->getAttribute('is_overnight_from_yesterday');
-                                                        $originDateFormatted = (string) ($sched->getAttribute('origin_date_formatted') ?: '');
-                                                        $startStr = $sched->getEffectiveStartTime();
-                                                        $endStr = $sched->getEffectiveEndTime();
-                                                        $startShort = $startStr !== '' ? substr($startStr, 0, 5) : '00:00';
-                                                        $endShort = $endStr !== '' ? substr($endStr, 0, 5) : '24:00';
-                                                        if ($isFromYesterday) {
-                                                            $endParts = $endStr !== '' ? explode(':', $endStr) : [0, 0];
-                                                            $endHours = ((int) ($endParts[0] ?? 0)) + (((int) ($endParts[1] ?? 0)) / 60.0);
-                                                            $leftPercent = 0;
-                                                            $widthPercent = $endHours > 0 ? round(($endHours / 24.0) * 100, 2) : 4.17;
-                                                        } else {
-                                                            $startParts = $startStr !== '' ? explode(':', $startStr) : [0, 0];
-                                                            $effectiveStartHour = ((int) ($startParts[0] ?? 0)) + (((int) ($startParts[1] ?? 0)) / 60.0);
-                                                            $durationHours = $sched->isOff() ? 24.0 : $sched->getDurationInHours();
-                                                            $leftPercent = $sched->isOff() ? 0 : round(($effectiveStartHour / 24.0) * 100, 2);
-                                                            $widthPercent = $sched->isOff() ? 100 : round(($durationHours / 24.0) * 100, 2);
-                                                        }
-                                                        $isCrossDay = ! $sched->isOff() && $startStr !== '' && $endStr !== '' && $endStr <= $startStr;
-                                                        $shiftCode = $sched->shift ? $sched->shift->code : 'OFF';
-                                                        $shiftColor = $sched->shift ? $sched->shift->color_badge : '#71717A';
-                                                    @endphp
-                                                    <div class="relative h-10 sm:h-11 overflow-hidden">
-                                                        <div class="pointer-events-none absolute inset-0 grid grid-cols-12 divide-x divide-line/40 z-0">
-                                                            <div></div><div></div><div></div><div></div><div></div><div></div>
-                                                            <div></div><div></div><div></div><div></div><div></div><div></div>
+                                    <!-- Baris Staf & Balok Shift 24 Jam -->
+                                    @foreach ($deptSchedules->groupBy('employee_id') as $empId => $empSchedules)
+                                        @php
+                                            $emp = $empSchedules->first()?->employee;
+                                            $staffName = $emp?->user?->name ?? '-';
+                                            $staffPos = $emp?->position ?? '-';
+                                            $staffAvatar = $emp?->user?->avatar_src;
+                                            $orderedSchedules = $empSchedules->sortBy(function ($schedule): string {
+                                                $prefix = (bool) $schedule->getAttribute('is_overnight_from_yesterday') ? '0_' : '1_';
+
+                                                return $prefix . $schedule->getEffectiveStartTime();
+                                            })->values();
+                                            $empShiftKeys = $orderedSchedules
+                                                ->map(fn ($schedule) => (string) ($schedule->getAttribute('shift_filter_key') ?: ($schedule->shift_id ? 'shift:' . $schedule->shift_id : 'custom:' . substr($schedule->getEffectiveStartTime(), 0, 5) . '-' . substr($schedule->getEffectiveEndTime(), 0, 5))))
+                                                ->unique()
+                                                ->values()
+                                                ->all();
+                                            $isMultiTrack = $orderedSchedules->count() > 1;
+                                            // Badge MOD hanya untuk shift bertipe MOD pada hari berjalan (bukan tag profil statis).
+                                            $hasMod = $orderedSchedules->contains(fn ($schedule) => ! $schedule->isOff()
+                                                && $schedule->shift !== null
+                                                && ($schedule->shift->code === 'MOD' || ($schedule->shift->is_mod ?? false)));
+                                        @endphp
+                                        <div x-show="employeeMatches({{ Js::from($empShiftKeys) }})"
+                                             data-employee-id="{{ $empId }}"
+                                             class="flex items-stretch hover:bg-surface-muted/20 transition-colors">
+                                            <!-- Kolom Kiri Staf (Sticky Left) -->
+                                            <div class="sticky left-0 z-20 w-36 sm:w-48 shrink-0 bg-surface border-r border-line shadow-[2px_0_6px_-2px_rgba(0,0,0,0.08)] px-2.5 sm:px-3 min-h-10 sm:min-h-12 flex items-center gap-2 border-b border-line/40">
+                                                @if ($staffAvatar)
+                                                    <img src="{{ $staffAvatar }}"
+                                                         alt="{{ $staffName }}"
+                                                         loading="lazy"
+                                                         class="h-6 w-6 rounded-full object-cover border border-line shrink-0 shadow-2xs" />
+                                                @else
+                                                    <div class="h-6 w-6 rounded-full flex items-center justify-center text-[10px] font-bold text-accent-fg shrink-0 shadow-2xs"
+                                                         style="background-color: var(--primary-accent);">
+                                                        {{ strtoupper(substr($staffName, 0, 1)) }}
+                                                    </div>
+                                                @endif
+                                                <div class="min-w-0 flex-1 truncate">
+                                                    <div class="flex items-center gap-1">
+                                                        <span class="text-xs font-semibold text-ink truncate" title="{{ $staffName }}">{{ $staffName }}</span>
+                                                        @if ($hasMod)
+                                                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-3xs font-bold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 shrink-0">
+                                                                MOD
+                                                            </span>
+                                                        @endif
+                                                    </div>
+                                                    <p class="text-[10px] text-ink-muted truncate">{{ $staffPos }}</p>
+                                                </div>
+                                            </div>
+
+                                            <!-- Kolom Kanan Linimasa 24 Jam -->
+                                            @if ($isMultiTrack)
+                                                <div class="flex-1 min-w-0 flex flex-col divide-y divide-line/20 border-b border-line/40">
+                                                    @foreach ($orderedSchedules as $sched)
+                                                        @php
+                                                            $isFromYesterday = (bool) $sched->getAttribute('is_overnight_from_yesterday');
+                                                            $originDateFormatted = (string) ($sched->getAttribute('origin_date_formatted') ?: '');
+                                                            $startStr = $sched->getEffectiveStartTime();
+                                                            $endStr = $sched->getEffectiveEndTime();
+                                                            $startShort = $startStr !== '' ? substr($startStr, 0, 5) : '00:00';
+                                                            $endShort = $endStr !== '' ? substr($endStr, 0, 5) : '24:00';
+                                                            if ($isFromYesterday) {
+                                                                $endParts = $endStr !== '' ? explode(':', $endStr) : [0, 0];
+                                                                $endHours = ((int) ($endParts[0] ?? 0)) + (((int) ($endParts[1] ?? 0)) / 60.0);
+                                                                $leftPercent = 0;
+                                                                $widthPercent = $endHours > 0 ? round(($endHours / 24.0) * 100, 2) : 4.17;
+                                                            } else {
+                                                                $startParts = $startStr !== '' ? explode(':', $startStr) : [0, 0];
+                                                                $effectiveStartHour = ((int) ($startParts[0] ?? 0)) + (((int) ($startParts[1] ?? 0)) / 60.0);
+                                                                $durationHours = $sched->isOff() ? 24.0 : $sched->getDurationInHours();
+                                                                $leftPercent = $sched->isOff() ? 0 : round(($effectiveStartHour / 24.0) * 100, 2);
+                                                                $widthPercent = $sched->isOff() ? 100 : round(($durationHours / 24.0) * 100, 2);
+                                                            }
+                                                            $isCrossDay = ! $sched->isOff() && $startStr !== '' && $endStr !== '' && $endStr <= $startStr;
+                                                            $shiftFilterKey = (string) ($sched->getAttribute('shift_filter_key') ?: ($sched->shift_id ? 'shift:' . $sched->shift_id : 'custom:' . $startShort . '-' . $endShort));
+                                                            $shiftCode = (string) ($sched->getAttribute('shift_display_code') ?: ($sched->shift ? $sched->shift->code : __('dashboard.custom_shift_code')));
+                                                            $shiftColor = (string) ($sched->getAttribute('shift_display_color') ?: ($sched->shift ? $sched->shift->color_badge : '#64748B'));
+                                                        @endphp
+                                                        <div x-show="matchesShift({{ Js::from($shiftFilterKey) }})"
+                                                             data-shift-track-key="{{ $shiftFilterKey }}"
+                                                             class="relative h-10 sm:h-11 overflow-hidden">
+                                                            <div class="pointer-events-none absolute inset-0 grid grid-cols-12 divide-x divide-line/40 z-0">
+                                                                <div></div><div></div><div></div><div></div><div></div><div></div>
+                                                                <div></div><div></div><div></div><div></div><div></div><div></div>
+                                                            </div>
+
+                                                            <div class="absolute top-1 bottom-1 rounded-md px-2 py-0.5 text-white flex items-center justify-between overflow-hidden shadow-2xs z-10 {{ $sched->status === 'draft' ? 'opacity-75 border border-dashed border-amber-400' : 'border border-line-strong/40' }} {{ $isFromYesterday ? 'border-l-4 border-l-amber-300 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(255,255,255,0.16)_6px,rgba(255,255,255,0.16)_12px)]' : ($isCrossDay ? 'border-r-4 border-r-amber-300 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(255,255,255,0.16)_6px,rgba(255,255,255,0.16)_12px)]' : '') }}"
+                                                                 style="background-color: {{ $shiftColor }}; left: {{ $leftPercent }}%; width: {{ $widthPercent }}%;"
+                                                                 data-schedule-id="{{ $sched->id }}"
+                                                                 data-shift-filter-key="{{ $shiftFilterKey }}"
+                                                                 data-overnight-yesterday="{{ $isFromYesterday ? 'true' : 'false' }}"
+                                                                 title="{{ $staffName }} — {{ $shiftCode }} ({{ $startShort }} - {{ $endShort }}){{ $isFromYesterday ? ' • ' . __('dashboard.badge_started_yesterday') . ($originDateFormatted !== '' ? ' (' . $originDateFormatted . ')' : '') : '' }}">
+                                                                <div class="flex items-center gap-1.5 min-w-0 pr-5">
+                                                                    @if ($sched->status === 'draft')
+                                                                        <span class="h-1.5 w-1.5 rounded-full bg-amber-300 shrink-0" title="{{ __('roster.status_draft') }}"></span>
+                                                                    @endif
+                                                                    @if ($isFromYesterday)
+                                                                        <span class="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/35 text-amber-200 shrink-0 whitespace-nowrap">
+                                                                            <svg class="w-2.5 h-2.5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                                                                <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z" />
+                                                                            </svg>
+                                                                            <span>{{ __('dashboard.badge_started_yesterday') }}</span>
+                                                                        </span>
+                                                                    @endif
+                                                                    <span class="text-[11px] font-bold leading-none shrink-0">{{ $shiftCode }}</span>
+                                                                    @if (! $sched->isOff())
+                                                                        <span class="text-[10px] font-mono opacity-90 truncate whitespace-nowrap">{{ $startShort }} - {{ $endShort }}</span>
+                                                                    @endif
+                                                                    @if ($isCrossDay && ! $isFromYesterday)
+                                                                        <span class="text-[8px] font-mono px-1 rounded bg-black/30 text-amber-200 shrink-0">{{ __('roster.cross_day_badge') }}</span>
+                                                                    @endif
+                                                                </div>
+                                                                @if (! $sched->isOff())
+                                                                    <span class="absolute top-0.5 right-1 text-3xs font-bold opacity-75 dark:opacity-90 leading-none pointer-events-none select-none">
+                                                                        {{ $sched->getDurationInHours() }}h
+                                                                    </span>
+                                                                @endif
+                                                            </div>
                                                         </div>
+                                                    @endforeach
+                                                </div>
+                                            @else
+                                                <div class="flex-1 min-w-0 relative h-10 sm:h-12 border-b border-line/40 overflow-hidden">
+                                                    <!-- Garis Grid Vertikal Penanda Waktu per 2 Jam (12 Segmen) -->
+                                                    <div class="pointer-events-none absolute inset-0 grid grid-cols-12 divide-x divide-line/40 z-0">
+                                                        <div></div><div></div><div></div><div></div><div></div><div></div>
+                                                        <div></div><div></div><div></div><div></div><div></div><div></div>
+                                                    </div>
 
-                                                        <div class="absolute top-1 bottom-1 rounded-md px-2 py-0.5 text-white flex items-center justify-between overflow-hidden shadow-2xs z-10 {{ $sched->status === 'draft' ? 'opacity-75 border border-dashed border-amber-400' : 'border border-line-strong/40' }} {{ $isFromYesterday ? 'border-l-4 border-l-amber-300 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(255,255,255,0.16)_6px,rgba(255,255,255,0.16)_12px)]' : ($isCrossDay ? 'border-r-4 border-r-amber-300 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(255,255,255,0.16)_6px,rgba(255,255,255,0.16)_12px)]' : '') }}"
+                                                    @foreach ($orderedSchedules as $sched)
+                                                        @php
+                                                            $isFromYesterday = (bool) $sched->getAttribute('is_overnight_from_yesterday');
+                                                            $originDateFormatted = (string) ($sched->getAttribute('origin_date_formatted') ?: '');
+                                                            $startStr = $sched->getEffectiveStartTime();
+                                                            $endStr = $sched->getEffectiveEndTime();
+                                                            $startShort = $startStr !== '' ? substr($startStr, 0, 5) : '00:00';
+                                                            $endShort = $endStr !== '' ? substr($endStr, 0, 5) : '24:00';
+                                                            if ($isFromYesterday) {
+                                                                $endParts = $endStr !== '' ? explode(':', $endStr) : [0, 0];
+                                                                $endHours = ((int) ($endParts[0] ?? 0)) + (((int) ($endParts[1] ?? 0)) / 60.0);
+                                                                $leftPercent = 0;
+                                                                $widthPercent = $endHours > 0 ? round(($endHours / 24.0) * 100, 2) : 4.17;
+                                                            } else {
+                                                                $startParts = $startStr !== '' ? explode(':', $startStr) : [0, 0];
+                                                                $effectiveStartHour = ((int) ($startParts[0] ?? 0)) + (((int) ($startParts[1] ?? 0)) / 60.0);
+                                                                $durationHours = $sched->isOff() ? 24.0 : $sched->getDurationInHours();
+                                                                $leftPercent = $sched->isOff() ? 0 : round(($effectiveStartHour / 24.0) * 100, 2);
+                                                                $widthPercent = $sched->isOff() ? 100 : round(($durationHours / 24.0) * 100, 2);
+                                                            }
+                                                            $isCrossDay = ! $sched->isOff() && $startStr !== '' && $endStr !== '' && $endStr <= $startStr;
+                                                            $shiftFilterKey = (string) ($sched->getAttribute('shift_filter_key') ?: ($sched->shift_id ? 'shift:' . $sched->shift_id : 'custom:' . $startShort . '-' . $endShort));
+                                                            $shiftCode = (string) ($sched->getAttribute('shift_display_code') ?: ($sched->shift ? $sched->shift->code : __('dashboard.custom_shift_code')));
+                                                            $shiftColor = (string) ($sched->getAttribute('shift_display_color') ?: ($sched->shift ? $sched->shift->color_badge : '#64748B'));
+                                                        @endphp
+                                                        <div x-show="matchesShift({{ Js::from($shiftFilterKey) }})"
+                                                             class="absolute top-1 bottom-1 rounded-md px-2 py-0.5 text-white flex items-center justify-between overflow-hidden shadow-2xs z-10 {{ $sched->status === 'draft' ? 'opacity-75 border border-dashed border-amber-400' : 'border border-line-strong/40' }} {{ $isFromYesterday ? 'border-l-4 border-l-amber-300 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(255,255,255,0.16)_6px,rgba(255,255,255,0.16)_12px)]' : ($isCrossDay ? 'border-r-4 border-r-amber-300 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(255,255,255,0.16)_6px,rgba(255,255,255,0.16)_12px)]' : '') }}"
                                                              style="background-color: {{ $shiftColor }}; left: {{ $leftPercent }}%; width: {{ $widthPercent }}%;"
                                                              data-schedule-id="{{ $sched->id }}"
+                                                             data-shift-filter-key="{{ $shiftFilterKey }}"
                                                              data-overnight-yesterday="{{ $isFromYesterday ? 'true' : 'false' }}"
                                                              title="{{ $staffName }} — {{ $shiftCode }} ({{ $startShort }} - {{ $endShort }}){{ $isFromYesterday ? ' • ' . __('dashboard.badge_started_yesterday') . ($originDateFormatted !== '' ? ' (' . $originDateFormatted . ')' : '') : '' }}">
                                                             <div class="flex items-center gap-1.5 min-w-0 pr-5">
@@ -2290,86 +2464,107 @@
                                                                 </span>
                                                             @endif
                                                         </div>
-                                                    </div>
-                                                @endforeach
-                                            </div>
-                                        @else
-                                            <div class="flex-1 min-w-0 relative h-10 sm:h-12 border-b border-line/40 overflow-hidden">
-                                                <!-- Garis Grid Vertikal Penanda Waktu per 2 Jam (12 Segmen) -->
-                                                <div class="pointer-events-none absolute inset-0 grid grid-cols-12 divide-x divide-line/40 z-0">
-                                                    <div></div><div></div><div></div><div></div><div></div><div></div>
-                                                    <div></div><div></div><div></div><div></div><div></div><div></div>
+                                                    @endforeach
                                                 </div>
-
-                                                @foreach ($orderedSchedules as $sched)
-                                                    @php
-                                                        $isFromYesterday = (bool) $sched->getAttribute('is_overnight_from_yesterday');
-                                                        $originDateFormatted = (string) ($sched->getAttribute('origin_date_formatted') ?: '');
-                                                        $startStr = $sched->getEffectiveStartTime();
-                                                        $endStr = $sched->getEffectiveEndTime();
-                                                        $startShort = $startStr !== '' ? substr($startStr, 0, 5) : '00:00';
-                                                        $endShort = $endStr !== '' ? substr($endStr, 0, 5) : '24:00';
-                                                        if ($isFromYesterday) {
-                                                            $endParts = $endStr !== '' ? explode(':', $endStr) : [0, 0];
-                                                            $endHours = ((int) ($endParts[0] ?? 0)) + (((int) ($endParts[1] ?? 0)) / 60.0);
-                                                            $leftPercent = 0;
-                                                            $widthPercent = $endHours > 0 ? round(($endHours / 24.0) * 100, 2) : 4.17;
-                                                        } else {
-                                                            $startParts = $startStr !== '' ? explode(':', $startStr) : [0, 0];
-                                                            $effectiveStartHour = ((int) ($startParts[0] ?? 0)) + (((int) ($startParts[1] ?? 0)) / 60.0);
-                                                            $durationHours = $sched->isOff() ? 24.0 : $sched->getDurationInHours();
-                                                            $leftPercent = $sched->isOff() ? 0 : round(($effectiveStartHour / 24.0) * 100, 2);
-                                                            $widthPercent = $sched->isOff() ? 100 : round(($durationHours / 24.0) * 100, 2);
-                                                        }
-                                                        $isCrossDay = ! $sched->isOff() && $startStr !== '' && $endStr !== '' && $endStr <= $startStr;
-                                                        $shiftCode = $sched->shift ? $sched->shift->code : 'OFF';
-                                                        $shiftColor = $sched->shift ? $sched->shift->color_badge : '#71717A';
-                                                    @endphp
-                                                    <div class="absolute top-1 bottom-1 rounded-md px-2 py-0.5 text-white flex items-center justify-between overflow-hidden shadow-2xs z-10 {{ $sched->status === 'draft' ? 'opacity-75 border border-dashed border-amber-400' : 'border border-line-strong/40' }} {{ $isFromYesterday ? 'border-l-4 border-l-amber-300 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(255,255,255,0.16)_6px,rgba(255,255,255,0.16)_12px)]' : ($isCrossDay ? 'border-r-4 border-r-amber-300 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(255,255,255,0.16)_6px,rgba(255,255,255,0.16)_12px)]' : '') }}"
-                                                         style="background-color: {{ $shiftColor }}; left: {{ $leftPercent }}%; width: {{ $widthPercent }}%;"
-                                                         data-schedule-id="{{ $sched->id }}"
-                                                         data-overnight-yesterday="{{ $isFromYesterday ? 'true' : 'false' }}"
-                                                         title="{{ $staffName }} — {{ $shiftCode }} ({{ $startShort }} - {{ $endShort }}){{ $isFromYesterday ? ' • ' . __('dashboard.badge_started_yesterday') . ($originDateFormatted !== '' ? ' (' . $originDateFormatted . ')' : '') : '' }}">
-                                                        <div class="flex items-center gap-1.5 min-w-0 pr-5">
-                                                            @if ($sched->status === 'draft')
-                                                                <span class="h-1.5 w-1.5 rounded-full bg-amber-300 shrink-0" title="{{ __('roster.status_draft') }}"></span>
-                                                            @endif
-                                                            @if ($isFromYesterday)
-                                                                <span class="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/35 text-amber-200 shrink-0 whitespace-nowrap">
-                                                                    <svg class="w-2.5 h-2.5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
-                                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z" />
-                                                                    </svg>
-                                                                    <span>{{ __('dashboard.badge_started_yesterday') }}</span>
-                                                                </span>
-                                                            @endif
-                                                            <span class="text-[11px] font-bold leading-none shrink-0">{{ $shiftCode }}</span>
-                                                            @if (! $sched->isOff())
-                                                                <span class="text-[10px] font-mono opacity-90 truncate whitespace-nowrap">{{ $startShort }} - {{ $endShort }}</span>
-                                                            @endif
-                                                            @if ($isCrossDay && ! $isFromYesterday)
-                                                                <span class="text-[8px] font-mono px-1 rounded bg-black/30 text-amber-200 shrink-0">{{ __('roster.cross_day_badge') }}</span>
-                                                            @endif
-                                                        </div>
-                                                        @if (! $sched->isOff())
-                                                            <span class="absolute top-0.5 right-1 text-3xs font-bold opacity-75 dark:opacity-90 leading-none pointer-events-none select-none">
-                                                                {{ $sched->getDurationInHours() }}h
-                                                            </span>
-                                                        @endif
-                                                    </div>
-                                                @endforeach
-                                            </div>
-                                        @endif
-                                    </div>
+                                            @endif
+                                        </div>
+                                    @endforeach
                                 @endforeach
-                            @endforeach
-                        @else
-                            <div class="py-10 text-center text-xs text-ink-muted font-medium">
-                                {{ __('dashboard.today_empty_schedules') }}
-                            </div>
-                        @endif
+                            @else
+                                <div class="py-10 text-center text-xs text-ink-muted font-medium">
+                                    {{ __('dashboard.today_empty_schedules') }}
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer Total Staf Masuk (Karyawan Unik) -->
+                <div data-today-schedules-footer
+                     class="rounded-xl border border-line bg-surface-muted/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 text-xs font-semibold text-ink">
+                        <svg class="w-4 h-4 shrink-0 text-ink-muted" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
+                        </svg>
+                        <span x-show="!isFiltered">{{ __('dashboard.today_total_staff_label') }}</span>
+                        <span x-show="isFiltered" x-cloak>{{ __('dashboard.today_filtered_staff_label') }}</span>
+                    </div>
+                    <div class="flex items-baseline gap-1.5">
+                        <span data-today-unique-staff-count
+                              x-text="filteredUniqueStaffCount"
+                              class="text-base font-mono font-bold text-ink">{{ $todayUniqueTotal }}</span>
+                        <span class="text-xs font-semibold text-ink-muted">{{ __('dashboard.today_staff_unit') }}</span>
+                        <span x-show="isFiltered"
+                              x-cloak
+                              x-text="'(' + i18n.ofTotal.replace(':total', totalUniqueStaff) + ')'"
+                              class="text-2xs text-ink-muted"></span>
                     </div>
                 </div>
             </div>
         </x-ui.modal>
+
+        <script>
+            document.addEventListener('alpine:init', () => {
+                Alpine.data('todaySchedulesModalFilter', (config) => ({
+                    selectedShiftKeys: [],
+                    schedules: Array.isArray(config.schedules) ? config.schedules : [],
+                    totalUniqueStaff: Number(config.totalUniqueStaff || 0),
+                    i18n: config.i18n || { selectedUnit: '', ofTotal: '' },
+
+                    get isFiltered() {
+                        return this.selectedShiftKeys.length > 0;
+                    },
+
+                    isShiftSelected(key) {
+                        return this.selectedShiftKeys.includes(key);
+                    },
+
+                    toggleShift(key) {
+                        if (this.selectedShiftKeys.includes(key)) {
+                            this.selectedShiftKeys = this.selectedShiftKeys.filter((k) => k !== key);
+                        } else {
+                            this.selectedShiftKeys = [...this.selectedShiftKeys, key];
+                        }
+                    },
+
+                    resetFilter() {
+                        this.selectedShiftKeys = [];
+                    },
+
+                    matchesShift(key) {
+                        if (!this.isFiltered) return true;
+                        return this.selectedShiftKeys.includes(key);
+                    },
+
+                    employeeMatches(empKeys) {
+                        if (!this.isFiltered) return true;
+                        return Array.isArray(empKeys) && empKeys.some((k) => this.selectedShiftKeys.includes(k));
+                    },
+
+                    departmentMatches(deptKeys) {
+                        if (!this.isFiltered) return true;
+                        return Array.isArray(deptKeys) && deptKeys.some((k) => this.selectedShiftKeys.includes(k));
+                    },
+
+                    get filteredUniqueStaffCount() {
+                        if (!this.isFiltered) return this.totalUniqueStaff;
+                        const uniqueEmployees = new Set();
+                        for (const entry of this.schedules) {
+                            if (this.selectedShiftKeys.includes(entry.shift_filter_key) && entry.employee_id !== null && entry.employee_id !== undefined) {
+                                uniqueEmployees.add(entry.employee_id);
+                            }
+                        }
+                        return uniqueEmployees.size;
+                    },
+                }));
+            });
+        </script>
+        @if (! empty(session('triggered_broadcasts')))
+            <script>
+                document.addEventListener('alpine:initialized', () => {
+                    window.Alpine?.store('pwa')?.openBroadcastQueue({{ Js::from(session('triggered_broadcasts')) }}, { fromFlash: true });
+                });
+            </script>
+        @endif
     </div>
 </x-app-layout>

@@ -20,4 +20,13 @@ return [
     'eo_balance_label'          => 'Saldo Extra Off (EO)',
     'days_short'                => 'Hari',
     'badge_started_yesterday'   => 'Mulai Kemarin',
+    'today_shift_filter_label'  => 'Filter Shift Hari Ini',
+    'today_shift_filter_reset'  => 'Semua Shift',
+    'today_shift_selected_unit' => 'shift dipilih',
+    'today_total_staff_label'   => 'Total Staf Masuk Hari Ini',
+    'today_filtered_staff_label' => 'Staf pada Shift Terpilih',
+    'today_staff_unit'          => 'Staf',
+    'today_of_total_staff'      => 'dari :total total staf',
+    'custom_shift_code'         => 'KUSTOM',
+    'custom_shift_name'         => 'Jadwal Kustom',
 ];

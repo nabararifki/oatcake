@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Services\AuditTrailService;
 use App\Services\WebPushService;
+use App\Support\WebPushNotificationRegistry;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -1226,7 +1227,8 @@ class RosterController extends Controller
                             'company_id' => $company->id,
                             'month' => $month,
                             'year' => $year,
-                        ]
+                        ],
+                        WebPushNotificationRegistry::MODULE_ROSTER_SCHEDULE
                     );
                 }
             } catch (Throwable $e) {

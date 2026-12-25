@@ -3,6 +3,7 @@
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AttendanceVerificationController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\BroadcastMessageController;
 use App\Http\Controllers\CompanyBackupController;
 use App\Http\Controllers\CompanySettingsController;
 use App\Http\Controllers\DashboardController;
@@ -36,6 +37,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/pwa/offline-snapshot', [PwaController::class, 'offlineSnapshot'])->name('pwa.snapshot');
 
     Route::get('/notifications', [PushSubscriptionController::class, 'index'])->name('notifications.index');
+    Route::get('/notifications/preferences', [PushSubscriptionController::class, 'preferences'])->name('notifications.preferences.index');
+    Route::put('/notifications/preferences', [PushSubscriptionController::class, 'updatePreferences'])->name('notifications.preferences.update');
+    Route::patch('/notifications/preferences', [PushSubscriptionController::class, 'updatePreferences']);
+    Route::get('/notifications/broadcasts/recipients', [BroadcastMessageController::class, 'searchRecipients'])->name('notifications.broadcasts.recipients');
+    Route::post('/notifications/broadcasts', [BroadcastMessageController::class, 'store'])->name('notifications.broadcasts.store');
+    Route::get('/notifications/broadcasts/{broadcastMessage}', [BroadcastMessageController::class, 'show'])->name('notifications.broadcasts.show');
     Route::post('/notifications/push-subscriptions', [PushSubscriptionController::class, 'store'])->name('notifications.subscriptions.store');
     Route::delete('/notifications/push-subscriptions', [PushSubscriptionController::class, 'destroy'])->name('notifications.subscriptions.destroy');
     Route::post('/notifications/test-push', [PushSubscriptionController::class, 'testPush'])->name('notifications.testPush');

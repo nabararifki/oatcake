@@ -9,6 +9,7 @@ use App\Models\Department;
 use App\Services\AuditTrailService;
 use App\Services\DpCommitService;
 use App\Services\WebPushService;
+use App\Support\WebPushNotificationRegistry;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -332,7 +333,8 @@ class AttendanceVerificationController extends Controller
                     'attendance_id' => $attendance->id,
                     'attendance_uuid' => $attendance->uuid,
                     'verification_status' => $attendance->status,
-                ]
+                ],
+                WebPushNotificationRegistry::MODULE_PERSONAL_ATTENDANCE
             );
         } catch (Throwable $e) {
             Log::warning('Failed to dispatch attendance verification notification: '.$e->getMessage());

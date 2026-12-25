@@ -155,6 +155,56 @@ class User extends Authenticatable
     }
 
     /**
+     * Get the per-module Web Push notification preferences for this user.
+     */
+    public function notificationPreference(): HasOne
+    {
+        return $this->hasOne(UserNotificationPreference::class);
+    }
+
+    /**
+     * Determine whether Web Push delivery is enabled for the given registry module.
+     * Missing preference rows or unset keys fall back cleanly to registry defaults.
+     */
+    public function allowsWebPush(string $moduleKey): bool
+    {
+        if (\App\Support\WebPushNotificationRegistry::isAlwaysOn($moduleKey)) {
+            return true;
+        }
+
+        $preference = $this->relationLoaded('notificationPreference')
+            ? $this->getRelation('notificationPreference')
+            : $this->notificationPreference()->first();
+
+        if ($preference instanceof UserNotificationPreference) {
+            return $preference->allowsWebPush($moduleKey);
+        }
+
+        return \App\Support\WebPushNotificationRegistry::defaultEnabledFor($moduleKey);
+    }
+
+    /**
+     * Resolve effective attendance reminder settings without requiring a backfill row.
+     *
+     * @return array{
+     *     clock_in_reminder_enabled: bool,
+     *     clock_in_reminder_offset_minutes: int,
+     *     clock_out_reminder_enabled: bool,
+     *     clock_out_reminder_offset_minutes: int
+     * }
+     */
+    public function getAttendanceReminderSettings(): array
+    {
+        $preference = $this->relationLoaded('notificationPreference')
+            ? $this->getRelation('notificationPreference')
+            : $this->notificationPreference()->first();
+
+        return UserNotificationPreference::resolveReminderSettings(
+            $preference instanceof UserNotificationPreference ? $preference : null
+        );
+    }
+
+    /**
      * Resolve the public URL for the user's profile avatar.
      */
     public function getAvatarSrcAttribute(): ?string

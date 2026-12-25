@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Jobs\SendWebPushNotificationJob;
+use App\Support\WebPushNotificationRegistry;
 use App\Models\Employee;
 use App\Models\LeaveRequest;
 use App\Models\LeaveRequestApproval;
@@ -591,7 +592,8 @@ class LeaveApprovalService
                         'end' => $endStr,
                     ]),
                     $actionUrl,
-                    $meta
+                    $meta,
+                    WebPushNotificationRegistry::MODULE_TEAM_APPROVALS
                 );
             }
 
@@ -606,7 +608,8 @@ class LeaveApprovalService
                         'end' => $endStr,
                     ]),
                     $actionUrl,
-                    $meta
+                    $meta,
+                    WebPushNotificationRegistry::MODULE_PERSONAL_LEAVE
                 );
             }
         } catch (Throwable $e) {
@@ -651,7 +654,8 @@ class LeaveApprovalService
                     'leave_request_id' => $leaveRequest->id,
                     'leave_request_uuid' => $leaveRequest->uuid,
                     'tier' => 2,
-                ]
+                ],
+                WebPushNotificationRegistry::MODULE_PERSONAL_LEAVE
             );
         } catch (Throwable $e) {
             Log::warning('Failed to dispatch Tier 2 leave approval notification: '.$e->getMessage());
@@ -693,7 +697,8 @@ class LeaveApprovalService
                 [
                     'leave_request_id' => $leaveRequest->id,
                     'leave_request_uuid' => $leaveRequest->uuid,
-                ]
+                ],
+                WebPushNotificationRegistry::MODULE_PERSONAL_LEAVE
             );
         } catch (Throwable $e) {
             Log::warning('Failed to dispatch leave rejection notification: '.$e->getMessage());

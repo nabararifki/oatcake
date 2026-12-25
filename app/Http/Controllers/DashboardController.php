@@ -24,6 +24,55 @@ class DashboardController extends Controller
         private readonly LeaveLedgerService $leaveLedgerService
     ) {}
     /**
+     * Resolve deterministic shift filter metadata for a work schedule (template or custom without shift_id).
+     *
+     * @return array{
+     *     shift_filter_key: string,
+     *     shift_id: ?int,
+     *     shift_code: string,
+     *     shift_name: string,
+     *     start_time: string,
+     *     end_time: string,
+     *     color_badge: string,
+     *     is_custom: bool
+     * }
+     */
+    protected function resolveShiftFilterMeta(WorkSchedule $ws): array
+    {
+        $effectiveStart = $ws->getEffectiveStartTime();
+        $effectiveEnd = $ws->getEffectiveEndTime();
+        $effectiveStartShort = $effectiveStart !== '' ? substr($effectiveStart, 0, 5) : '-';
+        $effectiveEndShort = $effectiveEnd !== '' ? substr($effectiveEnd, 0, 5) : '-';
+
+        if ($ws->shift_id !== null && $ws->shift !== null) {
+            $tplStart = ! empty($ws->shift->start_time) ? substr((string) $ws->shift->start_time, 0, 5) : $effectiveStartShort;
+            $tplEnd = ! empty($ws->shift->end_time) ? substr((string) $ws->shift->end_time, 0, 5) : $effectiveEndShort;
+
+            return [
+                'shift_filter_key' => 'shift:' . $ws->shift_id,
+                'shift_id' => (int) $ws->shift_id,
+                'shift_code' => (string) $ws->shift->code,
+                'shift_name' => (string) $ws->shift->name,
+                'start_time' => $tplStart,
+                'end_time' => $tplEnd,
+                'color_badge' => (string) ($ws->shift->color_badge ?: '#64748B'),
+                'is_custom' => false,
+            ];
+        }
+
+        return [
+            'shift_filter_key' => sprintf('custom:%s-%s', $effectiveStartShort, $effectiveEndShort),
+            'shift_id' => null,
+            'shift_code' => __('dashboard.custom_shift_code'),
+            'shift_name' => __('dashboard.custom_shift_name'),
+            'start_time' => $effectiveStartShort,
+            'end_time' => $effectiveEndShort,
+            'color_badge' => '#64748B',
+            'is_custom' => true,
+        ];
+    }
+
+    /**
      * Resolve today's cross-department work schedules for the active tenant company.
      * Regular users (role: user) only see 'published' schedules; Managers/Admins also see 'draft'.
      *
@@ -48,6 +97,8 @@ class DashboardController extends Controller
                 'todaySchedulesByDepartment' => collect(),
                 'todayMods' => collect(),
                 'todaySchedulesPayload' => [],
+                'todayAvailableShifts' => [],
+                'todayUniqueStaffCount' => 0,
             ];
         }
 
@@ -61,12 +112,22 @@ class DashboardController extends Controller
             'dutyTag' => fn ($q) => $q->withoutGlobalScopes(),
         ];
 
+        $activeWorkingShiftFilter = function ($query): void {
+            $query->where(function ($q): void {
+                $q->whereNotNull('shift_id')
+                    ->whereHas('shift', fn ($sq) => $sq->withoutGlobalScopes()->withTrashed()->whereRaw('UPPER(code) != ?', ['OFF']));
+            })->orWhere(function ($q): void {
+                $q->whereNull('shift_id')
+                    ->whereNotNull('custom_start_time')
+                    ->whereNotNull('custom_end_time');
+            });
+        };
+
         $todayOnlySchedules = WorkSchedule::withoutGlobalScopes()
             ->where('company_id', $scheduleCompany->id)
             ->where('schedule_date', $todayDate)
             ->where('status', '!=', 'pending_delete')
-            ->whereNotNull('shift_id')
-            ->whereHas('shift', fn ($sq) => $sq->withoutGlobalScopes()->withTrashed()->whereRaw('UPPER(code) != ?', ['OFF']))
+            ->where($activeWorkingShiftFilter)
             ->where(fn ($q) => $q->whereNull('notes')->orWhere('notes', 'not like', 'LEAVE:%'))
             ->when($user->isUser(), fn ($q) => $q->published())
             ->with($scheduleRelations)
@@ -86,8 +147,7 @@ class DashboardController extends Controller
             ->where('company_id', $scheduleCompany->id)
             ->where('schedule_date', $yesterdayDate)
             ->where('status', 'published')
-            ->whereNotNull('shift_id')
-            ->whereHas('shift', fn ($sq) => $sq->withoutGlobalScopes()->withTrashed()->whereRaw('UPPER(code) != ?', ['OFF']))
+            ->where($activeWorkingShiftFilter)
             ->where(fn ($q) => $q->whereNull('notes')->orWhere('notes', 'not like', 'LEAVE:%'))
             ->with($scheduleRelations)
             ->orderBy('id')
@@ -102,7 +162,17 @@ class DashboardController extends Controller
             ->values();
 
         // Gabungkan berurutan (tanpa key employee_id) agar shift malam kemarin + hari ini tidak saling menimpa.
-        $todaySchedules = $yesterdayOvernightSchedules->concat($todayOnlySchedules)->values();
+        $todaySchedules = $yesterdayOvernightSchedules->concat($todayOnlySchedules)
+            ->map(function (WorkSchedule $ws): WorkSchedule {
+                $meta = $this->resolveShiftFilterMeta($ws);
+                $ws->setAttribute('shift_filter_key', $meta['shift_filter_key']);
+                $ws->setAttribute('shift_display_code', $meta['shift_code']);
+                $ws->setAttribute('shift_display_name', $meta['shift_name']);
+                $ws->setAttribute('shift_display_color', $meta['color_badge']);
+
+                return $ws;
+            })
+            ->values();
 
         $todaySchedulesByDepartment = $todaySchedules->groupBy(
             fn (WorkSchedule $ws) => $ws->employee?->department?->name ?? '-'
@@ -119,7 +189,56 @@ class DashboardController extends Controller
                 || ($ws->employee?->hasTag('MOD_ELIGIBLE') ?? false);
         })->values();
 
+        $todayAvailableShiftsMap = [];
+        foreach ($todaySchedules as $ws) {
+            $meta = $this->resolveShiftFilterMeta($ws);
+            $key = $meta['shift_filter_key'];
+
+            if (! isset($todayAvailableShiftsMap[$key])) {
+                $todayAvailableShiftsMap[$key] = [
+                    'shift_filter_key' => $key,
+                    'shift_id' => $meta['shift_id'],
+                    'shift_code' => $meta['shift_code'],
+                    'shift_name' => $meta['shift_name'],
+                    'start_time' => $meta['start_time'],
+                    'end_time' => $meta['end_time'],
+                    'color_badge' => $meta['color_badge'],
+                    'is_custom' => $meta['is_custom'],
+                    'employee_ids' => [],
+                ];
+            }
+
+            if ($ws->employee_id !== null) {
+                $todayAvailableShiftsMap[$key]['employee_ids'][(int) $ws->employee_id] = true;
+            }
+        }
+
+        $todayAvailableShifts = array_values(array_map(function (array $item): array {
+            $staffCount = count($item['employee_ids']);
+            unset($item['employee_ids']);
+            $item['staff_count'] = $staffCount;
+
+            return $item;
+        }, $todayAvailableShiftsMap));
+
+        usort($todayAvailableShifts, function (array $a, array $b): int {
+            $startCmp = strcmp((string) $a['start_time'], (string) $b['start_time']);
+            if ($startCmp !== 0) {
+                return $startCmp;
+            }
+
+            $nameCmp = strcmp(mb_strtolower((string) $a['shift_name']), mb_strtolower((string) $b['shift_name']));
+            if ($nameCmp !== 0) {
+                return $nameCmp;
+            }
+
+            return strcmp((string) $a['shift_filter_key'], (string) $b['shift_filter_key']);
+        });
+
+        $todayUniqueStaffCount = $todaySchedules->pluck('employee_id')->filter()->unique()->count();
+
         $todaySchedulesPayload = $todaySchedules->map(function (WorkSchedule $ws) use ($todayDate, $todayOriginFormatted, $yesterdayDate, $yesterdayFormatted): array {
+            $meta = $this->resolveShiftFilterMeta($ws);
             $startStr = $ws->getEffectiveStartTime();
             $endStr = $ws->getEffectiveEndTime();
             $isFromYesterday = (bool) $ws->getAttribute('is_overnight_from_yesterday');
@@ -142,9 +261,11 @@ class DashboardController extends Controller
                 'department_code' => $ws->employee?->department?->code ?? '-',
                 'department_name' => $ws->employee?->department?->name ?? '-',
                 'shift_id' => $ws->shift_id,
-                'shift_code' => $ws->shift ? $ws->shift->code : 'OFF',
-                'shift_name' => $ws->shift ? $ws->shift->name : __('roster.day_off_dp'),
-                'color_badge' => $ws->shift ? $ws->shift->color_badge : '#71717A',
+                'shift_filter_key' => $meta['shift_filter_key'],
+                'is_custom_shift' => $meta['is_custom'],
+                'shift_code' => $meta['shift_code'],
+                'shift_name' => $meta['shift_name'],
+                'color_badge' => $meta['color_badge'],
                 'start_time' => $startStr !== '' ? substr($startStr, 0, 5) : '-',
                 'end_time' => $endStr !== '' ? substr($endStr, 0, 5) : '-',
                 'effective_start_time' => $startStr,
@@ -169,6 +290,8 @@ class DashboardController extends Controller
             'todaySchedulesByDepartment' => $todaySchedulesByDepartment,
             'todayMods' => $todayMods,
             'todaySchedulesPayload' => $todaySchedulesPayload,
+            'todayAvailableShifts' => $todayAvailableShifts,
+            'todayUniqueStaffCount' => $todayUniqueStaffCount,
         ];
     }
 
@@ -322,12 +445,16 @@ class DashboardController extends Controller
         $todaySchedulesByDepartment = $todayData['todaySchedulesByDepartment'];
         $todayMods = $todayData['todayMods'];
         $todaySchedulesPayload = $todayData['todaySchedulesPayload'];
+        $todayAvailableShifts = $todayData['todayAvailableShifts'];
+        $todayUniqueStaffCount = $todayData['todayUniqueStaffCount'];
 
         if ($request->wantsJson()) {
             return response()->json([
                 'date' => $todayDate,
                 'formatted_date' => $todayFormatted,
                 'total_scheduled' => $todaySchedules->count(),
+                'total_unique_staff' => $todayUniqueStaffCount,
+                'available_shifts' => $todayAvailableShifts,
                 'schedules' => $todaySchedulesPayload,
                 'mods' => array_values(array_filter($todaySchedulesPayload, fn (array $item) => $item['is_mod'])),
             ]);
@@ -361,7 +488,9 @@ class DashboardController extends Controller
             'todaySchedules',
             'todaySchedulesByDepartment',
             'todayMods',
-            'todaySchedulesPayload'
+            'todaySchedulesPayload',
+            'todayAvailableShifts',
+            'todayUniqueStaffCount'
         ));
     }
 

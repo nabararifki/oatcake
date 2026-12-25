@@ -10,10 +10,13 @@ use App\Models\Employee;
 use App\Models\PublicHoliday;
 use App\Models\User;
 use App\Models\WorkSchedule;
+use App\Models\BroadcastMessage;
 use App\Services\AttendanceGeofenceService;
 use App\Services\AttendancePhotoService;
+use App\Services\BroadcastMessageService;
 use App\Services\DpCommitService;
 use App\Services\WebPushService;
+use App\Support\WebPushNotificationRegistry;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -35,7 +38,8 @@ class AttendanceController extends Controller
         private readonly AttendanceGeofenceService $geofenceService,
         private readonly AttendancePhotoService $photoService,
         private readonly DpCommitService $dpCommitService,
-        private readonly ?WebPushService $webPushService = null
+        private readonly ?WebPushService $webPushService = null,
+        private readonly ?BroadcastMessageService $broadcastMessageService = null
     ) {}
 
     /**
@@ -442,11 +446,18 @@ class AttendanceController extends Controller
             'notes' => $validated['notes'] ?? null,
         ]);
 
+        $triggeredBroadcasts = $this->deliverTriggeredBroadcasts(
+            $request,
+            $user,
+            BroadcastMessage::TRIGGER_AFTER_CLOCK_IN
+        );
+
         return response()->json([
             'success' => true,
             'message' => __('attendance.msg_clock_in_success'),
             'distance' => $geofence['distance_meters'],
             'is_outside' => false,
+            'triggered_broadcasts' => $triggeredBroadcasts,
             'data' => [
                 'id' => $attendance->id,
                 'uuid' => $attendance->uuid,
@@ -607,12 +618,19 @@ class AttendanceController extends Controller
                         'attendance_id' => $attendance->id,
                         'attendance_uuid' => $attendance->uuid,
                         'employee_id' => $employee->id,
-                    ]
+                    ],
+                    WebPushNotificationRegistry::MODULE_TEAM_APPROVALS
                 );
             }
         } catch (Throwable $e) {
             Log::warning('Failed to dispatch outside attendance notification: '.$e->getMessage());
         }
+
+        $triggeredBroadcasts = $this->deliverTriggeredBroadcasts(
+            $request,
+            $user,
+            BroadcastMessage::TRIGGER_AFTER_CLOCK_IN
+        );
 
         return response()->json([
             'success' => true,
@@ -620,6 +638,7 @@ class AttendanceController extends Controller
             'status' => 'pending_verification',
             'distance' => $geofence['distance_meters'],
             'is_outside' => true,
+            'triggered_broadcasts' => $triggeredBroadcasts,
             'data' => [
                 'id' => $attendance->id,
                 'uuid' => $attendance->uuid,
@@ -748,11 +767,18 @@ class AttendanceController extends Controller
         $this->dpCommitService->attemptCommitFromAttendance($attendance, $user);
         $attendance->refresh();
 
+        $triggeredBroadcasts = $this->deliverTriggeredBroadcasts(
+            $request,
+            $user,
+            BroadcastMessage::TRIGGER_AFTER_CLOCK_OUT
+        );
+
         return response()->json([
             'success' => true,
             'message' => $responseMessage,
             'distance' => $geofence['distance_meters'],
             'is_outside' => $isOutsideGeofenceClockOut,
+            'triggered_broadcasts' => $triggeredBroadcasts,
             'data' => [
                 'id' => $attendance->id,
                 'uuid' => $attendance->uuid,
@@ -960,5 +986,28 @@ class AttendanceController extends Controller
         }
 
         return false;
+    }
+
+    /**
+     * Deliver same-day post-attendance broadcast messages without ever blocking the attendance response.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function deliverTriggeredBroadcasts(Request $request, User $user, string $triggerMode): array
+    {
+        try {
+            $service = $this->broadcastMessageService ?? app(BroadcastMessageService::class);
+            $triggered = $service->deliverTriggeredForUser($user, $triggerMode);
+
+            if ($triggered !== [] && ! $request->expectsJson() && $request->hasSession()) {
+                $request->session()->flash('triggered_broadcasts', $triggered);
+            }
+
+            return $triggered;
+        } catch (Throwable $e) {
+            Log::warning('Failed to deliver triggered broadcast messages: '.$e->getMessage());
+
+            return [];
+        }
     }
 }
