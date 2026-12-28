@@ -318,13 +318,13 @@ class V13Phase2Test extends TestCase
             ->assertForbidden();
     }
 
-    public function test_module_3_leave_approval_reuses_existing_off_or_libur_shift_and_only_seeds_once_when_missing(): void
+    public function test_module_3_leave_approval_uses_builtin_off_without_creating_master_shift_rows(): void
     {
         $fixture = $this->createFixture();
         $leaveRequestService = app(LeaveRequestService::class);
         $leaveApprovalService = app(LeaveApprovalService::class);
 
-        // Case A: Company has a non-OFF shift named "Back Office" (must NOT false-match) AND a "LIBUR" shift
+        // Case A: Company has a non-OFF shift named "Back Office" AND a "LIBUR" shift -> still uses built-in OFF (shift_id = null)
         Shift::withoutGlobalScopes()->create([
             'company_id' => $fixture['company']->id,
             'code' => 'BO',
@@ -343,6 +343,8 @@ class V13Phase2Test extends TestCase
             'is_active' => true,
         ]);
 
+        $shiftCountBeforeA = Shift::withoutGlobalScopes()->where('company_id', $fixture['company']->id)->count();
+
         $reqA = $leaveRequestService->submitRequest($fixture['staffEmp'], [
             'leave_type_id' => $fixture['alType']->id,
             'start_date' => '2026-12-24',
@@ -352,18 +354,21 @@ class V13Phase2Test extends TestCase
         $reqA = $leaveApprovalService->approveTier1($reqA, $fixture['managerUser']);
         $leaveApprovalService->approveTier2($reqA, $fixture['adminUser']);
 
-        // Existing LIBUR shift is reused; no extra OFF shift created
+        // Built-in OFF (shift_id = null) used; no extra OFF shift created in master shifts table
+        $this->assertSame($shiftCountBeforeA, Shift::withoutGlobalScopes()->where('company_id', $fixture['company']->id)->count());
         $this->assertSame(0, Shift::withoutGlobalScopes()->where('company_id', $fixture['company']->id)->where('code', 'OFF')->count());
         $wsA = WorkSchedule::withoutGlobalScopes()
             ->where('company_id', $fixture['company']->id)
             ->where('employee_id', $fixture['staffEmp']->id)
             ->whereDate('schedule_date', '2026-12-24')
             ->firstOrFail();
-        $this->assertSame($liburShift->id, $wsA->shift_id);
+        $this->assertNull($wsA->shift_id);
         $this->assertTrue($wsA->load('shift')->isOff());
+        $this->assertTrue($wsA->isLockedLeave());
 
-        // Case B: Remove LIBUR and test a company with NO OFF/LIBUR shift -> creates fallback OFF once, then reuses it
+        // Case B: Remove LIBUR and test a company with NO OFF/LIBUR shift -> still creates zero fallback OFF shift rows
         $liburShift->forceDelete();
+        $shiftCountBeforeB = Shift::withoutGlobalScopes()->where('company_id', $fixture['company']->id)->count();
 
         $reqB1 = $leaveRequestService->submitRequest($fixture['staffEmp'], [
             'leave_type_id' => $fixture['alType']->id,
@@ -374,11 +379,8 @@ class V13Phase2Test extends TestCase
         $reqB1 = $leaveApprovalService->approveTier1($reqB1, $fixture['managerUser']);
         $leaveApprovalService->approveTier2($reqB1, $fixture['adminUser']);
 
-        $fallbackOff = Shift::withoutGlobalScopes()
-            ->where('company_id', $fixture['company']->id)
-            ->where('code', 'OFF')
-            ->first();
-        $this->assertNotNull($fallbackOff);
+        $this->assertSame(0, Shift::withoutGlobalScopes()->where('company_id', $fixture['company']->id)->where('code', 'OFF')->count());
+        $this->assertSame($shiftCountBeforeB, Shift::withoutGlobalScopes()->where('company_id', $fixture['company']->id)->count());
 
         $reqB2 = $leaveRequestService->submitRequest($fixture['staffEmp'], [
             'leave_type_id' => $fixture['alType']->id,
@@ -389,12 +391,15 @@ class V13Phase2Test extends TestCase
         $reqB2 = $leaveApprovalService->approveTier1($reqB2, $fixture['managerUser']);
         $leaveApprovalService->approveTier2($reqB2, $fixture['adminUser']);
 
-        $this->assertSame(1, Shift::withoutGlobalScopes()->where('company_id', $fixture['company']->id)->where('code', 'OFF')->count());
+        $this->assertSame(0, Shift::withoutGlobalScopes()->where('company_id', $fixture['company']->id)->where('code', 'OFF')->count());
+        $this->assertSame($shiftCountBeforeB, Shift::withoutGlobalScopes()->where('company_id', $fixture['company']->id)->count());
         $wsB2 = WorkSchedule::withoutGlobalScopes()
             ->where('company_id', $fixture['company']->id)
             ->where('employee_id', $fixture['staffEmp']->id)
             ->whereDate('schedule_date', '2026-12-28')
             ->firstOrFail();
-        $this->assertSame($fallbackOff->id, $wsB2->shift_id);
+        $this->assertNull($wsB2->shift_id);
+        $this->assertTrue($wsB2->isOff());
+        $this->assertTrue($wsB2->isLockedLeave());
     }
 }

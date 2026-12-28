@@ -14,6 +14,7 @@ import { registerMobileDrawerSwipe } from './mobile-drawer';
 import { registerPwaManager } from './pwa';
 import { registerImageCropper } from './image-cropper';
 import { initIdleTimeoutMonitor } from './idle-timeout';
+import { registerQrComponents } from './qr';
 
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -29,6 +30,7 @@ registerRosterMatrix(Alpine);
 registerMobileDrawerSwipe(Alpine);
 registerPwaManager(Alpine);
 registerImageCropper(Alpine);
+registerQrComponents(Alpine);
 
 const resolveThemeDark = (mode) =>
     mode === 'dark' || (mode !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);

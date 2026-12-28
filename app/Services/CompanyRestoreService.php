@@ -27,7 +27,7 @@ class CompanyRestoreService
      * @var array<string, list<string>>
      */
     private const BOOLEAN_COLUMNS = [
-        'companies' => ['is_active', 'auto_assign_shift_on_clock_in'],
+        'companies' => ['is_active', 'auto_assign_shift_on_clock_in', 'qr_enabled', 'qr_allow_user_custom'],
         'leave_types' => ['is_paid', 'requires_quota', 'requires_attachment', 'is_active'],
         'departments' => ['is_operational', 'is_executive_oversight', 'is_24_hours'],
         'shifts' => ['cross_day', 'is_active', 'is_auto_assignable'],
@@ -42,7 +42,8 @@ class CompanyRestoreService
      * @var array<string, list<string>>
      */
     private const JSON_COLUMNS = [
-        'leave_requests' => ['smart_metrics'],
+        'companies' => ['qr_template_fields'],
+        'leave_requests' => ['smart_metrics', 'roster_snapshot'],
         'user_notifications' => ['meta'],
         'audit_logs' => ['old_values', 'new_values', 'metadata'],
     ];
@@ -377,6 +378,33 @@ class CompanyRestoreService
             });
         }
 
+        // Remap tag_id references inside companies.qr_template_fields using the newly restored tags ID map
+        if (array_key_exists('qr_template_fields', $companyRow) && $companyRow['qr_template_fields'] !== null) {
+            $qrFields = is_array($companyRow['qr_template_fields'])
+                ? $companyRow['qr_template_fields']
+                : json_decode((string) $companyRow['qr_template_fields'], true);
+
+            if (is_array($qrFields)) {
+                $remappedQrFields = [];
+                foreach ($qrFields as $field) {
+                    if (! is_array($field)) {
+                        continue;
+                    }
+                    if (($field['type'] ?? null) === 'tag') {
+                        $oldTagId = $field['tag_id'] ?? null;
+                        $field['tag_id'] = $this->mapOptional($idMap, 'tags', $oldTagId);
+                    }
+                    $remappedQrFields[] = $field;
+                }
+
+                DB::table('companies')
+                    ->where('id', $newCompanyId)
+                    ->update([
+                        'qr_template_fields' => json_encode($remappedQrFields, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    ]);
+            }
+        }
+
         // 4. Users (match by email; preserve super_admin accounts untouched, block cross-tenant collision)
         $counts['users'] = $this->streamJsonl($dbDir.'/users.jsonl', function (array $row) use (&$idMap, $newCompanyId): void {
             $oldId = isset($row['id']) ? (int) $row['id'] : null;
@@ -627,6 +655,35 @@ class CompanyRestoreService
 
                 if (array_key_exists('attachment_path', $data)) {
                     $data['attachment_path'] = $this->rewriteCompanyPath($data['attachment_path'], $oldCompanyId, $newCompanyId);
+                }
+
+                if (array_key_exists('roster_snapshot', $row) && $row['roster_snapshot'] !== null) {
+                    $snapshot = is_array($row['roster_snapshot'])
+                        ? $row['roster_snapshot']
+                        : json_decode((string) $row['roster_snapshot'], true);
+
+                    if (is_array($snapshot)) {
+                        foreach ($snapshot as $dateKey => $daySnap) {
+                            if (! is_array($daySnap) || ! isset($daySnap['schedules']) || ! is_array($daySnap['schedules'])) {
+                                continue;
+                            }
+                            foreach ($daySnap['schedules'] as $idx => $seg) {
+                                if (! is_array($seg)) {
+                                    continue;
+                                }
+                                if (array_key_exists('shift_id', $seg)) {
+                                    $snapshot[$dateKey]['schedules'][$idx]['shift_id'] = $this->mapOptional($idMap, 'shifts', $seg['shift_id']);
+                                }
+                                if (array_key_exists('duty_tag_id', $seg)) {
+                                    $snapshot[$dateKey]['schedules'][$idx]['duty_tag_id'] = $this->mapOptional($idMap, 'tags', $seg['duty_tag_id']);
+                                }
+                                if (array_key_exists('created_by', $seg)) {
+                                    $snapshot[$dateKey]['schedules'][$idx]['created_by'] = $this->mapOptional($idMap, 'users', $seg['created_by']);
+                                }
+                            }
+                        }
+                        $data['roster_snapshot'] = json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    }
                 }
 
                 $newId = (int) DB::table('leave_requests')->insertGetId($data);

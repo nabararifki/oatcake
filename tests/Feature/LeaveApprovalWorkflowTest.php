@@ -486,16 +486,25 @@ class LeaveApprovalWorkflowTest extends TestCase
             'reason' => 'Cuti terjadwal sinkronisasi roster',
         ]);
 
+        $shiftCountBefore = Shift::withoutGlobalScopes()
+            ->where('company_id', $this->company->id)
+            ->count();
+
         // Approve Tier 1 & Tier 2
         $this->approvalService->approveTier1($leaveRequest, $this->foManagerUser, 'OK Tier 1');
         $this->approvalService->approveTier2($leaveRequest->fresh(), $this->adminUser, 'OK Tier 2');
 
-        $offShift = Shift::withoutGlobalScopes()
-            ->where('company_id', $this->company->id)
-            ->where('code', 'OFF')
-            ->firstOrFail();
+        // Leave approval MUST use built-in OFF (shift_id = null) and NEVER create new master Shift rows
+        $this->assertSame(
+            $shiftCountBefore,
+            Shift::withoutGlobalScopes()->where('company_id', $this->company->id)->count()
+        );
+        $this->assertSame(
+            0,
+            Shift::withoutGlobalScopes()->where('company_id', $this->company->id)->where('code', 'OFF')->count()
+        );
 
-        // Verify both dates in work_schedules are now synced to OFF shift with structured LEAVE:AL:{id}|... notes
+        // Verify both dates in work_schedules are now synced to built-in OFF (shift_id = null) with structured LEAVE:AL:{id}|... notes
         $lockedSchedules = [];
         foreach (['2026-12-14', '2026-12-15'] as $dateStr) {
             $schedule = WorkSchedule::withoutGlobalScopes()
@@ -504,12 +513,14 @@ class LeaveApprovalWorkflowTest extends TestCase
                 ->whereDate('schedule_date', $dateStr)
                 ->firstOrFail();
 
-            $this->assertSame($offShift->id, $schedule->shift_id);
+            $this->assertNull($schedule->shift_id);
+            $this->assertTrue($schedule->isOff());
             $this->assertTrue($schedule->isLockedLeave());
             $this->assertStringStartsWith("LEAVE:AL:{$leaveRequest->id}|", (string) $schedule->notes);
             $this->assertStringContainsString('Cuti terjadwal sinkronisasi roster', (string) $schedule->notes);
 
             $payload = $schedule->toMatrixPayload();
+            $this->assertSame('OFF', $payload['shift_code']);
             $this->assertTrue($payload['is_leave_locked']);
             $this->assertSame('OFF • AL', $payload['leave_label']);
             $this->assertStringContainsString('Cuti terjadwal sinkronisasi roster', (string) $payload['leave_remarks']);

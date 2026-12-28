@@ -27,18 +27,19 @@
                     @endif
                 </button>
 
-                @if ($user->isSupervisorOrManager())
-                    <a href="{{ route('staff.create') }}"
-                       class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold text-accent-fg shadow-xs transition-opacity hover:opacity-90"
-                       style="background-color: var(--primary-accent);">
-                        {{ __('common.add_team_member') }}
-                    </a>
-                @elseif ($user->isAdmin() || $user->isSuperUser())
-                    <a href="{{ route('staff.create') }}"
-                       class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold text-accent-fg shadow-xs transition-opacity hover:opacity-90"
-                       style="background-color: var(--primary-accent);">
-                        {{ __('common.onboard_new_staff') }}
-                    </a>
+                @if ($company?->qr_enabled ?? ($activeCompany?->qr_enabled ?? false))
+                    <button type="button"
+                            id="btn-open-dashboard-qr"
+                            @click="$dispatch('open-dashboard-qr')"
+                            class="inline-flex items-center justify-center gap-2 min-w-[6.5rem] rounded-xl bg-brand hover:opacity-95 px-5 py-2 text-xs font-semibold text-[var(--color-brand-fg,#ffffff)] shadow-sm transition-all cursor-pointer">
+                        <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="3" width="7" height="7" rx="1" />
+                            <rect x="14" y="3" width="7" height="7" rx="1" />
+                            <rect x="3" y="14" width="7" height="7" rx="1" />
+                            <path d="M14 14h3v3h-3zM20 14v.01M20 20h.01M14 20h3" />
+                        </svg>
+                        <span>{{ __('dashboard.btn_qr') }}</span>
+                    </button>
                 @endif
             </div>
         </div>
@@ -2131,7 +2132,7 @@
                             </p>
                         </div>
 
-                        <!-- Saldo DP (Day of Payment / Hak Libur Pengganti) -->
+                        <!-- Saldo DP (Day Off Payment / Hak Libur Pengganti) -->
                         <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
                             <div class="flex items-center justify-between">
                                 <div class="text-xs font-medium text-ink-muted uppercase">{{ __('common.dp_balance_est') }}</div>
@@ -2536,6 +2537,120 @@
                 </div>
             </div>
         </x-ui.modal>
+
+        @if ($company?->qr_enabled ?? ($activeCompany?->qr_enabled ?? false))
+            <div x-data="dashboardQrModal({
+                     showUrl: @js(route('dashboard.qr.show')),
+                     customUrl: @js(route('dashboard.qr.custom.update')),
+                     i18n: {
+                         loadFailed: @js(__('dashboard.qr_err_load_failed')),
+                         saveFailed: @js(__('dashboard.qr_err_save_failed')),
+                         renderFailed: @js(__('dashboard.qr_err_render_failed'))
+                     }
+                 })"
+                 @open-dashboard-qr.window="openAndLoad()">
+                <x-ui.modal name="dashboard-qr-modal" :title="__('dashboard.modal_qr_title')" maxWidth="md">
+                    <div class="space-y-4">
+                        <template x-if="loading">
+                            <div class="py-10 text-center text-xs text-ink-muted">
+                                {{ __('dashboard.qr_loading') }}
+                            </div>
+                        </template>
+
+                        <template x-if="!loading && error">
+                            <div role="alert"
+                                 class="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs font-medium text-red-700 dark:text-red-300"
+                                 x-text="error"></div>
+                        </template>
+
+                        <template x-if="!loading && !error">
+                            <div class="space-y-4">
+                                <!-- Badge sumber QR -->
+                                <div class="flex justify-center">
+                                    <span :class="isCustom ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30' : 'bg-surface-muted text-ink-muted border-line'"
+                                          class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-2xs font-semibold"
+                                          x-text="isCustom ? @js(__('dashboard.qr_badge_custom')) : @js(__('dashboard.qr_badge_default'))"></span>
+                                </div>
+
+                                <!-- Kondisi Terkonfigurasi: Gambar QR -> Teks String -> Tombol Unduh -->
+                                <template x-if="isConfigured && qrDataUrl">
+                                    <div class="flex flex-col items-center gap-3 text-center">
+                                        <img id="dashboard-qr-image"
+                                             :src="qrDataUrl"
+                                             alt="{{ __('dashboard.modal_qr_title') }}"
+                                             class="w-60 h-60 rounded-xl border border-line object-contain shadow-sm" />
+
+                                        <div id="dashboard-qr-payload-text"
+                                             class="w-full rounded-xl border border-line bg-surface-muted/60 px-3 py-2 text-xs font-mono text-ink whitespace-pre-wrap break-all select-all"
+                                             x-text="resolvedPayload"></div>
+
+                                        <button type="button"
+                                                id="btn-download-dashboard-qr"
+                                                @click="downloadQr()"
+                                                class="inline-flex items-center justify-center gap-2 rounded-xl bg-brand text-[var(--color-brand-fg,#ffffff)] px-4 py-2 text-xs font-semibold shadow-sm hover:opacity-95 transition cursor-pointer">
+                                            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                                            </svg>
+                                            <span>{{ __('dashboard.qr_btn_download') }}</span>
+                                        </button>
+                                    </div>
+                                </template>
+
+                                <!-- Kondisi Tidak Diset / Kosong -->
+                                <template x-if="!isConfigured">
+                                    <div id="dashboard-qr-not-configured"
+                                         class="rounded-2xl border border-dashed border-line-strong bg-surface-muted/40 p-6 text-center space-y-1.5">
+                                        <p class="text-sm font-bold text-ink">{{ __('dashboard.qr_not_configured') }}</p>
+                                        <p class="text-2xs text-ink-muted">{{ __('dashboard.qr_not_configured_hint') }}</p>
+                                    </div>
+                                </template>
+
+                                <!-- Input Custom QR (Jika diizinkan oleh perusahaan) -->
+                                <template x-if="allowUserCustom">
+                                    <form @submit.prevent="saveCustomQr()" class="pt-4 border-t border-line space-y-2.5">
+                                        <label for="dashboard-custom-qr-input" class="block text-xs font-semibold text-ink">
+                                            {{ __('dashboard.qr_custom_label') }}
+                                        </label>
+                                        <input id="dashboard-custom-qr-input"
+                                               type="text"
+                                               maxlength="255"
+                                               x-model="customInput"
+                                               :placeholder="defaultPayload"
+                                               class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs font-mono text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-brand" />
+                                        <p class="text-2xs text-ink-muted">{{ __('dashboard.qr_custom_hint') }}</p>
+
+                                        <template x-if="feedback">
+                                            <div role="alert"
+                                                 :class="feedbackSuccess ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'"
+                                                 class="text-2xs font-medium"
+                                                 x-text="feedback"></div>
+                                        </template>
+
+                                        <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+                                            <template x-if="isCustom">
+                                                <button type="button"
+                                                        id="btn-reset-dashboard-qr"
+                                                        @click="resetCustomQr()"
+                                                        :disabled="saving"
+                                                        class="rounded-xl border border-line bg-surface hover:bg-surface-muted px-3.5 py-2 text-xs font-semibold text-ink disabled:opacity-50 transition cursor-pointer">
+                                                    {{ __('dashboard.qr_custom_btn_reset') }}
+                                                </button>
+                                            </template>
+                                            <button type="submit"
+                                                    id="btn-save-dashboard-qr"
+                                                    :disabled="saving"
+                                                    class="rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-95 disabled:opacity-60 transition cursor-pointer">
+                                                {{ __('dashboard.qr_custom_btn_save') }}
+                                            </button>
+                                        </div>
+                                    </form>
+                                </template>
+                            </div>
+                        </template>
+                    </div>
+                </x-ui.modal>
+            </div>
+        @endif
 
         <script>
             document.addEventListener('alpine:init', () => {

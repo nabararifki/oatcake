@@ -243,7 +243,7 @@ export function registerRosterMatrix(Alpine) {
             if (!code) return null;
             const clean = String(code).trim();
             if (clean === 'OFF') {
-                return { id: null, code: 'OFF', name: 'Day Off (DP)', color_badge: '#71717A', duration_hours: 0, cross_day: false };
+                return { id: null, code: 'OFF', name: this.i18n?.dayOffLabel || 'Day Off', color_badge: '#71717A', duration_hours: 0, cross_day: false };
             }
             return this.shifts.find((s) => s.code === clean) || null;
         },

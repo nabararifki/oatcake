@@ -20,6 +20,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'locale',
             'sidebar',
         ]);
+        $middleware->trimStrings(except: [
+            'qr_template_fields.*.value',
+            'qr_template_fields.*.default_value',
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

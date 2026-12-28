@@ -34,7 +34,8 @@
                     published: '{{ __('roster.status_published') }}',
                     discarded: '{{ __('roster.discard_success') }}',
                     splitSuccess: '{{ __('roster.split_success') }}',
-                    defaultNewShiftName: '{{ __('roster.default_new_shift_name') }}'
+                    defaultNewShiftName: '{{ __('roster.default_new_shift_name') }}',
+                    dayOffLabel: '{{ __('roster.day_off_label') }}'
                 },
                 assignUrl: '{{ route('roster.assign') }}',
                 splitUrlTemplate: '{{ route('roster.split', '__ID__') }}',
@@ -167,7 +168,7 @@
                                     </div>
                                 </template>
 
-                                <!-- Tombol OFF / DP (Day of Payment) Dual-Mode (Drag & Click-to-Assign) -->
+                                <!-- Tombol OFF (Hari Libur) Dual-Mode (Drag & Click-to-Assign) -->
                                 <div class="relative group shrink-0"
                                      draggable="true"
                                      data-shift-id=""
@@ -191,7 +192,6 @@
                                             :class="isPaintShiftActive('OFF') ? 'ring-2 ring-offset-2 ring-offset-surface ring-accent scale-105 shadow-md opacity-100' : 'opacity-90 hover:opacity-100'"
                                             class="cursor-pointer active:cursor-grabbing px-2 py-1 rounded-md bg-zinc-600 hover:bg-zinc-700 text-white text-[11px] font-bold shadow-2xs transition-all flex items-center gap-1 shrink-0 touch-none">
                                         <span class="pointer-events-none">OFF</span>
-                                        <span class="pointer-events-none text-[9px] font-mono opacity-80 hidden lg:inline">DP</span>
                                     </button>
 
                                     <div role="tooltip"
@@ -447,8 +447,6 @@
                                                     <path d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
                                                 </svg>
                                             </span>
-                                        @elseif ($d['is_weekend'])
-                                            <span class="text-[8px] font-mono tracking-tight font-semibold opacity-75">{{ __('common.dp_badge') }}</span>
                                         @endif
                                         <span class="px-1 py-0.5 rounded bg-surface text-[9px] font-mono font-bold text-accent ring-1 ring-inset ring-accent/40" x-show="expandedDate === '{{ $d['date'] }}'">24h</span>
                                     </div>
@@ -903,9 +901,9 @@
                                                             <template x-if="!sched.is_leave_locked">
                                                                 <div class="flex items-center justify-between w-full">
                                                                     <span x-text="sched.is_off ? '{{ __('roster.day_off_short') }}' : formatTimeShort(sched.effective_start_time)"></span>
-                                                                    <span class="inline-flex items-center gap-0.5">
-                                                                        <span x-text="sched.is_off ? '{{ __('common.dp_badge') }}' : (expandedDate === d.date && isCrossDaySchedule(sched) ? '24:00' : formatTimeShort(sched.effective_end_time))"></span>
-                                                                        <svg x-show="!sched.is_off && expandedDate === d.date && isCrossDaySchedule(sched)" class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                    <span x-show="!sched.is_off" class="inline-flex items-center gap-0.5">
+                                                                        <span x-text="expandedDate === d.date && isCrossDaySchedule(sched) ? '24:00' : formatTimeShort(sched.effective_end_time)"></span>
+                                                                        <svg x-show="expandedDate === d.date && isCrossDaySchedule(sched)" class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                                                             <path d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
                                                                         </svg>
                                                                     </span>

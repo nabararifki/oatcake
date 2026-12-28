@@ -34,6 +34,9 @@ Route::get('/dashboard', [DashboardController::class, 'index'])
     ->name('dashboard');
 
 Route::middleware('auth')->group(function () {
+    Route::get('/dashboard/qr', [DashboardController::class, 'showQr'])->name('dashboard.qr.show');
+    Route::put('/dashboard/qr/custom', [DashboardController::class, 'updateCustomQr'])->name('dashboard.qr.custom.update');
+    Route::patch('/dashboard/qr/custom', [DashboardController::class, 'updateCustomQr']);
     Route::get('/pwa/offline-snapshot', [PwaController::class, 'offlineSnapshot'])->name('pwa.snapshot');
 
     Route::get('/notifications', [PushSubscriptionController::class, 'index'])->name('notifications.index');
@@ -112,6 +115,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/settings/company', [CompanySettingsController::class, 'edit'])->name('settings.company');
     Route::put('/settings/company', [CompanySettingsController::class, 'update'])->name('settings.company.update');
+    Route::put('/settings/company/qr', [CompanySettingsController::class, 'updateQr'])->name('settings.company.qr.update');
 
     Route::prefix('/settings/company/backups')->name('settings.company.backups.')->group(function () {
         Route::get('/', [CompanyBackupController::class, 'index'])->name('index');

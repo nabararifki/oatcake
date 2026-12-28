@@ -460,7 +460,7 @@ class WorkSchedule extends Model
                 : (string) $this->schedule_date,
             'shift_id' => $this->shift_id,
             'shift_code' => $leaveMeta !== null ? 'OFF' : ($shift ? $shift->code : ($isOff ? 'OFF' : __('dashboard.custom_shift_code'))),
-            'shift_name' => $leaveMeta !== null ? $leaveMeta['remarks'] : ($shift ? $shift->name : ($isOff ? 'Day Off (DP)' : __('dashboard.custom_shift_name'))),
+            'shift_name' => $leaveMeta !== null ? $leaveMeta['remarks'] : ($shift ? $shift->name : ($isOff ? __('roster.day_off_label') : __('dashboard.custom_shift_name'))),
             'color_badge' => $leaveMeta !== null ? '#52525B' : ($shift ? $shift->color_badge : ($isOff ? '#71717A' : '#64748B')),
             'effective_start_time' => $startStr,
             'effective_end_time' => $endStr,

@@ -32,7 +32,7 @@ class LeaveType extends Model
         ],
         'DP' => [
             'code' => 'DP',
-            'name' => 'Day of Payment (DP)',
+            'name' => 'Day Off Payment (DP)',
             'is_paid' => true,
             'requires_quota' => true,
             'requires_attachment' => false,

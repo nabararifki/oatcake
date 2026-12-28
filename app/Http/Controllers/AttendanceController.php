@@ -11,12 +11,14 @@ use App\Models\PublicHoliday;
 use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Models\BroadcastMessage;
+use App\Services\AttendanceExportService;
 use App\Services\AttendanceGeofenceService;
 use App\Services\AttendancePhotoService;
 use App\Services\BroadcastMessageService;
 use App\Services\DpCommitService;
 use App\Services\WebPushService;
 use App\Support\WebPushNotificationRegistry;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -29,6 +31,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -39,7 +42,8 @@ class AttendanceController extends Controller
         private readonly AttendancePhotoService $photoService,
         private readonly DpCommitService $dpCommitService,
         private readonly ?WebPushService $webPushService = null,
-        private readonly ?BroadcastMessageService $broadcastMessageService = null
+        private readonly ?BroadcastMessageService $broadcastMessageService = null,
+        private readonly ?AttendanceExportService $exportService = null
     ) {}
 
     /**
@@ -116,87 +120,103 @@ class AttendanceController extends Controller
     }
 
     /**
-     * Stream filtered attendance records as a payroll-ready CSV with O(1) memory usage.
+     * Export filtered attendance records as CSV (streamed, formula-safe, UTF-8 BOM) or A4 Landscape PDF,
+     * optionally merging weekly Day Off and approved Leave rows in chronological daily order.
      */
-    public function export(Request $request): StreamedResponse
+    public function export(Request $request): StreamedResponse|Response
     {
         $user = $request->user();
         abort_unless($user !== null, 403);
 
-        $employee = $user->employee?->load(['department', 'company', 'tags']);
-        $company = $this->resolveAttendanceCompany($user, $employee);
-        $timezone = $company?->timezone ?: 'Asia/Jakarta';
+        $validated = $request->validate([
+            'format' => ['nullable', 'string', 'in:csv,pdf'],
+            'include_day_off' => ['nullable', 'boolean'],
+            'include_leave' => ['nullable', 'boolean'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d'],
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date' => ['nullable', 'date_format:Y-m-d'],
+            'department_id' => ['nullable', 'integer'],
+            'status' => ['nullable', 'string', 'in:all,on_time,late,early_leave,pending_verification,rejected'],
+            'search' => ['nullable', 'string', 'max:120'],
+        ]);
 
-        $query = $this->buildScopedAttendanceQuery($request, $user, $employee, $company, false)
-            ->orderByDesc('clock_in_at')
-            ->orderByDesc('id');
+        $format = (string) ($validated['format'] ?? 'csv');
+        $includeDayOff = $request->boolean('include_day_off');
+        $includeLeave = $request->boolean('include_leave');
 
-        $filename = 'attendance-' . Carbon::now($timezone)->format('Y-m-d_His') . '.csv';
+        $exportService = $this->exportService ?? app(AttendanceExportService::class);
+        $dataset = $exportService->buildExportDataset($user, $validated, $includeDayOff, $includeLeave);
 
-        return new StreamedResponse(function () use ($query, $timezone): void {
+        $dateSuffix = ($dataset['date_from'] !== null && $dataset['date_to'] !== null)
+            ? str_replace('-', '', $dataset['date_from']).'-'.str_replace('-', '', $dataset['date_to'])
+            : $dataset['printed_at']->format('Ymd-His');
+        $filename = "attendance-report-{$dateSuffix}.{$format}";
+
+        if ($format === 'pdf') {
+            $rowCount = count($dataset['rows']);
+            if ($rowCount > AttendanceExportService::MAX_PDF_ROWS) {
+                throw ValidationException::withMessages([
+                    'format' => [__('attendance.err_export_pdf_row_limit', [
+                        'count' => $rowCount,
+                        'max' => AttendanceExportService::MAX_PDF_ROWS,
+                    ])],
+                ]);
+            }
+
+            $pdf = Pdf::loadView('attendance.export-pdf', [
+                'company' => $dataset['company'],
+                'timezone' => $dataset['timezone'],
+                'dateFrom' => $dataset['date_from'],
+                'dateTo' => $dataset['date_to'],
+                'departmentLabel' => $dataset['department_label'],
+                'statusLabel' => $dataset['status_label'],
+                'search' => $dataset['search'],
+                'includeDayOff' => $dataset['include_day_off'],
+                'includeLeave' => $dataset['include_leave'],
+                'headers' => $dataset['headers'],
+                'rows' => $dataset['rows'],
+                'printedAt' => $dataset['printed_at'],
+            ])->setPaper('a4', 'landscape')
+                ->setOption(AttendanceExportService::PDF_OPTIONS);
+
+            return response($pdf->output(), 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+                'Cache-Control' => 'no-store, no-cache',
+            ]);
+        }
+
+        return response()->streamDownload(function () use ($dataset): void {
             $handle = fopen('php://output', 'w');
             if ($handle === false) {
                 return;
             }
 
-            // Emit UTF-8 BOM so Excel and external payroll tools render Indonesian characters properly.
+            // Emit UTF-8 BOM so Excel and external payroll tools render Indonesian characters and em-dash properly.
             fwrite($handle, "\xEF\xBB\xBF");
 
-            fputcsv($handle, [
-                __('attendance.csv_header_payroll_code'),
-                __('attendance.csv_header_full_name'),
-                __('attendance.csv_header_department'),
-                __('attendance.csv_header_attendance_date'),
-                __('attendance.csv_header_shift_code'),
-                __('attendance.csv_header_clock_in'),
-                __('attendance.csv_header_clock_out'),
-                __('attendance.csv_header_late_minutes'),
-                __('attendance.csv_header_early_leave_minutes'),
-                __('attendance.csv_header_status'),
-            ]);
+            fputcsv($handle, $dataset['headers']);
 
-            $query->chunk(500, function ($attendances) use ($handle, $timezone): void {
-                foreach ($attendances as $attendance) {
-                    $emp = $attendance->employee;
-                    $payrollCode = (string) ($emp?->getAttribute('payroll_code') ?: ($emp?->id ?? $attendance->employee_id ?? ''));
-                    $fullName = (string) ($emp?->user?->name ?? '-');
-                    $department = (string) ($emp?->department?->name ?? '-');
-
-                    $clockInLocal = $attendance->clock_in_at?->copy()->timezone($timezone);
-                    $clockOutLocal = $attendance->clock_out_at?->copy()->timezone($timezone);
-
-                    $attendanceDate = $clockInLocal?->toDateString()
-                        ?? ($attendance->workSchedule?->schedule_date?->toDateString() ?? '-');
-                    $shiftCode = (string) ($attendance->workSchedule?->shift?->code ?? '-');
-                    $clockInTime = $clockInLocal?->format('H:i:s') ?? '-';
-                    $clockOutTime = $clockOutLocal?->format('H:i:s') ?? '-';
-
-                    $statusKey = 'attendance.status_' . $attendance->status;
-                    $statusLabel = __($statusKey) !== $statusKey ? __($statusKey) : (string) $attendance->status;
-
-                    fputcsv($handle, [
-                        $payrollCode,
-                        $fullName,
-                        $department,
-                        $attendanceDate,
-                        $shiftCode,
-                        $clockInTime,
-                        $clockOutTime,
-                        (int) ($attendance->late_minutes ?? 0),
-                        (int) ($attendance->early_leave_minutes ?? 0),
-                        $statusLabel,
-                    ]);
-                }
-
-                if (ob_get_level() === 0) {
-                    flush();
-                }
-            });
+            foreach ($dataset['rows'] as $row) {
+                fputcsv($handle, [
+                    AttendanceExportService::sanitizeCsvCell($row['payroll_code']),
+                    AttendanceExportService::sanitizeCsvCell($row['employee_name']),
+                    AttendanceExportService::sanitizeCsvCell($row['department_name']),
+                    $row['date'],
+                    AttendanceExportService::sanitizeCsvCell($row['shift_code']),
+                    $row['clock_in'],
+                    $row['clock_out'],
+                    $row['late_minutes'],
+                    $row['early_leave_minutes'],
+                    AttendanceExportService::sanitizeCsvCell($row['status_label']),
+                    AttendanceExportService::sanitizeCsvCell($row['notes']),
+                ]);
+            }
 
             fclose($handle);
-        }, 200, [
+        }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
             'Cache-Control' => 'no-store, no-cache',
         ]);
     }

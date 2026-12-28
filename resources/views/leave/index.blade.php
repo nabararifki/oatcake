@@ -194,7 +194,7 @@
                     </div>
                 </div>
 
-                <!-- Kartu Day of Payment (DP) -->
+                <!-- Kartu Day Off Payment (DP) -->
                 <div class="rounded-2xl border border-line bg-surface p-5 shadow-2xs space-y-3">
                     <div class="flex items-center justify-between">
                         <span class="text-xs font-bold uppercase tracking-wider text-ink-muted">

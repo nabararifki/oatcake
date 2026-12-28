@@ -292,7 +292,7 @@ class WorkScheduleDataLayerTest extends TestCase
             'shift_id' => null,
             'schedule_date' => '2026-11-16',
             'status' => 'published',
-            'notes' => 'Weekly Day Off / DP',
+            'notes' => 'Weekly Day Off',
             'created_by' => $fixture['userA']->id,
         ]);
 

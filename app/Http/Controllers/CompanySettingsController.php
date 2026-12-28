@@ -9,6 +9,7 @@ use App\Models\Tag;
 use App\Models\User;
 use App\Services\BrandingMediaService;
 use App\Services\DpCommitService;
+use App\Services\UserQrPayloadResolver;
 use Carbon\Carbon;
 use Database\Seeders\DefaultTagSeeder;
 use Illuminate\Http\JsonResponse;
@@ -88,6 +89,18 @@ class CompanySettingsController extends Controller
                 ->get()
             : collect();
 
+        $qrSampleProfile = $company
+            ? app(UserQrPayloadResolver::class)->buildSampleProfileForPreview($user, $company)
+            : [
+                'name' => trim((string) ($user->name ?? '')),
+                'department_code' => '',
+                'email' => trim((string) ($user->email ?? '')),
+                'username' => trim((string) ($user->username ?? '')),
+                'phone_number' => '',
+                'join_date' => '',
+                'tag_codes_by_id' => [],
+            ];
+
         return view('settings.company', compact(
             'company',
             'tenants',
@@ -95,8 +108,158 @@ class CompanySettingsController extends Controller
             'isSuperAdmin',
             'holidays',
             'selectedHolidayYear',
-            'tags'
+            'tags',
+            'qrSampleProfile'
         ));
+    }
+
+    /**
+     * Update the active company's dynamic QR builder settings.
+     */
+    public function updateQr(Request $request): RedirectResponse|JsonResponse
+    {
+        $targetCompany = $this->resolveActiveCompany($request);
+
+        if (! $targetCompany) {
+            abort(403);
+        }
+
+        Gate::authorize('update', $targetCompany);
+
+        $validated = $request->validate([
+            'qr_enabled' => ['required', 'boolean'],
+            'qr_allow_user_custom' => ['nullable', 'boolean'],
+            'qr_template_fields' => ['nullable', 'array', 'max:30'],
+            'qr_template_fields.*.type' => ['required', 'string', Rule::in(UserQrPayloadResolver::FIELD_TYPES)],
+            'qr_template_fields.*.value' => ['nullable', 'string', 'max:100'],
+            'qr_template_fields.*.tag_id' => ['nullable', 'integer'],
+            'qr_template_fields.*.default_value' => ['nullable', 'string', 'max:100'],
+            'qr_template_fields.*.max_length' => ['nullable', 'integer', 'min:1', 'max:255'],
+            'qr_template_fields.*.length_mode' => ['nullable', 'string', Rule::in(UserQrPayloadResolver::LENGTH_MODES)],
+        ]);
+
+        $qrEnabled = $request->boolean('qr_enabled');
+        $qrAllowUserCustom = $request->boolean('qr_allow_user_custom');
+        $rawFields = $validated['qr_template_fields'] ?? [];
+
+        if ($qrEnabled && count($rawFields) < 1) {
+            throw ValidationException::withMessages([
+                'qr_template_fields' => [__('company.qr_err_min_one_field')],
+            ]);
+        }
+
+        $tagIdsToVerify = [];
+        foreach ($rawFields as $field) {
+            if (($field['type'] ?? null) === UserQrPayloadResolver::TYPE_TAG && isset($field['tag_id']) && $field['tag_id'] !== null) {
+                $tagIdsToVerify[] = (int) $field['tag_id'];
+            }
+        }
+        $tagIdsToVerify = array_values(array_unique($tagIdsToVerify));
+
+        $validTagIdLookup = [];
+        if ($tagIdsToVerify !== []) {
+            $validTagIds = Tag::withoutGlobalScopes()
+                ->where('company_id', $targetCompany->id)
+                ->whereIn('id', $tagIdsToVerify)
+                ->pluck('id')
+                ->all();
+            $validTagIdLookup = array_flip(array_map('intval', $validTagIds));
+        }
+
+        $normalizedFields = [];
+        $errors = [];
+
+        foreach ($rawFields as $index => $field) {
+            $type = (string) $field['type'];
+
+            if ($type === UserQrPayloadResolver::TYPE_STATIC_STRING) {
+                $rawValue = $field['value'] ?? null;
+                if (! is_string($rawValue) || $rawValue === '') {
+                    $errors["qr_template_fields.{$index}.value"] = [__('company.qr_err_static_value_required')];
+                    continue;
+                }
+                $normalizedFields[] = [
+                    'type' => $type,
+                    'value' => $rawValue,
+                ];
+                continue;
+            }
+
+            $defaultValue = isset($field['default_value']) && is_string($field['default_value'])
+                ? $field['default_value']
+                : '';
+            $lengthMode = (isset($field['length_mode']) && is_string($field['length_mode']) && $field['length_mode'] !== '')
+                ? $field['length_mode']
+                : UserQrPayloadResolver::LENGTH_MODE_FIT;
+            $maxLength = (isset($field['max_length']) && $field['max_length'] !== '' && $field['max_length'] !== null)
+                ? (int) $field['max_length']
+                : null;
+
+            $rowHasError = false;
+            if ($lengthMode === UserQrPayloadResolver::LENGTH_MODE_PAD_RIGHT && $maxLength === null) {
+                $errors["qr_template_fields.{$index}.max_length"] = [__('company.qr_err_max_length_required_for_pad')];
+                $rowHasError = true;
+            }
+
+            if ($type === UserQrPayloadResolver::TYPE_TAG) {
+                $tagId = isset($field['tag_id']) && is_numeric($field['tag_id'])
+                    ? (int) $field['tag_id']
+                    : null;
+
+                if ($tagId === null || ! isset($validTagIdLookup[$tagId])) {
+                    $errors["qr_template_fields.{$index}.tag_id"] = [__('company.qr_err_invalid_tag')];
+                    $rowHasError = true;
+                }
+
+                if ($rowHasError) {
+                    continue;
+                }
+
+                $normalizedFields[] = [
+                    'type' => $type,
+                    'tag_id' => $tagId,
+                    'default_value' => $defaultValue,
+                    'max_length' => $maxLength,
+                    'length_mode' => $lengthMode,
+                ];
+                continue;
+            }
+
+            if ($rowHasError) {
+                continue;
+            }
+
+            $normalizedFields[] = [
+                'type' => $type,
+                'default_value' => $defaultValue,
+                'max_length' => $maxLength,
+                'length_mode' => $lengthMode,
+            ];
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        $targetCompany->update([
+            'qr_enabled' => $qrEnabled,
+            'qr_allow_user_custom' => $qrAllowUserCustom,
+            'qr_template_fields' => $normalizedFields,
+        ]);
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => __('company.qr_updated_successfully'),
+                'qr_enabled' => (bool) $targetCompany->qr_enabled,
+                'qr_allow_user_custom' => (bool) $targetCompany->qr_allow_user_custom,
+                'qr_template_fields' => $targetCompany->qr_template_fields ?? [],
+            ]);
+        }
+
+        return redirect()
+            ->route('settings.company')
+            ->with('success', __('company.qr_updated_successfully'));
     }
 
     /**
@@ -536,7 +699,28 @@ class CompanySettingsController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($tag): void {
+        DB::transaction(function () use ($tag, $company): void {
+            $lockedCompany = Company::withoutGlobalScopes()
+                ->lockForUpdate()
+                ->find($company->id);
+
+            if ($lockedCompany !== null && is_array($lockedCompany->qr_template_fields)) {
+                $originalFields = $lockedCompany->qr_template_fields;
+                $cleanedFields = array_values(array_filter(
+                    $originalFields,
+                    static fn (mixed $field): bool => ! (
+                        is_array($field)
+                        && ($field['type'] ?? null) === UserQrPayloadResolver::TYPE_TAG
+                        && (int) ($field['tag_id'] ?? 0) === (int) $tag->id
+                    )
+                ));
+
+                if (count($cleanedFields) !== count($originalFields)) {
+                    $lockedCompany->qr_template_fields = $cleanedFields;
+                    $lockedCompany->save();
+                }
+            }
+
             $tag->employees()->detach();
             $tag->delete();
         });

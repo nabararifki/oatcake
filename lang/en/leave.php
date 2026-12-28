@@ -6,7 +6,7 @@ return [
     'btn_create_request'            => 'Request Leave / Permission',
     'btn_manage_leave'              => 'Manage Leave & DP',
     'card_al_title'                 => 'Annual Leave (AL)',
-    'card_dp_title'                 => 'Day of Payment (DP)',
+    'card_dp_title'                 => 'Day Off Payment (DP)',
     'label_ledger_balance'          => 'Ledger Balance',
     'label_reserved_balance'        => 'Pending (Reserved)',
     'label_available_balance'       => 'Available Balance',

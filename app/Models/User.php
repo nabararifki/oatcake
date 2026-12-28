@@ -68,6 +68,7 @@ class User extends Authenticatable
         'theme',
         'theme_color',
         'locale',
+        'custom_qr_value',
     ];
 
     /**

@@ -24,7 +24,8 @@ class LeaveRequestService
         private readonly LeaveLedgerService $ledgerService,
         private readonly LeaveAttachmentService $attachmentService,
         private readonly SmartDecisionService $smartDecisionService,
-        private readonly ?WebPushService $webPushService = null
+        private readonly ?WebPushService $webPushService = null,
+        private readonly ?LeaveRosterSyncService $leaveRosterSyncService = null
     ) {}
 
     /**
@@ -354,12 +355,18 @@ class LeaveRequestService
                     );
                 }
 
-                $this->removeLeaveFromRoster($lockedEmployee, $oldStartDate, $oldEndDate, (int) $lockedRequest->id);
+                ($this->leaveRosterSyncService ?? app(LeaveRosterSyncService::class))->releaseApprovedLeave(
+                    $lockedRequest,
+                    $lockedEmployee,
+                    $oldStartDate,
+                    $oldEndDate
+                );
             }
 
             $lockedRequest->update([
                 'status' => LeaveRequest::STATUS_CANCELLED,
                 'ledger_entry_id' => null,
+                'roster_snapshot' => null,
                 'cancelled_at' => Carbon::now('Asia/Jakarta'),
                 'cancellation_reason' => $cleanCancelReason,
             ]);
@@ -468,7 +475,12 @@ class LeaveRequestService
                 }
 
                 $lockedRequest->ledger_entry_id = null;
-                $this->removeLeaveFromRoster($lockedEmployee, $oldStartDateStr, $oldEndDateStr, (int) $lockedRequest->id);
+                ($this->leaveRosterSyncService ?? app(LeaveRosterSyncService::class))->releaseApprovedLeave(
+                    $lockedRequest,
+                    $lockedEmployee,
+                    $oldStartDateStr,
+                    $oldEndDateStr
+                );
             }
 
             // 2. Calculate effective days for the new date range
@@ -544,6 +556,7 @@ class LeaveRequestService
                 'attachment_path' => $attachmentPath,
                 'status' => $resetStatus,
                 'ledger_entry_id' => null,
+                'roster_snapshot' => null,
                 'manager_approved_by' => null,
                 'manager_approved_at' => null,
                 'hr_approved_by' => null,
@@ -653,24 +666,6 @@ class LeaveRequestService
         } catch (Throwable $e) {
             Log::warning('Failed to dispatch leave submission notification: '.$e->getMessage());
         }
-    }
-
-    /**
-     * Remove locked LEAVE: schedules belonging strictly to the given leaveRequestId across its date range.
-     */
-    private function removeLeaveFromRoster(Employee $employee, string $startDateStr, string $endDateStr, int $leaveRequestId): void
-    {
-        WorkSchedule::withoutGlobalScopes()
-            ->where('company_id', $employee->company_id)
-            ->where('employee_id', $employee->id)
-            ->whereDate('schedule_date', '>=', $startDateStr)
-            ->whereDate('schedule_date', '<=', $endDateStr)
-            ->where(function ($q) use ($leaveRequestId): void {
-                $q->where('notes', 'like', "LEAVE:%:{$leaveRequestId}|%")
-                    ->orWhere('notes', 'like', "LEAVE:%:{$leaveRequestId}:%")
-                    ->orWhere('notes', 'like', "LEAVE:%:{$leaveRequestId}");
-            })
-            ->delete();
     }
 
     /**

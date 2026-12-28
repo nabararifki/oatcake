@@ -42,6 +42,7 @@
                  storage: @js(strtolower(__('company.storage_usage_heading') . ' ' . __('company.storage_usage_desc') . ' ' . __('company.photo_retention_label') . ' ' . __('company.storage_limit_label') . ' penyimpanan retensi foto storage quota')),
                  holidays: @js(strtolower(__('company.holiday_section_title') . ' ' . __('company.holiday_section_desc') . ' hari libur nasional event dp calendar holiday')),
                  tags: @js(strtolower(__('company.tag_section_title') . ' ' . __('company.tag_section_desc') . ' ' . __('company.cat_tags') . ' tag karyawan employee tags daily worker casual badge')),
+                 qr: @js(strtolower(__('company.qr_section_title') . ' ' . __('company.qr_section_desc') . ' ' . __('company.cat_qr') . ' qr code barcode template dynamic custom')),
                  backup: @js(strtolower(__('company.backup_section_title') . ' ' . __('company.backup_section_desc') . ' ' . __('company.cat_backup') . ' backup restore jsonl zip portabilitas portability export import'))
              },
              matchesSection(cat) {
@@ -59,8 +60,8 @@
              },
              get visibleSectionCount() {
                  const cats = this.canManageBackups
-                     ? ['profile', 'attendance', 'storage', 'holidays', 'tags', 'backup']
-                     : ['profile', 'attendance', 'storage', 'holidays', 'tags'];
+                     ? ['profile', 'attendance', 'storage', 'holidays', 'tags', 'qr', 'backup']
+                     : ['profile', 'attendance', 'storage', 'holidays', 'tags', 'qr'];
                  return cats.filter((c) => this.matchesSection(c)).length;
              },
              resetFilters() {
@@ -143,7 +144,7 @@
                     </div>
 
                     <div class="text-2xs font-mono font-semibold text-ink-muted shrink-0 px-3 py-1.5 rounded-xl bg-surface-muted border border-line text-center">
-                        <span x-text="visibleSectionCount">{{ $canManageBackups ? 6 : 5 }}</span> / {{ $canManageBackups ? 6 : 5 }}
+                        <span x-text="visibleSectionCount">{{ $canManageBackups ? 7 : 6 }}</span> / {{ $canManageBackups ? 7 : 6 }}
                     </div>
                 </div>
 
@@ -183,6 +184,12 @@
                             :class="activeCategory === 'tags' ? 'bg-brand text-[var(--color-brand-fg,#ffffff)] border-brand shadow-xs' : 'bg-surface-muted text-ink hover:bg-surface border-line'"
                             class="px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer">
                         {{ __('company.cat_tags') }}
+                    </button>
+                    <button type="button"
+                            @click="activeCategory = 'qr'"
+                            :class="activeCategory === 'qr' ? 'bg-brand text-[var(--color-brand-fg,#ffffff)] border-brand shadow-xs' : 'bg-surface-muted text-ink hover:bg-surface border-line'"
+                            class="px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer">
+                        {{ __('company.cat_qr') }}
                     </button>
                     @if(in_array(auth()->user()->role, ['super_user', 'super_admin']))
                         <button type="button"
@@ -1242,6 +1249,293 @@
                         </form>
                     </x-ui.modal>
                 @endif
+            </div>
+
+            <!-- Pengaturan QR Dinamis Karyawan -->
+            @php
+                $qrTagsPayload = $companyTags->map(fn ($t) => [
+                    'id' => $t->id,
+                    'code' => $t->code,
+                    'name' => $t->name,
+                ])->values()->all();
+            @endphp
+            <div id="company-qr-settings"
+                 x-show="matchesSection('qr')"
+                 x-data="companyQrSettings({
+                     updateUrl: @js(route('settings.company.qr.update')),
+                     qrEnabled: {{ Js::from((bool) ($company->qr_enabled ?? false)) }},
+                     qrAllowUserCustom: {{ Js::from((bool) ($company->qr_allow_user_custom ?? false)) }},
+                     fields: {{ Js::from($company->qr_template_fields ?? []) }},
+                     availableTags: {{ Js::from($qrTagsPayload) }},
+                     sampleProfile: {{ Js::from($qrSampleProfile ?? []) }},
+                     i18n: {
+                         saved: @js(__('company.qr_updated_successfully')),
+                         saveFailed: @js(__('company.qr_err_save_failed')),
+                         previewFailed: @js(__('company.qr_err_preview_failed'))
+                     }
+                 })"
+                 class="bg-surface border border-line rounded-2xl p-6 shadow-sm space-y-5">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-line pb-4">
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-brand/10 border border-brand/20 text-brand flex items-center justify-center shrink-0">
+                            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="3" width="7" height="7" rx="1" />
+                                <rect x="14" y="3" width="7" height="7" rx="1" />
+                                <rect x="3" y="14" width="7" height="7" rx="1" />
+                                <path d="M14 14h3v3h-3zM20 14v.01M20 20h.01M14 20h3" />
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="text-sm font-bold text-ink">{{ __('company.qr_section_title') }}</h3>
+                            <p class="text-xs text-ink-muted mt-0.5">{{ __('company.qr_section_desc') }}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Feedback Save / Validation Errors -->
+                <template x-if="feedback">
+                    <div role="alert"
+                         :class="feedbackSuccess ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300'"
+                         class="rounded-xl border px-4 py-3 text-xs font-medium space-y-1">
+                        <div x-text="feedback"></div>
+                        <template x-if="validationErrors.length > 1">
+                            <ul class="list-disc list-inside space-y-0.5 pt-1">
+                                <template x-for="(err, eIdx) in validationErrors" :key="eIdx">
+                                    <li x-text="err"></li>
+                                </template>
+                            </ul>
+                        </template>
+                    </div>
+                </template>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Kolom Kiri: Toggles & Dynamic Field Builder -->
+                    <div class="lg:col-span-2 space-y-5">
+                        <!-- Dual Toggles -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <label class="flex items-start justify-between gap-3 rounded-2xl border border-line bg-surface-muted/40 p-4 cursor-pointer">
+                                <div class="space-y-0.5 min-w-0">
+                                    <span class="block text-xs font-bold text-ink">{{ __('company.qr_enabled_label') }}</span>
+                                    <span class="block text-2xs text-ink-muted leading-relaxed">{{ __('company.qr_enabled_desc') }}</span>
+                                </div>
+                                <input id="company-qr-enabled"
+                                       type="checkbox"
+                                       x-model="qrEnabled"
+                                       class="mt-0.5 rounded border-line-strong bg-surface text-brand focus:ring-brand shrink-0" />
+                            </label>
+
+                            <label class="flex items-start justify-between gap-3 rounded-2xl border border-line bg-surface-muted/40 p-4 cursor-pointer">
+                                <div class="space-y-0.5 min-w-0">
+                                    <span class="block text-xs font-bold text-ink">{{ __('company.qr_allow_custom_label') }}</span>
+                                    <span class="block text-2xs text-ink-muted leading-relaxed">{{ __('company.qr_allow_custom_desc') }}</span>
+                                </div>
+                                <input id="company-qr-allow-custom"
+                                       type="checkbox"
+                                       x-model="qrAllowUserCustom"
+                                       class="mt-0.5 rounded border-line-strong bg-surface text-brand focus:ring-brand shrink-0" />
+                            </label>
+                        </div>
+
+                        <!-- Dynamic Field Builder -->
+                        <div class="space-y-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h4 class="text-xs font-bold text-ink">{{ __('company.qr_fields_label') }}</h4>
+                                    <p class="text-2xs text-ink-muted mt-0.5">{{ __('company.qr_fields_hint') }}</p>
+                                    <p class="text-2xs text-ink-muted mt-0.5">{{ __('company.qr_length_hint') }}</p>
+                                </div>
+                                <button type="button"
+                                        id="btn-add-qr-field"
+                                        @click="addField('name')"
+                                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand text-[var(--color-brand-fg,#ffffff)] text-xs font-semibold shadow-sm hover:opacity-95 transition cursor-pointer shrink-0">
+                                    <span>{{ __('company.qr_btn_add_field') }}</span>
+                                </button>
+                            </div>
+
+                            <template x-if="fields.length === 0">
+                                <div class="rounded-2xl border border-dashed border-line bg-surface-muted/30 p-6 text-center text-xs text-ink-muted">
+                                    {{ __('company.qr_empty_fields') }}
+                                </div>
+                            </template>
+
+                            <div class="space-y-2.5">
+                                <template x-for="(field, idx) in fields" :key="field._uid">
+                                    <div class="rounded-2xl border border-line bg-surface-muted/40 p-3 space-y-2.5">
+                                        <div class="flex flex-col sm:flex-row sm:items-end gap-2.5">
+                                        <!-- Nomor Urut & Kontrol Urutan -->
+                                        <div class="flex sm:flex-col items-center gap-1 shrink-0">
+                                            <button type="button"
+                                                    @click="moveFieldUp(idx)"
+                                                    :disabled="idx === 0"
+                                                    title="{{ __('company.qr_move_up') }}"
+                                                    aria-label="{{ __('company.qr_move_up') }}"
+                                                    class="p-1 rounded-lg border border-line bg-surface text-ink-muted hover:text-ink hover:bg-surface-muted disabled:opacity-30 cursor-pointer">
+                                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path d="M5 15l7-7 7 7" />
+                                                </svg>
+                                            </button>
+                                            <button type="button"
+                                                    @click="moveFieldDown(idx)"
+                                                    :disabled="idx === fields.length - 1"
+                                                    title="{{ __('company.qr_move_down') }}"
+                                                    aria-label="{{ __('company.qr_move_down') }}"
+                                                    class="p-1 rounded-lg border border-line bg-surface text-ink-muted hover:text-ink hover:bg-surface-muted disabled:opacity-30 cursor-pointer">
+                                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path d="M19 9l-7 7-7-7" />
+                                                </svg>
+                                            </button>
+                                        </div>
+
+                                        <!-- Pilihan Tipe Field -->
+                                        <div class="w-full sm:w-48 space-y-1 shrink-0">
+                                            <label class="block text-2xs font-semibold text-ink-muted">{{ __('company.qr_field_type_label') }}</label>
+                                            <select x-model="field.type"
+                                                    @change="handleTypeChange(field)"
+                                                    class="w-full rounded-xl border border-line bg-surface px-2.5 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-brand">
+                                                <option value="static_string">{{ __('company.qr_type_static_string') }}</option>
+                                                <option value="name">{{ __('company.qr_type_name') }}</option>
+                                                <option value="department_code">{{ __('company.qr_type_department_code') }}</option>
+                                                <option value="email">{{ __('company.qr_type_email') }}</option>
+                                                <option value="username">{{ __('company.qr_type_username') }}</option>
+                                                <option value="phone_number">{{ __('company.qr_type_phone_number') }}</option>
+                                                <option value="join_date">{{ __('company.qr_type_join_date') }}</option>
+                                                <option value="tag">{{ __('company.qr_type_tag') }}</option>
+                                            </select>
+                                        </div>
+
+                                        <!-- Input Kontekstual: Static String -->
+                                        <template x-if="field.type === 'static_string'">
+                                            <div class="flex-1 min-w-0 space-y-1">
+                                                <label class="block text-2xs font-semibold text-ink-muted">{{ __('company.qr_field_value_label') }}</label>
+                                                <input type="text"
+                                                       maxlength="100"
+                                                       x-model="field.value"
+                                                       placeholder="{{ __('company.qr_field_value_placeholder') }}"
+                                                       class="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs font-mono text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-brand" />
+                                            </div>
+                                        </template>
+
+                                        <!-- Input Kontekstual: Tag (Pilih 1 Tag + Default Opsional) -->
+                                        <template x-if="field.type === 'tag'">
+                                            <div class="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                <div class="space-y-1">
+                                                    <label class="block text-2xs font-semibold text-ink-muted">{{ __('company.qr_field_tag_label') }}</label>
+                                                    <select x-model="field.tag_id"
+                                                            class="w-full rounded-xl border border-line bg-surface px-2.5 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-brand">
+                                                        <option value="">{{ __('company.qr_field_tag_placeholder') }}</option>
+                                                        <template x-for="t in availableTags" :key="t.id">
+                                                            <option :value="String(t.id)" x-text="t.code + ' — ' + t.name"></option>
+                                                        </template>
+                                                    </select>
+                                                    <template x-if="isOrphanTag(field)">
+                                                        <p class="text-2xs font-medium text-amber-700 dark:text-amber-300 mt-1">{{ __('company.qr_orphan_tag_warning') }}</p>
+                                                    </template>
+                                                </div>
+                                                <div class="space-y-1">
+                                                    <label class="block text-2xs font-semibold text-ink-muted">{{ __('company.qr_field_default_label') }}</label>
+                                                    <input type="text"
+                                                           maxlength="100"
+                                                           x-model="field.default_value"
+                                                           placeholder="{{ __('company.qr_field_default_placeholder') }}"
+                                                           class="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-brand" />
+                                                </div>
+                                            </div>
+                                        </template>
+
+                                        <!-- Input Kontekstual: Field Profil Lain (Default Opsional) -->
+                                        <template x-if="field.type !== 'static_string' && field.type !== 'tag'">
+                                            <div class="flex-1 min-w-0 space-y-1">
+                                                <label class="block text-2xs font-semibold text-ink-muted">{{ __('company.qr_field_default_label') }}</label>
+                                                <input type="text"
+                                                       maxlength="100"
+                                                       x-model="field.default_value"
+                                                       placeholder="{{ __('company.qr_field_default_placeholder') }}"
+                                                       class="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-brand" />
+                                            </div>
+                                        </template>
+
+                                        <!-- Tombol Hapus Baris -->
+                                        <button type="button"
+                                                @click="removeField(idx)"
+                                                title="{{ __('company.qr_remove_field') }}"
+                                                aria-label="{{ __('company.qr_remove_field') }}"
+                                                class="p-2 rounded-xl border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 transition cursor-pointer shrink-0 self-end">
+                                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+                                            </svg>
+                                        </button>
+                                        </div>
+
+                                        <!-- Kontrol Panjang (Hanya 7 Field Dinamis) -->
+                                        <div x-show="field.type !== 'static_string'"
+                                             class="pt-2 border-t border-line/70 grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:pl-9">
+                                            <div class="space-y-1">
+                                                <label class="block text-2xs font-semibold text-ink-muted">{{ __('company.qr_field_max_length_label') }}</label>
+                                                <input type="number"
+                                                       min="1"
+                                                       max="255"
+                                                       x-model="field.max_length"
+                                                       placeholder="{{ __('company.qr_field_max_length_placeholder') }}"
+                                                       class="w-full rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-mono text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-brand" />
+                                            </div>
+                                            <div class="space-y-1">
+                                                <label class="block text-2xs font-semibold text-ink-muted">{{ __('company.qr_field_length_mode_label') }}</label>
+                                                <select x-model="field.length_mode"
+                                                        class="w-full rounded-xl border border-line bg-surface px-2.5 py-1.5 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-brand">
+                                                    <option value="fit">{{ __('company.qr_length_mode_fit') }}</option>
+                                                    <option value="pad_right">{{ __('company.qr_length_mode_pad_right') }}</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <div class="pt-2 flex justify-end">
+                            <button type="button"
+                                    id="btn-save-qr-settings"
+                                    @click="saveQrSettings()"
+                                    :disabled="saving"
+                                    class="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-brand text-[var(--color-brand-fg,#ffffff)] text-xs font-semibold shadow-sm hover:opacity-95 disabled:opacity-60 transition cursor-pointer">
+                                <span x-text="saving ? @js(__('company.qr_saving')) : @js(__('company.qr_btn_save'))"></span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Kolom Kanan: Live Preview -->
+                    <div class="rounded-2xl border border-line bg-surface-muted/40 p-5 flex flex-col items-center text-center gap-3">
+                        <div class="space-y-0.5">
+                            <h4 class="text-xs font-bold text-ink">{{ __('company.qr_preview_title') }}</h4>
+                            <p class="text-2xs text-ink-muted">{{ __('company.qr_preview_desc') }}</p>
+                        </div>
+
+                        <template x-if="hasConfiguredPreview && previewDataUrl">
+                            <img :src="previewDataUrl"
+                                 alt="{{ __('company.qr_preview_title') }}"
+                                 class="w-44 h-44 rounded-xl border border-line object-contain shadow-sm" />
+                        </template>
+
+                        <template x-if="hasConfiguredPreview && previewError">
+                            <div role="alert"
+                                 class="w-full rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-2xs font-medium text-red-700 dark:text-red-300"
+                                 x-text="previewError"></div>
+                        </template>
+
+                        <template x-if="!hasConfiguredPreview">
+                            <div class="w-44 h-44 rounded-xl border border-dashed border-line-strong bg-surface flex flex-col items-center justify-center p-4 text-xs font-semibold text-ink-muted">
+                                {{ __('company.qr_not_configured') }}
+                            </div>
+                        </template>
+
+                        <div class="w-full rounded-xl border border-line bg-surface px-3 py-2 text-2xs font-mono text-ink whitespace-pre-wrap break-all select-all"
+                             x-text="hasConfiguredPreview ? previewPayload : @js(__('company.qr_not_configured'))"></div>
+                        <div class="text-2xs text-ink-muted">
+                            {{ __('company.qr_preview_length_label') }}:
+                            <span class="font-mono font-bold text-ink" x-text="previewCharCount"></span>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             @if(in_array(auth()->user()->role, ['super_user', 'super_admin']))

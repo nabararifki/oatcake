@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Services\AttendanceGeofenceService;
 use App\Services\LeaveLedgerService;
+use App\Services\UserQrPayloadResolver;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -513,5 +514,68 @@ class DashboardController extends Controller
         return redirect()
             ->route('dashboard')
             ->with('status', __('company.context_switched_successfully'));
+    }
+
+    /**
+     * Lazy-load the authenticated user's resolved QR modal payload.
+     */
+    public function showQr(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user !== null && $user->is_active, 403);
+
+        $company = $this->resolveQrCompany($user);
+        if ($company === null || ! $company->qr_enabled) {
+            abort(403);
+        }
+
+        return response()->json(
+            app(UserQrPayloadResolver::class)->resolveForUser($user, $company)
+        );
+    }
+
+    /**
+     * Save or reset the authenticated user's custom QR static string when permitted by company policy.
+     */
+    public function updateCustomQr(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user !== null && $user->is_active, 403);
+
+        $company = $this->resolveQrCompany($user);
+        if ($company === null || ! $company->qr_enabled || ! $company->qr_allow_user_custom) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'custom_qr_value' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $rawValue = $validated['custom_qr_value'] ?? null;
+        $cleaned = is_string($rawValue) && trim($rawValue) !== '' ? trim($rawValue) : null;
+
+        $user->forceFill(['custom_qr_value' => $cleaned])->save();
+
+        $payload = app(UserQrPayloadResolver::class)->resolveForUser($user->fresh(), $company);
+
+        return response()->json(array_merge(
+            [
+                'success' => true,
+                'message' => $cleaned !== null ? __('dashboard.qr_custom_saved') : __('dashboard.qr_custom_reset'),
+            ],
+            $payload
+        ));
+    }
+
+    /**
+     * Resolve the active tenant company for Dashboard QR endpoints.
+     */
+    protected function resolveQrCompany(User $user): ?Company
+    {
+        if ($user->isSuperAdmin() && session('active_company_id')) {
+            return Company::find(session('active_company_id'));
+        }
+
+        return $user->company ?? $user->employee?->company;
     }
 }

@@ -319,7 +319,7 @@ class V11Phase1Test extends TestCase
         $dpType = LeaveType::withoutGlobalScopes()->create([
             'company_id' => $fixture['company']->id,
             'code' => 'DP',
-            'name' => 'Day of Payment',
+            'name' => 'Day Off Payment',
             'requires_quota' => true,
             'default_annual_quota' => 0,
         ]);

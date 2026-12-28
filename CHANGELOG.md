@@ -5,6 +5,52 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.6.0] - 2026-12-28
+
+### Added
+- **Sinkronisasi Cuti ke Roster Bawaan (`LeaveRosterSyncService` & `roster_snapshot`)**:
+  - Penambahan `app/Services/LeaveRosterSyncService.php` dan migrasi `2026_12_28_000001_v160_phase1_dp_terminology_and_leave_roster_snapshot.php` (kolom nullable `jsonb` `leave_requests.roster_snapshot` serta pembaruan data idempoten nama tipe cuti `DP` menjadi `Day Off Payment (DP)`).
+  - Penguncian jadwal cuti disetujui kini menggunakan representasi `OFF` bawaan proyek (`shift_id = null`, `notes = 'LEAVE:...'`) sehingga tidak pernah menciptakan baris permanen baru di tabel `shifts`.
+- **Modal Ekspor Riwayat Presensi CSV & PDF A4 Landscape (`AttendanceExportService`, `barryvdh/laravel-dompdf`)**:
+  - Penambahan `app/Services/AttendanceExportService.php` sebagai sumber data tunggal berurutan kronologis harian (`date ASC`, `employee_name ASC`, `row_order`, `clock_in_at ASC`) yang menerapkan isolasi tenant dan RBAC identik dengan halaman Riwayat Presensi.
+  - Penambahan template Blade cetak `resources/views/attendance/export-pdf.blade.php` (A4 Landscape, `thead` berulang, CSS eksplisit tanpa `bg-white`) dengan paket `barryvdh/laravel-dompdf` (`^3.1`).
+  - Integrasi `<x-ui.modal>` Ekspor pada `resources/views/attendance/index.blade.php` dengan pilihan format `csv` (default) / `pdf`, dua *checkbox* opsional yang default tidak tercentang (`include_day_off`, `include_leave`), ringkasan filter aktif, *fallback* otomatis ke bulan berjalan saat tanggal kosong ketika merge aktif, serta pengunduhan aman via `fetch + Blob`.
+  - Aturan kolom Keterangan: baris **Cuti** menampilkan `{Nama Jenis Cuti} — {alasan}` (tanpa tanda pisah bila alasan kosong), sedangkan baris **Day Off** memakai `__('roster.day_off_label')` dengan kolom Keterangan kosong.
+- **Sistem QR Dinamis Perusahaan & Modal QR Dashboard (`UserQrPayloadResolver`, `qrcode`)**:
+  - Penambahan migrasi `2026_12_28_000002_v160_phase3_company_qr_builder_and_user_custom_qr.php` (`companies.qr_enabled` default `false`, `companies.qr_allow_user_custom` default `false`, `companies.qr_template_fields` `jsonb`, dan `users.custom_qr_value` `varchar(255)`).
+  - Penambahan `app/Services/UserQrPayloadResolver.php` untuk merakit string QR dari 8 tipe field (`static_string`, `name`, `department_code`, `email`, `username`, `phone_number`, `join_date` berformat `DD/MM/YYYY`, dan `tag` berupa kode tag) yang digabung langsung tanpa pemisah otomatis dengan kolom `default_value` opsional.
+  - **Kontrol Panjang Field Dinamis (`max_length` & `length_mode`)**: 7 field dinamis mendukung batas panjang karakter multibyte-safe UTF-8 (`1–255`) serta mode `'fit'` (*Menyesuaikan*) atau `'pad_right'` (*Tambah spasi di belakang*, wajib disertai `max_length`). Nilai aktual + `default_value` yang benar-benar kosong (`""`) dilewati (0 karakter), sedangkan `default_value = " "` dipertahankan dari `TrimStrings` melalui `bootstrap/app.php` sehingga menghasilkan kolom *fixed-width* pada mode `pad_right`.
+  - Penambahan Dynamic Field Builder & Live Preview di `resources/views/settings/company.blade.php` (`PUT /settings/company/qr`, `:key="field._uid"`, `whitespace-pre-wrap`, indikator total karakter) serta tombol QR berlatar aksen tema (`#btn-open-dashboard-qr`, `bg-brand` dengan teks/ikon adaptif `--color-brand-fg`) dan Modal QR interaktif di `resources/views/dashboard.blade.php` (`GET /dashboard/qr`, `PUT /dashboard/qr/custom`, unduhan PNG sisi klien via `qrcode`, status `"QR tidak diset"`, serta input *custom QR* ber-placeholder default perusahaan).
+- **Cakupan Uji Otomatis Rilis v1.6.0**:
+  - Penambahan 4 suite *feature test* baru: `tests/Feature/V160Phase1Test.php`, `V160Phase2Test.php`, `V160Phase3Test.php`, dan `V160SqaRemediationTest.php`, serta penyelarasan asersi terkait pada `AttendanceExportTest`, `LeaveApprovalWorkflowTest`, `V11Phase1Test`, `V13Phase2Test`, dan `WorkScheduleDataLayerTest`.
+
+### Changed
+- **Pembersihan Label "Libur DP" pada Shift `OFF` Manual**: Menghapus keterangan/embel-embel `DP` pada label, badge, legenda, dan dropdown shift `OFF` bawaan manual di Roster, JavaScript, dan kamus ID/EN sambil mempertahankan penanda cuti `LEAVE:DP` yang sah.
+- **Migrasi Istilah "Day of Payment" → "Day Off Payment"**: Penyeragaman istilah tampilan menjadi `Day Off Payment` / `Day Off Payment (DP)` di kamus bahasa ID/EN, antarmuka Cuti/Buku Besar, dan migrasi data `leave_types` tanpa mengubah kode internal `DP` maupun riwayat ledger.
+- **Tombol Ekspor Riwayat Presensi & Header Dashboard**: Mengganti tombol langsung CSV pada Riwayat Presensi menjadi pemicu Modal Ekspor, serta mengganti tombol *Onboard New Staff* di header Dashboard menjadi tombol QR yang tampil untuk seluruh peran selama `qr_enabled = true` (fitur tambah staf tetap tersedia di menu *Staff Directory*).
+- **Backup & Restore Lintas Tenant (`CompanyRestoreService`)**: Menambahkan remapping `tag_id` pada `companies.qr_template_fields`, pelestarian konfigurasi QR (`max_length`/`length_mode`, `users.custom_qr_value`), serta remapping FK segmen *split shift* bersarang di `leave_requests.roster_snapshot` (`shift_id`, `duty_tag_id`, `created_by`).
+
+### Fixed
+- **Pembersihan Orphan `tag_id` Saat Hapus Tag (`CompanySettingsController::destroyTag`)**: Menghapus referensi field `tag` yatim di `companies.qr_template_fields` secara atomik (`lockForUpdate()`) saat tag dihapus, disertai indikator peringatan `isOrphanTag` pada UI *Company Settings*.
+- **Pemulihan `roster_snapshot` Saat Shift Master Terhapus (`LeaveRosterSyncService`)**: Menyimpan *fallback* `effective_start_time` & `effective_end_time` pada snapshot jadwal kerja non-`OFF` sehingga rollback setelah shift asli dihapus permanen memulihkan jadwal jam kustom (`isOff() === false`, bukan Day Off palsu), sekaligus menangani cuti legacy `roster_snapshot = null`.
+- **Paritas Zona Waktu, Preseden Hari Libur & Penanganan Error Modal Export**: Menggunakan interval half-open `[startOfDay, nextDayStartOfDay)` pada `AttendanceExportService` untuk paritas PostgreSQL `timestampTz` dan SQLite lintas tengah malam non-UTC, menjaga hari `OFF` mingguan di dalam rentang cuti multi-hari agar tidak salah tercetak sebagai Cuti, serta menangani respons non-JSON dan sesi kedaluwarsa (`401`/`419`) pada handler `fetch` Modal Ekspor.
+- **Ketahanan Edge Cases QR**: Penanganan null-safe `UserQrPayloadResolver` untuk akun tanpa profil `employee`, sanitasi `download_filename` via `Str::slug` (`qr-{slug}.png`), penjaga `is_configured` berbasis `trim($resolvedPayload) !== ''`, dan pesan galat terlokalisasi saat `QRCode.toDataURL` gagal (mis. melebihi kapasitas byte QR).
+
+### Security & Performance
+- **Pengerasan Keamanan & Batas Memori DomPDF**: Menetapkan `isRemoteEnabled => false` dan `isPhpEnabled => false` melalui konstanta `AttendanceExportService::PDF_OPTIONS`, serta menurunkan `MAX_PDF_ROWS` dari `2000` menjadi `500` berdasarkan *benchmark* terisolasi (~`3.60s` / puncak memori ~`210 MB` pada 500 baris; 2.000 baris mengalami OOM `512 MB`).
+- **Sanitasi CSV Formula Injection & UTF-8 BOM**: Ekspor CSV menyertakan BOM UTF-8 (`\xEF\xBB\xBF`) dan `AttendanceExportService::sanitizeCsvCell()` menetralkan karakter formula (`=`, `+`, `\-`, `@`) termasuk yang didahului spasi, tab, atau newline tanpa mengubah angka/tanggal/jam normal.
+- **Lazy Dynamic Import `qrcode` (`resources/js/qr.js`)**: Mengubah impor statis `qrcode` menjadi *cached dynamic import* sehingga pustaka QR terpecah ke *chunk* terpisah (`browser-BEkCQC2B.js`, `25.77 kB`) dan *chunk* JS utama Vite turun menjadi `478.78 kB` (`gzip: 145.33 kB`, 0 peringatan Rollup > 500 kB).
+
+### Upgrade / Deployment Notes
+- **Dependensi Baru**: Jalankan `composer install --no-dev` (`barryvdh/laravel-dompdf` `^3.1`; pastikan ekstensi PHP `gd`, `dom`, dan `mbstring` aktif) serta `npm ci && npm run build` (`qrcode` `^1.5.4`).
+- **Migrasi Database**: Jalankan `php artisan migrate --force` untuk menerapkan 2 migrasi aditif v1.6.0 (`leave_requests.roster_snapshot` + pembaruan idempoten label tipe cuti `DP`, serta kolom QR pada `companies` dan `users` dengan default `qr_enabled = false`).
+- **Rekomendasi PHP-FPM**: Atur `memory_limit` server produksi di kisaran `384M`–`512M` mengingat puncak memori *benchmark* DomPDF pada batas `MAX_PDF_ROWS = 500` mencapai sekitar `210 MB`.
+- **Pengingat Upgrade dari < v1.5.0**: Pastikan cron `php artisan schedule:run` per menit (`attendance:send-reminders`) dan *queue worker* tetap aktif.
+
+### Verified
+- `npm run build` (**exit code 0**, `4.33s`, `app-k7Qv3iTE.js` `478.78 kB`, `browser-BEkCQC2B.js` `25.77 kB`, 0 peringatan *chunk size*).
+- `php artisan test` lulus penuh (**exit code 0**, `40.99s`): **433 pengujian (11.866 asersi) lulus 100%**.
+
 ## [v1.5.1] - 2026-12-25
 
 ### Changed

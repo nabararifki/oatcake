@@ -6,7 +6,7 @@ return [
     'btn_create_request'            => 'Ajukan Cuti / Izin',
     'btn_manage_leave'              => 'Kelola Cuti & Izin',
     'card_al_title'                 => 'Cuti Tahunan (AL)',
-    'card_dp_title'                 => 'Day of Payment (DP)',
+    'card_dp_title'                 => 'Day Off Payment (DP)',
     'label_ledger_balance'          => 'Saldo Buku Besar',
     'label_reserved_balance'        => 'Sedang Diajukan',
     'label_available_balance'       => 'Saldo Tersedia',

@@ -53,7 +53,7 @@ return [
     'not_synced_hint'           => 'Masuk ke akun Anda saat terhubung ke internet untuk menyimpan jadwal 14 hari ke depan secara otomatis.',
     'snapshot_staff_label'      => 'Profil Staf',
     'snapshot_al_balance'       => 'Saldo Cuti Tahunan (AL)',
-    'snapshot_dp_balance'       => 'Saldo Day Payment (DP)',
+    'snapshot_dp_balance'       => 'Saldo Day Off Payment (DP)',
     'snapshot_days_unit'        => 'hari',
     'snapshot_14_days_title'    => 'Jadwal Kerja 14 Hari ke Depan',
     'col_date'                  => 'Tanggal',

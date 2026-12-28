@@ -91,7 +91,7 @@ class AttendanceExportTest extends TestCase
 
         $response->assertOk();
         $this->assertStringStartsWith('text/csv', (string) $response->headers->get('Content-Type'));
-        $this->assertStringContainsString('attachment; filename="attendance-', (string) $response->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('attachment; filename=attendance-', str_replace('"', '', (string) $response->headers->get('Content-Disposition')));
 
         $content = $response->streamedContent();
         $this->assertStringStartsWith("\xEF\xBB\xBF", $content);
@@ -110,6 +110,7 @@ class AttendanceExportTest extends TestCase
             'Keterlambatan (Menit)',
             'Pulang Cepat (Menit)',
             'Status Kehadiran',
+            'Keterangan',
         ], $rows[0]);
 
         $this->assertSame([
@@ -123,6 +124,7 @@ class AttendanceExportTest extends TestCase
             '5',
             '0',
             'Terlambat',
+            '',
         ], $rows[1]);
 
         // Pastikan konversi zona waktu mengikuti timezone perusahaan (misal WIB -> WITA +1 jam)
@@ -158,6 +160,7 @@ class AttendanceExportTest extends TestCase
             'Late (Minutes)',
             'Early Leave (Minutes)',
             'Attendance Status',
+            'Notes',
         ], $rows[0]);
     }
 
@@ -223,8 +226,11 @@ class AttendanceExportTest extends TestCase
 
         $uiResponse = $this->actingAs($admin)->get(route('attendance.index', $filters));
         $uiResponse->assertOk();
-        $uiResponse->assertSee(route('attendance.export', $filters));
-        $uiResponse->assertSee(__('attendance.btn_export_csv'));
+        $uiResponse->assertSee('btn-open-attendance-export', false);
+        $uiResponse->assertSee('attendance-export-modal', false);
+        $uiResponse->assertSee(__('attendance.btn_export'));
+        $uiResponse->assertSee('2026-11-01');
+        $uiResponse->assertSee('2026-11-30');
 
         $exportResponse = $this->actingAs($admin)->get(route('attendance.export', $filters));
         $rows = $this->parseCsvRows($exportResponse->streamedContent());

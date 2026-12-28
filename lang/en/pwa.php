@@ -53,7 +53,7 @@ return [
     'not_synced_hint'           => 'Sign in to your account while online to automatically cache your next 14 days of work schedules.',
     'snapshot_staff_label'      => 'Staff Profile',
     'snapshot_al_balance'       => 'Annual Leave Balance (AL)',
-    'snapshot_dp_balance'       => 'Day Payment Balance (DP)',
+    'snapshot_dp_balance'       => 'Day Off Payment Balance (DP)',
     'snapshot_days_unit'        => 'days',
     'snapshot_14_days_title'    => 'Upcoming 14-Day Schedule',
     'col_date'                  => 'Date',

@@ -42,7 +42,137 @@
     <div class="space-y-5" x-data="{
         edit: { action: '', clockIn: '', clockOut: '', status: 'on_time', name: '', notes: '' },
         del: { action: '', name: '' },
-        inspectPhoto: { url: '', title: '', name: '', time: '', distance: '' }
+        inspectPhoto: { url: '', title: '', name: '', time: '', distance: '' },
+        exportBaseUrl: @js(route('attendance.export')),
+        activeExportFilters: @js(array_filter(request()->only(['date_from', 'date_to', 'start_date', 'end_date', 'department_id', 'status', 'search']), static fn ($v) => $v !== null && $v !== '')),
+        exportModal: {
+            format: 'csv',
+            includeDayOff: false,
+            includeLeave: false,
+            loading: false,
+            error: '',
+            dateFrom: '',
+            dateTo: '',
+            departmentLabel: '',
+            statusLabel: '',
+            search: ''
+        },
+        readActiveFilters() {
+            const filters = {};
+            const dateFromEl = document.getElementById('filter_date_from');
+            const dateToEl = document.getElementById('filter_date_to');
+            const deptEl = document.getElementById('filter_department_id');
+            const statusEl = document.getElementById('filter_status');
+            const searchEl = document.getElementById('filter_search');
+
+            const rawFrom = dateFromEl ? dateFromEl.value.trim() : (this.activeExportFilters.date_from || this.activeExportFilters.start_date || '');
+            const rawTo = dateToEl ? dateToEl.value.trim() : (this.activeExportFilters.date_to || this.activeExportFilters.end_date || '');
+            const rawDept = deptEl ? deptEl.value.trim() : (this.activeExportFilters.department_id || '');
+            const rawStatus = statusEl ? statusEl.value.trim() : (this.activeExportFilters.status || 'all');
+            const rawSearch = searchEl ? searchEl.value.trim() : (this.activeExportFilters.search || '');
+
+            if (rawFrom) filters.date_from = rawFrom;
+            if (rawTo) filters.date_to = rawTo;
+            if (rawDept) filters.department_id = rawDept;
+            if (rawStatus && rawStatus !== 'all') filters.status = rawStatus;
+            if (rawSearch) filters.search = rawSearch;
+
+            this.exportModal.dateFrom = rawFrom;
+            this.exportModal.dateTo = rawTo;
+            this.exportModal.departmentLabel = deptEl && deptEl.selectedIndex >= 0
+                ? deptEl.options[deptEl.selectedIndex].text.trim()
+                : @js(__('attendance.filter_all_departments'));
+            this.exportModal.statusLabel = statusEl && statusEl.selectedIndex >= 0
+                ? statusEl.options[statusEl.selectedIndex].text.trim()
+                : @js(__('attendance.filter_all_statuses'));
+            this.exportModal.search = rawSearch;
+
+            return filters;
+        },
+        openExportModal() {
+            this.exportModal.format = 'csv';
+            this.exportModal.includeDayOff = false;
+            this.exportModal.includeLeave = false;
+            this.exportModal.loading = false;
+            this.exportModal.error = '';
+            this.readActiveFilters();
+            this.$dispatch('open-modal', 'attendance-export-modal');
+        },
+        async submitExport() {
+            if (this.exportModal.loading) return;
+            this.exportModal.loading = true;
+            this.exportModal.error = '';
+
+            try {
+                const params = new URLSearchParams(this.readActiveFilters());
+                params.set('format', this.exportModal.format || 'csv');
+                params.set('include_day_off', this.exportModal.includeDayOff ? '1' : '0');
+                params.set('include_leave', this.exportModal.includeLeave ? '1' : '0');
+
+                const url = this.exportBaseUrl + '?' + params.toString();
+                const response = await fetch(url, {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json, text/csv, application/pdf',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    credentials: 'same-origin'
+                });
+
+                if (!response.ok) {
+                    const fallbackServerMessage = @js(__('attendance.err_server_response', ['status' => '__STATUS__'])).replace('__STATUS__', String(response.status));
+                    let message = fallbackServerMessage;
+                    const contentType = response.headers.get('content-type') || '';
+
+                    if (response.status === 401 || response.status === 419) {
+                        message = @js(__('attendance.err_session_expired'));
+                    } else if (contentType.includes('application/json')) {
+                        try {
+                            const data = await response.json();
+                            if (data && data.errors) {
+                                const firstKey = Object.keys(data.errors)[0];
+                                if (firstKey && Array.isArray(data.errors[firstKey]) && data.errors[firstKey][0]) {
+                                    message = data.errors[firstKey][0];
+                                } else if (data.message) {
+                                    message = data.message;
+                                }
+                            } else if (data && data.message) {
+                                message = data.message;
+                            }
+                        } catch (_) {
+                            message = fallbackServerMessage;
+                        }
+                    }
+
+                    this.exportModal.error = message;
+                    return;
+                }
+
+                const blob = await response.blob();
+                const disposition = response.headers.get('content-disposition') || '';
+                const filenameMatch = disposition.match(/filename\*?=(?:UTF-8'')?\x22?([^\x22;\n]+)\x22?/i)
+                    || disposition.match(/filename=([^;\n]+)/i);
+                let filename = 'attendance-report.' + (this.exportModal.format || 'csv');
+                if (filenameMatch && filenameMatch[1]) {
+                    filename = filenameMatch[1].trim().replace(/^['\x22]+|['\x22]+$/g, '');
+                }
+
+                const blobUrl = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = blobUrl;
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+
+                this.$dispatch('close-modal', 'attendance-export-modal');
+            } catch (err) {
+                this.exportModal.error = @js(__('attendance.err_network'));
+            } finally {
+                this.exportModal.loading = false;
+            }
+        }
     }">
         @if (session('success'))
             <div class="bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 rounded-xl p-3.5 text-sm">
@@ -160,18 +290,20 @@
                 </div>
             </form>
 
-            <!-- Bar Utilitas Ekspor Payroll CSV (Mengikuti parameter filter aktif) -->
+            <!-- Bar Utilitas Ekspor Laporan (CSV / PDF dengan Opsi Day Off & Cuti) -->
             <div class="mt-3 pt-3 border-t border-line flex flex-wrap items-center justify-between gap-2">
                 <p class="text-2xs text-ink-muted">
                     {{ __('attendance.export_report') }}
                 </p>
-                <a href="{{ route('attendance.export', request()->query()) }}"
-                   class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-accent/30 bg-accent/10 px-3.5 py-2 text-xs font-bold text-accent hover:bg-accent/15 transition">
+                <button type="button"
+                        id="btn-open-attendance-export"
+                        @click="openExportModal()"
+                        class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-accent/30 bg-accent/10 px-3.5 py-2 text-xs font-bold text-accent hover:bg-accent/15 transition cursor-pointer">
                     <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                     </svg>
-                    <span>{{ __('attendance.btn_export_csv') }}</span>
-                </a>
+                    <span>{{ __('attendance.btn_export') }}</span>
+                </button>
             </div>
         </div>
 
@@ -485,6 +617,137 @@
                 </form>
             </x-ui.modal>
         @endif
+
+        <!-- Modal Ekspor Riwayat Presensi (CSV & PDF) -->
+        <x-ui.modal name="attendance-export-modal" :title="__('attendance.modal_export_title')" maxWidth="lg">
+            <form @submit.prevent="submitExport()" class="space-y-4">
+                <p class="text-xs text-ink-muted">
+                    {{ __('attendance.modal_export_desc') }}
+                </p>
+
+                <!-- Ringkasan Filter Aktif -->
+                <div class="rounded-xl border border-line bg-surface-muted/60 p-3 space-y-1.5 text-xs">
+                    <div class="text-2xs font-bold uppercase tracking-wider text-ink-muted">
+                        {{ __('attendance.export_active_filters_label') }}
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-2xs text-ink">
+                        <div>
+                            <span class="text-ink-muted">{{ __('attendance.pdf_period_label') }}:</span>
+                            <span class="font-mono font-semibold" x-text="(exportModal.dateFrom || exportModal.dateTo) ? ((exportModal.dateFrom || '…') + ' — ' + (exportModal.dateTo || '…')) : @js(__('attendance.pdf_all_dates'))"></span>
+                        </div>
+                        <div>
+                            <span class="text-ink-muted">{{ __('attendance.pdf_department_label') }}:</span>
+                            <span class="font-semibold" x-text="exportModal.departmentLabel"></span>
+                        </div>
+                        <div>
+                            <span class="text-ink-muted">{{ __('attendance.pdf_status_label') }}:</span>
+                            <span class="font-semibold" x-text="exportModal.statusLabel"></span>
+                        </div>
+                        <template x-if="exportModal.search">
+                            <div>
+                                <span class="text-ink-muted">{{ __('attendance.filter_search_staff') }}:</span>
+                                <span class="font-semibold" x-text="exportModal.search"></span>
+                            </div>
+                        </template>
+                    </div>
+                    <p class="text-2xs text-ink-muted pt-1 border-t border-line/60">
+                        {{ __('attendance.export_current_month_note') }}
+                    </p>
+                </div>
+
+                <!-- Pilihan Format: CSV (Default) / PDF -->
+                <div class="space-y-2">
+                    <div class="text-xs font-semibold text-ink">
+                        {{ __('attendance.export_format_label') }}
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <label :class="exportModal.format === 'csv' ? 'border-accent bg-accent/10 ring-1 ring-accent/40' : 'border-line bg-surface hover:bg-surface-muted/60'"
+                               class="flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer transition">
+                            <input type="radio"
+                                   name="export_format"
+                                   value="csv"
+                                   x-model="exportModal.format"
+                                   class="mt-0.5 border-line-strong text-accent focus:ring-accent" />
+                            <span class="min-w-0">
+                                <span class="block text-xs font-bold text-ink">{{ __('attendance.export_format_csv_title') }}</span>
+                                <span class="block text-2xs text-ink-muted mt-0.5">{{ __('attendance.export_format_csv_desc') }}</span>
+                            </span>
+                        </label>
+
+                        <label :class="exportModal.format === 'pdf' ? 'border-accent bg-accent/10 ring-1 ring-accent/40' : 'border-line bg-surface hover:bg-surface-muted/60'"
+                               class="flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer transition">
+                            <input type="radio"
+                                   name="export_format"
+                                   value="pdf"
+                                   x-model="exportModal.format"
+                                   class="mt-0.5 border-line-strong text-accent focus:ring-accent" />
+                            <span class="min-w-0">
+                                <span class="block text-xs font-bold text-ink">{{ __('attendance.export_format_pdf_title') }}</span>
+                                <span class="block text-2xs text-ink-muted mt-0.5">{{ __('attendance.export_format_pdf_desc', ['max' => \App\Services\AttendanceExportService::MAX_PDF_ROWS]) }}</span>
+                            </span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Opsi Checkbox Tambahan (Default Tidak Tercentang) -->
+                <div class="space-y-2">
+                    <div class="text-xs font-semibold text-ink">
+                        {{ __('attendance.export_options_label') }}
+                    </div>
+
+                    <label class="flex items-start gap-2.5 rounded-xl border border-line bg-surface hover:bg-surface-muted/50 p-3 cursor-pointer transition">
+                        <input type="checkbox"
+                               id="export_include_day_off"
+                               name="include_day_off"
+                               x-model="exportModal.includeDayOff"
+                               class="mt-0.5 rounded border-line-strong bg-surface text-accent focus:ring-accent" />
+                        <span class="min-w-0">
+                            <span class="block text-xs font-semibold text-ink">{{ __('attendance.export_include_day_off_label') }}</span>
+                            <span class="block text-2xs text-ink-muted mt-0.5">{{ __('attendance.export_include_day_off_desc') }}</span>
+                        </span>
+                    </label>
+
+                    <label class="flex items-start gap-2.5 rounded-xl border border-line bg-surface hover:bg-surface-muted/50 p-3 cursor-pointer transition">
+                        <input type="checkbox"
+                               id="export_include_leave"
+                               name="include_leave"
+                               x-model="exportModal.includeLeave"
+                               class="mt-0.5 rounded border-line-strong bg-surface text-accent focus:ring-accent" />
+                        <span class="min-w-0">
+                            <span class="block text-xs font-semibold text-ink">{{ __('attendance.export_include_leave_label') }}</span>
+                            <span class="block text-2xs text-ink-muted mt-0.5">{{ __('attendance.export_include_leave_desc') }}</span>
+                        </span>
+                    </label>
+                </div>
+
+                <!-- Alert Validasi / Error HTTP 422 -->
+                <template x-if="exportModal.error">
+                    <div role="alert"
+                         class="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs font-medium text-red-700 dark:text-red-300"
+                         x-text="exportModal.error"></div>
+                </template>
+
+                <div class="pt-2 border-t border-line flex items-center justify-end gap-2">
+                    <button type="button"
+                            @click="$dispatch('close-modal', 'attendance-export-modal')"
+                            :disabled="exportModal.loading"
+                            class="rounded-xl border border-line bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-surface-muted disabled:opacity-50 transition cursor-pointer">
+                        {{ __('common.cancel') }}
+                    </button>
+                    <button type="submit"
+                            :disabled="exportModal.loading"
+                            class="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-95 disabled:opacity-60 transition cursor-pointer">
+                        <template x-if="exportModal.loading">
+                            <svg class="w-3.5 h-3.5 animate-spin shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                        </template>
+                        <span x-text="exportModal.loading ? @js(__('attendance.export_downloading')) : @js(__('attendance.btn_download_export'))"></span>
+                    </button>
+                </div>
+            </form>
+        </x-ui.modal>
 
         <!-- Modal Inspeksi Swafoto Resolusi Penuh -->
         <x-ui.modal name="inspect-attendance-photo-modal" :title="__('attendance.modal_inspect_selfie_title')" maxWidth="md">

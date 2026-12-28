@@ -7,9 +7,7 @@ use App\Support\WebPushNotificationRegistry;
 use App\Models\Employee;
 use App\Models\LeaveRequest;
 use App\Models\LeaveRequestApproval;
-use App\Models\Shift;
 use App\Models\User;
-use App\Models\WorkSchedule;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +23,8 @@ class LeaveApprovalService
         private readonly LeaveLedgerService $leaveLedgerService,
         private readonly SmartDecisionService $smartDecisionService,
         private readonly ?WebPushService $webPushService = null,
-        private readonly ?AuditTrailService $auditTrailService = null
+        private readonly ?AuditTrailService $auditTrailService = null,
+        private readonly ?LeaveRosterSyncService $leaveRosterSyncService = null
     ) {}
 
     /**
@@ -463,11 +462,17 @@ class LeaveApprovalService
                     ? $lockedRequest->end_date->toDateString()
                     : Carbon::parse($lockedRequest->end_date, 'Asia/Jakarta')->toDateString();
 
-                $this->removeLeaveFromRoster($lockedEmployee, $startDateStr, $endDateStr, (int) $lockedRequest->id);
+                ($this->leaveRosterSyncService ?? app(LeaveRosterSyncService::class))->releaseApprovedLeave(
+                    $lockedRequest,
+                    $lockedEmployee,
+                    $startDateStr,
+                    $endDateStr
+                );
 
                 $lockedRequest->update([
                     'status' => LeaveRequest::STATUS_PENDING_HR,
                     'ledger_entry_id' => null,
+                    'roster_snapshot' => null,
                     'hr_approved_by' => null,
                     'hr_approved_at' => null,
                 ]);
@@ -706,154 +711,11 @@ class LeaveApprovalService
     }
 
     /**
-     * Resolve an existing company OFF/LIBUR shift template or create a single fallback OFF shift.
-     */
-    private function resolveOrCreateOffShift(int $companyId): Shift
-    {
-        $offShift = Shift::withoutGlobalScopes()
-            ->where('company_id', $companyId)
-            ->whereNull('deleted_at')
-            ->where(function ($query): void {
-                $query->whereRaw('LOWER(code) IN (?, ?)', ['off', 'libur'])
-                    ->orWhereRaw('LOWER(name) IN (?, ?, ?, ?)', ['off', 'libur', 'day off', 'hari libur']);
-            })
-            ->orderByRaw("CASE WHEN LOWER(code) = 'off' THEN 0 WHEN LOWER(code) = 'libur' THEN 1 ELSE 2 END")
-            ->orderBy('id')
-            ->first();
-
-        if ($offShift !== null) {
-            return $offShift;
-        }
-
-        return Shift::withoutGlobalScopes()->create([
-            'company_id' => $companyId,
-            'code' => 'OFF',
-            'name' => 'Day Off',
-            'start_time' => '00:00:00',
-            'end_time' => '00:00:00',
-            'cross_day' => false,
-            'grace_period_minutes' => 0,
-            'color_badge' => '#9CA3AF',
-            'is_active' => true,
-            'is_auto_assignable' => false,
-        ]);
-    }
-
-    /**
-     * Synchronize the employee's work schedules across the approved leave date range to OFF.
+     * Synchronize the employee's work schedules across the approved leave date range using built-in OFF.
      */
     private function syncApprovedLeaveToRoster(LeaveRequest $leaveRequest, Employee $employee): void
     {
-        $offShift = $this->resolveOrCreateOffShift((int) $leaveRequest->company_id);
-
-        $start = Carbon::parse($leaveRequest->start_date, 'Asia/Jakarta')->startOfDay();
-        $end = Carbon::parse($leaveRequest->end_date, 'Asia/Jakarta')->startOfDay();
-        $leaveCode = $leaveRequest->leaveType?->code ?? 'LEAVE';
-        $leaveName = $leaveRequest->leaveType?->name ?? $leaveCode;
-        $cleanReason = trim(str_replace(["\r", "\n"], ' ', (string) $leaveRequest->reason));
-        $structuredNotes = mb_substr("LEAVE:{$leaveCode}:{$leaveRequest->id}|{$leaveName}: {$cleanReason}", 0, 500);
-
-        $cursor = $start->copy();
-        while ($cursor->lessThanOrEqualTo($end)) {
-            $dateStr = $cursor->toDateString();
-
-            $daySchedules = WorkSchedule::withoutGlobalScopes()
-                ->with(['shift' => fn ($q) => $q->withoutGlobalScopes()->withTrashed()])
-                ->where('company_id', $leaveRequest->company_id)
-                ->where('employee_id', $employee->id)
-                ->whereDate('schedule_date', $dateStr)
-                ->orderBy('id')
-                ->get();
-
-            $hasOtherLockedLeave = $daySchedules->contains(function (WorkSchedule $ws) use ($leaveRequest): bool {
-                if (! $ws->isLockedLeave()) {
-                    return false;
-                }
-
-                $meta = $ws->parseLeaveMetadata();
-                $existingReqId = $meta['leave_request_id'] ?? null;
-                if ($existingReqId !== null) {
-                    return (int) $existingReqId !== (int) $leaveRequest->id;
-                }
-
-                if (preg_match('/^LEAVE:[^:|]+:(\d+)/', (string) $ws->notes, $matches) === 1) {
-                    return (int) $matches[1] !== (int) $leaveRequest->id;
-                }
-
-                return true;
-            });
-
-            if ($hasOtherLockedLeave) {
-                $cursor->addDay();
-
-                continue;
-            }
-
-            $isRegularPublishedOff = $daySchedules->isNotEmpty()
-                && $daySchedules->every(function (WorkSchedule $ws): bool {
-                    return $ws->isOff() && $ws->status === 'published' && ! $ws->isLockedLeave();
-                });
-
-            if ($isRegularPublishedOff) {
-                $cursor->addDay();
-
-                continue;
-            }
-
-            if ($daySchedules->isNotEmpty()) {
-                $primary = $daySchedules->first();
-
-                // Delete any secondary split-shift segments on the same date
-                foreach ($daySchedules->slice(1) as $extraSegment) {
-                    $extraSegment->delete();
-                }
-
-                $primary->update([
-                    'shift_id' => $offShift->id,
-                    'custom_start_time' => null,
-                    'custom_end_time' => null,
-                    'published_start_time' => null,
-                    'published_end_time' => null,
-                    'duty_tag_id' => null,
-                    'status' => 'published',
-                    'notes' => $structuredNotes,
-                ]);
-            } else {
-                WorkSchedule::withoutGlobalScopes()->create([
-                    'company_id' => $leaveRequest->company_id,
-                    'employee_id' => $employee->id,
-                    'shift_id' => $offShift->id,
-                    'schedule_date' => $dateStr,
-                    'custom_start_time' => null,
-                    'custom_end_time' => null,
-                    'published_start_time' => null,
-                    'published_end_time' => null,
-                    'duty_tag_id' => null,
-                    'status' => 'published',
-                    'notes' => $structuredNotes,
-                ]);
-            }
-
-            $cursor->addDay();
-        }
-    }
-
-    /**
-     * Remove locked LEAVE: schedules belonging strictly to the given leaveRequestId across its date range.
-     */
-    private function removeLeaveFromRoster(Employee $employee, string $startDateStr, string $endDateStr, int $leaveRequestId): void
-    {
-        WorkSchedule::withoutGlobalScopes()
-            ->where('company_id', $employee->company_id)
-            ->where('employee_id', $employee->id)
-            ->whereDate('schedule_date', '>=', $startDateStr)
-            ->whereDate('schedule_date', '<=', $endDateStr)
-            ->where(function ($q) use ($leaveRequestId): void {
-                $q->where('notes', 'like', "LEAVE:%:{$leaveRequestId}|%")
-                    ->orWhere('notes', 'like', "LEAVE:%:{$leaveRequestId}:%")
-                    ->orWhere('notes', 'like', "LEAVE:%:{$leaveRequestId}");
-            })
-            ->delete();
+        ($this->leaveRosterSyncService ?? app(LeaveRosterSyncService::class))->syncApprovedLeave($leaveRequest, $employee);
     }
 
     /**
