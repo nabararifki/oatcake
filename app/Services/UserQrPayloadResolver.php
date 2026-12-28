@@ -82,7 +82,7 @@ class UserQrPayloadResolver
                 self::TYPE_USERNAME => $profile['username'] !== '' ? $profile['username'] : $default,
                 self::TYPE_PHONE_NUMBER => $profile['phone_number'] !== '' ? $profile['phone_number'] : $default,
                 self::TYPE_JOIN_DATE => $profile['join_date'] !== '' ? $profile['join_date'] : $default,
-                self::TYPE_TAG => $this->resolveTagSegment($field['tag_id'] ?? null, $profile['tag_codes_by_id'], $default),
+                self::TYPE_TAG => $this->resolveTagSegment($field, $profile['tag_codes_by_id'], $default),
                 default => '',
             };
 
@@ -192,21 +192,55 @@ class UserQrPayloadResolver
     }
 
     /**
-     * Resolve a single tag field to the tag's code when assigned to the employee, otherwise the optional default.
+     * Extract ordered, deduplicated positive integer tag IDs from a tag QR field,
+     * supporting both canonical `tag_ids` array and legacy single `tag_id`.
      *
-     * @param  array<string, string>  $tagCodesById
+     * @param  array<string, mixed>  $field
+     * @return list<int>
      */
-    private function resolveTagSegment(mixed $tagId, array $tagCodesById, string $default): string
+    public static function extractOrderedTagIds(array $field): array
     {
-        if ($tagId === null || $tagId === '' || ! is_numeric($tagId)) {
-            return $default;
+        $rawCandidates = [];
+        if (array_key_exists('tag_ids', $field) && is_array($field['tag_ids'])) {
+            $rawCandidates = $field['tag_ids'];
+        } elseif (array_key_exists('tag_id', $field) && $field['tag_id'] !== null && $field['tag_id'] !== '') {
+            $rawCandidates = [$field['tag_id']];
         }
 
-        $key = (string) (int) $tagId;
+        $ordered = [];
+        $seen = [];
+        foreach ($rawCandidates as $candidate) {
+            if (! is_numeric($candidate)) {
+                continue;
+            }
+            $id = (int) $candidate;
+            if ($id < 1 || isset($seen[$id])) {
+                continue;
+            }
+            $seen[$id] = true;
+            $ordered[] = $id;
+        }
 
-        return array_key_exists($key, $tagCodesById)
-            ? $tagCodesById[$key]
-            : $default;
+        return $ordered;
+    }
+
+    /**
+     * Resolve a tag field using ordered priority fallback (first matching tag wins),
+     * otherwise returning the optional default value.
+     *
+     * @param  array<string, mixed>  $field
+     * @param  array<string, string>  $tagCodesById
+     */
+    private function resolveTagSegment(array $field, array $tagCodesById, string $default): string
+    {
+        foreach (self::extractOrderedTagIds($field) as $tagId) {
+            $key = (string) $tagId;
+            if (array_key_exists($key, $tagCodesById)) {
+                return $tagCodesById[$key];
+            }
+        }
+
+        return $default;
     }
 
     /**

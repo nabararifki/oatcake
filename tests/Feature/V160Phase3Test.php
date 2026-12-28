@@ -181,7 +181,7 @@ class V160Phase3Test extends TestCase
                 ],
             ])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['qr_template_fields.0.tag_id']);
+            ->assertJsonValidationErrors(['qr_template_fields.0.tag_ids']);
 
         // Valid save preserving intentional spaces inside static_string (" " and " - ")
         $this->actingAs($this->adminUser)
@@ -415,7 +415,7 @@ class V160Phase3Test extends TestCase
             ->firstOrFail();
 
         $this->assertNotSame($oldTagAId, $restoredTagA->id);
-        $this->assertSame($restoredTagA->id, (int) ($restoredCompany->qr_template_fields[0]['tag_id'] ?? 0));
+        $this->assertSame([$restoredTagA->id], $restoredCompany->qr_template_fields[0]['tag_ids'] ?? []);
         $this->assertSame('CUSTOM-BK-42', $this->staffUser->fresh()->custom_qr_value);
     }
 

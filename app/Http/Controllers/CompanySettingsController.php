@@ -133,6 +133,8 @@ class CompanySettingsController extends Controller
             'qr_template_fields.*.type' => ['required', 'string', Rule::in(UserQrPayloadResolver::FIELD_TYPES)],
             'qr_template_fields.*.value' => ['nullable', 'string', 'max:100'],
             'qr_template_fields.*.tag_id' => ['nullable', 'integer'],
+            'qr_template_fields.*.tag_ids' => ['nullable', 'array', 'max:50'],
+            'qr_template_fields.*.tag_ids.*' => ['integer'],
             'qr_template_fields.*.default_value' => ['nullable', 'string', 'max:100'],
             'qr_template_fields.*.max_length' => ['nullable', 'integer', 'min:1', 'max:255'],
             'qr_template_fields.*.length_mode' => ['nullable', 'string', Rule::in(UserQrPayloadResolver::LENGTH_MODES)],
@@ -150,8 +152,10 @@ class CompanySettingsController extends Controller
 
         $tagIdsToVerify = [];
         foreach ($rawFields as $field) {
-            if (($field['type'] ?? null) === UserQrPayloadResolver::TYPE_TAG && isset($field['tag_id']) && $field['tag_id'] !== null) {
-                $tagIdsToVerify[] = (int) $field['tag_id'];
+            if (($field['type'] ?? null) === UserQrPayloadResolver::TYPE_TAG && is_array($field)) {
+                foreach (UserQrPayloadResolver::extractOrderedTagIds($field) as $tid) {
+                    $tagIdsToVerify[] = $tid;
+                }
             }
         }
         $tagIdsToVerify = array_values(array_unique($tagIdsToVerify));
@@ -202,12 +206,18 @@ class CompanySettingsController extends Controller
             }
 
             if ($type === UserQrPayloadResolver::TYPE_TAG) {
-                $tagId = isset($field['tag_id']) && is_numeric($field['tag_id'])
-                    ? (int) $field['tag_id']
-                    : null;
+                $orderedTagIds = UserQrPayloadResolver::extractOrderedTagIds($field);
+                $hasInvalidTag = $orderedTagIds === [];
 
-                if ($tagId === null || ! isset($validTagIdLookup[$tagId])) {
-                    $errors["qr_template_fields.{$index}.tag_id"] = [__('company.qr_err_invalid_tag')];
+                foreach ($orderedTagIds as $tid) {
+                    if (! isset($validTagIdLookup[$tid])) {
+                        $hasInvalidTag = true;
+                        break;
+                    }
+                }
+
+                if ($hasInvalidTag) {
+                    $errors["qr_template_fields.{$index}.tag_ids"] = [__('company.qr_err_invalid_tag')];
                     $rowHasError = true;
                 }
 
@@ -217,7 +227,7 @@ class CompanySettingsController extends Controller
 
                 $normalizedFields[] = [
                     'type' => $type,
-                    'tag_id' => $tagId,
+                    'tag_ids' => $orderedTagIds,
                     'default_value' => $defaultValue,
                     'max_length' => $maxLength,
                     'length_mode' => $lengthMode,
@@ -706,16 +716,37 @@ class CompanySettingsController extends Controller
 
             if ($lockedCompany !== null && is_array($lockedCompany->qr_template_fields)) {
                 $originalFields = $lockedCompany->qr_template_fields;
-                $cleanedFields = array_values(array_filter(
-                    $originalFields,
-                    static fn (mixed $field): bool => ! (
-                        is_array($field)
-                        && ($field['type'] ?? null) === UserQrPayloadResolver::TYPE_TAG
-                        && (int) ($field['tag_id'] ?? 0) === (int) $tag->id
-                    )
-                ));
+                $cleanedFields = [];
+                $modified = false;
+                $deletedTagId = (int) $tag->id;
 
-                if (count($cleanedFields) !== count($originalFields)) {
+                foreach ($originalFields as $field) {
+                    if (! is_array($field) || ($field['type'] ?? null) !== UserQrPayloadResolver::TYPE_TAG) {
+                        $cleanedFields[] = $field;
+                        continue;
+                    }
+
+                    $orderedIds = UserQrPayloadResolver::extractOrderedTagIds($field);
+                    $remainingIds = array_values(array_filter(
+                        $orderedIds,
+                        static fn (int $tid): bool => $tid !== $deletedTagId
+                    ));
+
+                    if ($remainingIds === []) {
+                        $modified = true;
+                        continue;
+                    }
+
+                    if (count($remainingIds) !== count($orderedIds)) {
+                        $field['tag_ids'] = $remainingIds;
+                        unset($field['tag_id']);
+                        $modified = true;
+                    }
+
+                    $cleanedFields[] = $field;
+                }
+
+                if ($modified) {
                     $lockedCompany->qr_template_fields = $cleanedFields;
                     $lockedCompany->save();
                 }

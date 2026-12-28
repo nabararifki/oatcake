@@ -1415,23 +1415,76 @@
                                             </div>
                                         </template>
 
-                                        <!-- Input Kontekstual: Tag (Pilih 1 Tag + Default Opsional) -->
+                                        <!-- Input Kontekstual: Tag (Multi-Tag Berurutan / Priority Fallback + Default Opsional) -->
                                         <template x-if="field.type === 'tag'">
-                                            <div class="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                                <div class="space-y-1">
+                                            <div class="flex-1 min-w-0 grid grid-cols-1 lg:grid-cols-3 gap-2.5">
+                                                <div class="lg:col-span-2 space-y-1.5">
                                                     <label class="block text-2xs font-semibold text-ink-muted">{{ __('company.qr_field_tag_label') }}</label>
-                                                    <select x-model="field.tag_id"
+
+                                                    <!-- Daftar Tag Terpilih Sesuai Urutan Prioritas -->
+                                                    <div class="flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 py-2 min-h-[2.35rem]">
+                                                        <template x-if="field.tag_ids.length === 0">
+                                                            <span class="text-2xs text-ink-faint italic">{{ __('company.qr_field_tag_empty') }}</span>
+                                                        </template>
+
+                                                        <template x-for="(tid, tIdx) in field.tag_ids" :key="tid">
+                                                            <span :class="isTagIdOrphan(tid) ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300' : 'border-brand/30 bg-brand/10 text-ink'"
+                                                                  class="inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-2xs font-medium">
+                                                                <span class="inline-flex items-center justify-center rounded bg-surface-muted px-1 font-mono text-[10px] font-bold text-ink-muted"
+                                                                      x-text="'#' + (tIdx + 1)"></span>
+                                                                <span class="font-mono" x-text="getTagDisplay(tid)"></span>
+                                                                <template x-if="field.tag_ids.length > 1">
+                                                                    <span class="inline-flex items-center gap-0.5 ml-0.5">
+                                                                        <button type="button"
+                                                                                @click="moveTagInField(field, tIdx, tIdx - 1)"
+                                                                                :disabled="tIdx === 0"
+                                                                                title="{{ __('company.qr_field_tag_move_left') }}"
+                                                                                aria-label="{{ __('company.qr_field_tag_move_left') }}"
+                                                                                class="p-0.5 rounded hover:bg-surface-muted disabled:opacity-30 cursor-pointer">
+                                                                            <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                                <path d="M15 19l-7-7 7-7" />
+                                                                            </svg>
+                                                                        </button>
+                                                                        <button type="button"
+                                                                                @click="moveTagInField(field, tIdx, tIdx + 1)"
+                                                                                :disabled="tIdx === field.tag_ids.length - 1"
+                                                                                title="{{ __('company.qr_field_tag_move_right') }}"
+                                                                                aria-label="{{ __('company.qr_field_tag_move_right') }}"
+                                                                                class="p-0.5 rounded hover:bg-surface-muted disabled:opacity-30 cursor-pointer">
+                                                                            <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                                <path d="M9 5l7 7-7 7" />
+                                                                            </svg>
+                                                                        </button>
+                                                                    </span>
+                                                                </template>
+                                                                <button type="button"
+                                                                        @click="removeTagFromField(field, tIdx)"
+                                                                        title="{{ __('company.qr_field_tag_remove') }}"
+                                                                        aria-label="{{ __('company.qr_field_tag_remove') }}"
+                                                                        class="ml-0.5 p-0.5 rounded text-ink-muted hover:text-red-600 dark:hover:text-red-400 cursor-pointer">
+                                                                    <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                        <path d="M6 18L18 6M6 6l12 12" />
+                                                                    </svg>
+                                                                </button>
+                                                            </span>
+                                                        </template>
+                                                    </div>
+
+                                                    <!-- Dropdown Tambah Tag Berikutnya -->
+                                                    <select @change="addTagToField(field, $event.target.value, $event.target)"
                                                             class="w-full rounded-xl border border-line bg-surface px-2.5 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-brand">
                                                         <option value="">{{ __('company.qr_field_tag_placeholder') }}</option>
-                                                        <template x-for="t in availableTags" :key="t.id">
+                                                        <template x-for="t in availableTagsForField(field)" :key="t.id">
                                                             <option :value="String(t.id)" x-text="t.code + ' — ' + t.name"></option>
                                                         </template>
                                                     </select>
+
                                                     <template x-if="isOrphanTag(field)">
-                                                        <p class="text-2xs font-medium text-amber-700 dark:text-amber-300 mt-1">{{ __('company.qr_orphan_tag_warning') }}</p>
+                                                        <p class="text-2xs font-medium text-amber-700 dark:text-amber-300">{{ __('company.qr_orphan_tag_warning') }}</p>
                                                     </template>
+                                                    <p class="text-2xs text-ink-muted leading-snug">{{ __('company.qr_field_tag_priority_hint') }}</p>
                                                 </div>
-                                                <div class="space-y-1">
+                                                <div class="space-y-1.5">
                                                     <label class="block text-2xs font-semibold text-ink-muted">{{ __('company.qr_field_default_label') }}</label>
                                                     <input type="text"
                                                            maxlength="100"

@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.6.2] - 2026-12-29
+
+### Added
+- **Multi-Tag Priority Fallback Berurutan pada Builder QR (`tag_ids`)**:
+  - Perluasan `app/Services/UserQrPayloadResolver.php` dengan helper statis `extractOrderedTagIds(array $field)` dan evaluasi `resolveTagSegment()` berurutan (*first-match wins* `#1 → #2 → #3 → ...`): tag pertama yang dimiliki karyawan dipakai (berhenti pada kecocokan pertama), dan bila tidak ada yang cocok jatuh ke `default_value` dengan tetap menghormati `max_length`, `length_mode` (`fit`/`pad_right`), serta aturan `""` vs `" "`. Untuk menampilkan 2 tag sekaligus, admin tetap menambahkan field `tag` terpisah.
+  - UI pemilih multi-tag berurutan pada `resources/views/settings/company.blade.php` & `resources/js/qr.js`: *chip/pill* prioritas bernomor urut (`#1`, `#2`, ...) dengan tombol geser kiri/kanan, tombol hapus per tag, penanda *orphan* amber (`isTagIdOrphan`), dropdown tambah tag terfilter (`availableTagsForField`), petunjuk prioritas ringkas, serta paritas *live preview* dengan `UserQrPayloadResolver`.
+  - Penambahan kunci lokalisasi simetris pada `lang/id/company.php` dan `lang/en/company.php` (`qr_field_tag_label`, `qr_field_tag_placeholder`, `qr_field_tag_priority_hint`, `qr_field_tag_empty`, `qr_field_tag_move_left`, `qr_field_tag_move_right`, `qr_field_tag_remove`).
+  - Penambahan suite pengujian `tests/Feature/V162QrMultiTagPriorityTest.php` (5 skenario mencakup rantai prioritas 3 tag, 2 field `tag` terpisah `HOD-DW`, validasi/deduplikasi/isolasi tenant/kontrol panjang, hapus tag parsial vs total, serta kompatibilitas legacy `tag_id` + backup/restore).
+
+### Changed
+- **Validasi Kanonis `tag_ids` & Kompatibilitas Legacy `tag_id` (`CompanySettingsController::updateQr`, `CompanyRestoreService`)**:
+  - Validasi `PUT /settings/company/qr` menerima `qr_template_fields.*.tag_ids` (serta input lama `tag_id` tunggal yang dinormalisasi otomatis), menolak HTTP 422 bila kosong atau mengandung tag lintas tenant, dan menyimpan format kanonis `tag_ids` yang terdeduplikasi mempertahankan urutan pilihan pertama.
+  - `app/Services/CompanyRestoreService.php` meremapping seluruh elemen `tag_ids` dengan urutan prioritas tetap terjaga dan mengonversi payload backup legacy ber-`tag_id` tunggal ke format kanonis `tag_ids`.
+  - Penyelarasan 2 asersi pada `tests/Feature/V160Phase3Test.php` ke struktur kanonis `tag_ids`.
+
+### Fixed
+- **Pembersihan Parsial Saat Menghapus Tag (`CompanySettingsController::destroyTag`)**:
+  - Di dalam transaksi `lockForUpdate()`, menghapus tag yang dipakai pada field `tag` multi-pilihan kini hanya mengeluarkan ID tag tersebut dari `tag_ids` sambil mempertahankan urutan prioritas tag tersisa (`[T1, T2, T3]` hapus `T2` → `[T1, T3]`), dan hanya menghapus baris field apabila `tag_ids` menjadi kosong (`[]`).
+
+### Upgrade / Deployment Notes
+- Tidak ada migrasi database baru dan tidak ada dependensi Composer/npm baru pada patch **v1.6.2**.
+- Untuk *upgrade* dari **v1.6.1**: cukup jalankan `git pull`, `npm run build`, dan segarkan cache Laravel (`php artisan optimize:clear && php artisan optimize`). Data lama yang masih menyimpan `tag_id` tunggal tetap kompatibel penuh.
+
+### Verified
+- `npm run build` (**exit code 0**, `3.91s`, `app-uhQpexg5.js` `479.93 kB`, `browser-BUZhD0ka.js` `25.77 kB`, 0 peringatan *chunk size*).
+- `php artisan test` lulus penuh (**exit code 0**, `40.44s`): **444 pengujian (11.974 asersi) lulus 100%**.
+
 ## [v1.6.1] - 2026-12-28
 
 ### Changed

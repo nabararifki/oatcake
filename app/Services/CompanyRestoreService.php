@@ -391,8 +391,18 @@ class CompanyRestoreService
                         continue;
                     }
                     if (($field['type'] ?? null) === 'tag') {
-                        $oldTagId = $field['tag_id'] ?? null;
-                        $field['tag_id'] = $this->mapOptional($idMap, 'tags', $oldTagId);
+                        $oldTagIds = \App\Services\UserQrPayloadResolver::extractOrderedTagIds($field);
+                        $remappedTagIds = [];
+                        $seenTagIds = [];
+                        foreach ($oldTagIds as $oldTagId) {
+                            $newTagId = $this->mapOptional($idMap, 'tags', $oldTagId);
+                            if ($newTagId !== null && ! isset($seenTagIds[$newTagId])) {
+                                $seenTagIds[$newTagId] = true;
+                                $remappedTagIds[] = $newTagId;
+                            }
+                        }
+                        $field['tag_ids'] = $remappedTagIds;
+                        unset($field['tag_id']);
                     }
                     $remappedQrFields[] = $field;
                 }

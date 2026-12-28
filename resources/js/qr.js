@@ -186,15 +186,33 @@ export function registerQrComponents(Alpine) {
         qrEnabled: Boolean(config.qrEnabled),
         qrAllowUserCustom: Boolean(config.qrAllowUserCustom),
         fields: Array.isArray(config.fields)
-            ? config.fields.map((f, idx) => ({
-                _uid: `qr_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
-                type: f.type || 'name',
-                value: typeof f.value === 'string' ? f.value : '',
-                tag_id: f.tag_id !== null && f.tag_id !== undefined && f.tag_id !== '' ? String(f.tag_id) : '',
-                default_value: typeof f.default_value === 'string' ? f.default_value : '',
-                max_length: f.max_length !== null && f.max_length !== undefined && f.max_length !== '' ? String(f.max_length) : '',
-                length_mode: f.length_mode === 'pad_right' ? 'pad_right' : 'fit',
-            }))
+            ? config.fields.map((f, idx) => {
+                const rawIds = Array.isArray(f.tag_ids)
+                    ? f.tag_ids
+                    : (f.tag_id !== null && f.tag_id !== undefined && f.tag_id !== '' ? [f.tag_id] : []);
+                const tagIds = [];
+                const seen = new Set();
+                for (const id of rawIds) {
+                    const num = parseInt(id, 10);
+                    if (!Number.isNaN(num) && num > 0) {
+                        const key = String(num);
+                        if (!seen.has(key)) {
+                            seen.add(key);
+                            tagIds.push(key);
+                        }
+                    }
+                }
+
+                return {
+                    _uid: `qr_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
+                    type: f.type || 'name',
+                    value: typeof f.value === 'string' ? f.value : '',
+                    tag_ids: tagIds,
+                    default_value: typeof f.default_value === 'string' ? f.default_value : '',
+                    max_length: f.max_length !== null && f.max_length !== undefined && f.max_length !== '' ? String(f.max_length) : '',
+                    length_mode: f.length_mode === 'pad_right' ? 'pad_right' : 'fit',
+                };
+            })
             : [],
         availableTags: Array.isArray(config.availableTags) ? config.availableTags : [],
         sampleProfile: config.sampleProfile || {
@@ -227,7 +245,7 @@ export function registerQrComponents(Alpine) {
                 _uid: `qr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
                 type,
                 value: '',
-                tag_id: this.availableTags.length > 0 ? String(this.availableTags[0].id) : '',
+                tag_ids: [],
                 default_value: '',
                 max_length: '',
                 length_mode: 'fit',
@@ -235,10 +253,68 @@ export function registerQrComponents(Alpine) {
         },
 
         handleTypeChange(field) {
-            if (field && field.type === 'static_string') {
+            if (!field) return;
+            if (field.type === 'static_string') {
                 field.max_length = '';
                 field.length_mode = 'fit';
+                field.tag_ids = [];
+                return;
             }
+            if (field.type !== 'tag') {
+                field.tag_ids = [];
+            } else if (!Array.isArray(field.tag_ids)) {
+                field.tag_ids = [];
+            }
+        },
+
+        availableTagsForField(field) {
+            const selected = new Set(Array.isArray(field?.tag_ids) ? field.tag_ids.map(String) : []);
+            return this.availableTags.filter((t) => !selected.has(String(t.id)));
+        },
+
+        addTagToField(field, tagId, selectEl = null) {
+            if (!field) return;
+            if (!Array.isArray(field.tag_ids)) {
+                field.tag_ids = [];
+            }
+            const key = String(tagId || '').trim();
+            if (key !== '' && !field.tag_ids.includes(key)) {
+                field.tag_ids.push(key);
+            }
+            if (selectEl) {
+                selectEl.value = '';
+            }
+        },
+
+        removeTagFromField(field, tagIdx) {
+            if (!field || !Array.isArray(field.tag_ids)) return;
+            if (tagIdx >= 0 && tagIdx < field.tag_ids.length) {
+                field.tag_ids.splice(tagIdx, 1);
+            }
+        },
+
+        moveTagInField(field, fromIdx, toIdx) {
+            if (!field || !Array.isArray(field.tag_ids)) return;
+            if (fromIdx < 0 || toIdx < 0 || fromIdx >= field.tag_ids.length || toIdx >= field.tag_ids.length || fromIdx === toIdx) {
+                return;
+            }
+            const copy = [...field.tag_ids];
+            const temp = copy[fromIdx];
+            copy[fromIdx] = copy[toIdx];
+            copy[toIdx] = temp;
+            field.tag_ids = copy;
+        },
+
+        getTagDisplay(tagId) {
+            const tag = this.availableTags.find((t) => String(t.id) === String(tagId));
+            return tag ? `${tag.code} — ${tag.name}` : `#${tagId}`;
+        },
+
+        isTagIdOrphan(tagId) {
+            if (tagId === '' || tagId === null || tagId === undefined) {
+                return false;
+            }
+            return !this.availableTags.some((t) => String(t.id) === String(tagId));
         },
 
         applyLengthConstraint(rawVal, maxLengthRaw, lengthMode) {
@@ -324,11 +400,19 @@ export function registerQrComponents(Alpine) {
                     case 'join_date':
                         rawSegment = profile.join_date ? profile.join_date : def;
                         break;
-                    case 'tag':
-                        rawSegment = (field.tag_id && Object.prototype.hasOwnProperty.call(tagMap, String(field.tag_id)))
-                            ? tagMap[String(field.tag_id)]
-                            : def;
+                    case 'tag': {
+                        const orderedIds = Array.isArray(field.tag_ids) ? field.tag_ids : [];
+                        let matchedCode = null;
+                        for (const tid of orderedIds) {
+                            const key = String(tid);
+                            if (Object.prototype.hasOwnProperty.call(tagMap, key)) {
+                                matchedCode = tagMap[key];
+                                break;
+                            }
+                        }
+                        rawSegment = matchedCode !== null ? matchedCode : def;
                         break;
+                    }
                     default:
                         rawSegment = '';
                         break;
@@ -349,10 +433,10 @@ export function registerQrComponents(Alpine) {
         },
 
         isOrphanTag(field) {
-            if (!field || field.type !== 'tag' || field.tag_id === '' || field.tag_id === null || field.tag_id === undefined) {
+            if (!field || field.type !== 'tag' || !Array.isArray(field.tag_ids)) {
                 return false;
             }
-            return !this.availableTags.some((t) => String(t.id) === String(field.tag_id));
+            return field.tag_ids.some((id) => this.isTagIdOrphan(id));
         },
 
         async refreshPreviewQr() {
@@ -397,9 +481,12 @@ export function registerQrComponents(Alpine) {
                     : null;
                 const lengthMode = f.length_mode === 'pad_right' ? 'pad_right' : 'fit';
                 if (f.type === 'tag') {
+                    const orderedTagIds = Array.isArray(f.tag_ids)
+                        ? f.tag_ids.map((id) => Number(id)).filter((n) => Number.isInteger(n) && n > 0)
+                        : [];
                     return {
                         type: 'tag',
-                        tag_id: f.tag_id !== '' ? Number(f.tag_id) : null,
+                        tag_ids: orderedTagIds,
                         default_value: typeof f.default_value === 'string' ? f.default_value : '',
                         max_length: maxLen,
                         length_mode: lengthMode,
