@@ -391,12 +391,12 @@ class V11Phase1Test extends TestCase
         // Auto-seeded on Company::create
         $this->assertDatabaseHas('tags', [
             'company_id' => $company->id,
-            'code' => 'DAILY_WORKER',
+            'code' => 'DW',
             'name' => 'Daily Worker',
         ]);
         $this->assertDatabaseHas('tags', [
             'company_id' => $company->id,
-            'code' => 'CASUAL',
+            'code' => 'CAS',
             'name' => 'Casual',
         ]);
 
@@ -479,11 +479,11 @@ class V11Phase1Test extends TestCase
         $fixture = $this->createTenantFixture();
         $dwTag = Tag::withoutGlobalScopes()
             ->where('company_id', $fixture['company']->id)
-            ->where('code', 'DAILY_WORKER')
+            ->where('code', 'DW')
             ->firstOrFail();
         $casualTag = Tag::withoutGlobalScopes()
             ->where('company_id', $fixture['company']->id)
-            ->where('code', 'CASUAL')
+            ->where('code', 'CAS')
             ->firstOrFail();
 
         $fixture['foStaffEmp']->tags()->sync([$dwTag->id]);
@@ -551,7 +551,7 @@ class V11Phase1Test extends TestCase
         $fixture = $this->createTenantFixture();
         $dwTag = Tag::withoutGlobalScopes()
             ->where('company_id', $fixture['company']->id)
-            ->where('code', 'DAILY_WORKER')
+            ->where('code', 'DW')
             ->firstOrFail();
 
         $createHtml = $this->actingAs($fixture['hrAdminUser'])

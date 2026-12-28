@@ -35,13 +35,13 @@ class DefaultTagSeeder extends Seeder
         ],
         [
             'system_code' => 'DW',
-            'code' => 'DAILY_WORKER',
+            'code' => 'DW',
             'name' => 'Daily Worker',
             'badge_color' => '#0EA5E9',
         ],
         [
             'system_code' => 'CAS',
-            'code' => 'CASUAL',
+            'code' => 'CAS',
             'name' => 'Casual',
             'badge_color' => '#8B5CF6',
         ],

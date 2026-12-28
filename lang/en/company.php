@@ -94,7 +94,7 @@ return [
     'tag_label_name'              => 'Tag Name',
     'tag_placeholder_name'        => 'e.g. Daily Worker, Casual, Trainee',
     'tag_label_code'              => 'Tag Code (Optional)',
-    'tag_placeholder_code'        => 'e.g. DAILY_WORKER',
+    'tag_placeholder_code'        => 'e.g. DW',
     'tag_hint_code'               => 'Leave blank to auto-generate uppercase code from the tag name.',
     'tag_label_color'             => 'Badge Color',
     'tag_btn_save'                => 'Save Tag',

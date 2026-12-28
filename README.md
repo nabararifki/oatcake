@@ -4,12 +4,12 @@
 
 # OATCAKE
 
-![Version](https://img.shields.io/badge/version-v1.6.0-1A5FB4?style=flat-square)
+![Version](https://img.shields.io/badge/version-v1.6.1-1A5FB4?style=flat-square)
 ![Laravel](https://img.shields.io/badge/Laravel-12-FF2D20?style=flat-square)
 ![PHP](https://img.shields.io/badge/PHP-8.4%2B-777BB4?style=flat-square)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-336791?style=flat-square)
 
-**Hospitality HRIS & 24-Hour Roster Scheduling Platform — `v1.6.0`**
+**Hospitality HRIS & 24-Hour Roster Scheduling Platform — `v1.6.1`**
 
 OATCAKE adalah platform manajemen SDM dan penjadwalan rotasi kerja 24 jam non-stop yang dirancang khusus untuk operasional industri perhotelan dan resort berskala enterprise.
 
@@ -90,7 +90,7 @@ OATCAKE adalah platform manajemen SDM dan penjadwalan rotasi kerja 24 jam non-st
 
 ## Pengujian
 
-Jalankan seluruh rangkaian pengujian otomatis (**433 pengujian / 11.866 asersi**):
+Jalankan seluruh rangkaian pengujian otomatis (**439 pengujian / 11.910 asersi**):
 
 ```bash
 php artisan test
@@ -100,6 +100,9 @@ Contoh eksekusi pengujian berdasarkan domain modul utama:
 ```bash
 # Autentikasi, RBAC & Kepatuhan Tema WCAG AA
 php artisan test --filter "DualAuthenticationTest|RoleAwareLayoutAndPolicyTest|AccentTest|LangParityTest|Phase45RbacAutonomyTest"
+
+# Rilis v1.6.1 (Penyeragaman Kode Tag Sistem CAS & DW)
+php artisan test --filter "V161SystemTagCodesTest"
 
 # Rilis v1.6.0 (Leave OFF Sync, Day Off Payment, Modal Export CSV/PDF, QR Dinamis & SQA Remediation)
 php artisan test --filter "V160Phase1Test|V160Phase2Test|V160Phase3Test|V160SqaRemediationTest"

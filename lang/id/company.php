@@ -94,7 +94,7 @@ return [
     'tag_label_name'              => 'Nama Tag',
     'tag_placeholder_name'        => 'Contoh: Daily Worker, Casual, Trainee',
     'tag_label_code'              => 'Kode Tag (Opsional)',
-    'tag_placeholder_code'        => 'Contoh: DAILY_WORKER',
+    'tag_placeholder_code'        => 'Contoh: DW',
     'tag_hint_code'               => 'Biarkan kosong untuk membuat kode huruf kapital secara otomatis dari nama tag.',
     'tag_label_color'             => 'Warna Lencana (Badge)',
     'tag_btn_save'                => 'Simpan Tag',

@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.6.1] - 2026-12-28
+
+### Changed
+- **Penyeragaman Kode Tag Sistem (`CASUAL` → `CAS`, `DAILY_WORKER` → `DW`)**:
+  - Memperbarui definisi `code` pada `database/seeders/DefaultTagSeeder.php` dari `DAILY_WORKER` → `DW` dan `CASUAL` → `CAS` agar selaras dengan `system_code`, sambil tetap mempertahankan label tampilan manusiawi **`Daily Worker`** dan **`Casual`**.
+  - Memperbarui contoh placeholder kode tag (`tag_placeholder_code`) pada `lang/id/company.php` (`Contoh: DW`) dan `lang/en/company.php` (`e.g. DW`) dengan paritas kamus 100%.
+  - Memperbarui fixture dan asersi kode tag pada `tests/Feature/V11Phase1Test.php` menjadi `DW` dan `CAS`.
+
+### Added
+- **Migrasi In-Place Anti-Kolisi (`database/migrations/2026_12_28_000003_v161_rename_system_tag_codes.php`)**:
+  - Memperbarui `tags.code` secara *in-place* di dalam `DB::transaction()` tanpa menghapus/menyisipkan ulang baris sehingga **`tags.id` tetap utuh** dan seluruh relasi `employee_tags`, `work_schedules.duty_tag_id`, serta `companies.qr_template_fields` tidak terputus (`UserQrPayloadResolver` langsung memancarkan kode **`CAS`** dan **`DW`**).
+  - Menyertakan penjaga kolisi per `company_id` (melempar `RuntimeException` deskriptif dan membatalkan transaksi bila terdapat tag lain dengan kode target `CAS`/`DW`, termasuk pengecekan baris *soft-deleted* bila skema menggunakannya), bersifat idempoten untuk DB kosong maupun yang sudah memakai `CAS`/`DW`, serta menyediakan `down()` simetris dengan pemeriksaan kolisi yang sama.
+- **Suite Pengujian Regresi (`tests/Feature/V161SystemTagCodesTest.php`)**:
+  - Memverifikasi rename *in-place* + idempotensi, keutuhan relasi `employee_tags`/`duty_tag_id`/`qr_template_fields` + output `UserQrPayloadResolver` (`CAS|DW`), proteksi *system tag* & RBAC (`assignableByManager`, blok hapus 422, imutabilitas `system_code`), rollback atomik penjaga kolisi, hasil `DefaultTagSeeder`, dan pembalikan `down()`.
+
+### Upgrade / Deployment Notes
+- Jalankan `php artisan migrate --force` untuk menerapkan migrasi `2026_12_28_000003_v161_rename_system_tag_codes`.
+- Sebelum migrasi di produksi, pastikan tidak ada **tag kustom** berkode `CAS` atau `DW` di dalam `company_id` yang sama dengan tag sistem `CASUAL` atau `DAILY_WORKER`; jika ada kolisi, migrasi akan berhenti dengan `RuntimeException` deskriptif tanpa kehilangan data.
+
+### Verified
+- `npm run build` (**exit code 0**, `4.03s`, `app-k7Qv3iTE.js` `478.78 kB`, `browser-BEkCQC2B.js` `25.77 kB`, 0 peringatan *chunk size*).
+- `php artisan test` lulus penuh (**exit code 0**, `41.46s`): **439 pengujian (11.910 asersi) lulus 100%**.
+
 ## [v1.6.0] - 2026-12-28
 
 ### Added
