@@ -216,6 +216,7 @@ return [
     'geofence_map_loading'        => 'Loading interactive map...',
     'geofence_map_hint'           => 'Click any point on the map or drag the pin to set the property center coordinates (7-decimal precision).',
     'geofence_map_tile_error'     => 'Map tiles failed to load (offline or map service unreachable). Manual coordinate and radius inputs remain fully functional.',
+    'geofence_map_init_error'     => 'Failed to initialize the interactive map. Manual coordinate and radius inputs on the left remain fully functional.',
     'geofence_map_gps_unsupported'=> 'Your browser or device does not support location services (GPS).',
     'geofence_map_gps_denied'     => 'Location permission denied. Enable browser location permission and try again.',
     'geofence_map_gps_timeout'    => 'Location request timed out. Ensure GPS is active and try again.',

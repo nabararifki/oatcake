@@ -31,16 +31,8 @@
     @php
         $companyLat = (float) ($currentCompany?->latitude ?? -7.9048250);
         $companyLon = (float) ($currentCompany?->longitude ?? 110.0572110);
-        $radiusLimit = (int) ($currentCompany?->geofence_radius ?? 100);
+        $radiusLimit = (int) ($currentCompany?->geofence_radius ?? $currentCompany?->geofence_radius_meters ?? 100);
         $companyName = $currentCompany?->name ?? 'Novotel YIA';
-
-        $categoryLabels = [
-            'client_visit' => __('attendance.cat_client_visit'),
-            'airport_pickup' => __('attendance.cat_airport_pickup'),
-            'procurement' => __('attendance.cat_procurement'),
-            'event' => __('attendance.cat_event'),
-            'other' => __('attendance.cat_other'),
-        ];
     @endphp
 
     <div x-data="attendanceVerificationConsole({
@@ -51,6 +43,8 @@
             csrfToken: {{ Js::from(csrf_token()) }},
             hotelCenterLabel: {{ Js::from(__('attendance.hotel_center_label')) }},
             staffLocationLabel: {{ Js::from(__('attendance.staff_location_label')) }},
+            eventClockInLabel: {{ Js::from(__('attendance.event_clock_in')) }},
+            eventClockOutLabel: {{ Js::from(__('attendance.event_clock_out')) }},
             errVerificationFailed: {{ Js::from(__('attendance.err_verification_failed')) }},
             errValidation: {{ Js::from(__('attendance.err_validation')) }},
             errNetwork: {{ Js::from(__('attendance.err_network')) }},
@@ -149,50 +143,23 @@
 
                 @forelse ($attendances as $item)
                     @php
-                        $empName = $item->employee?->user?->name ?? '—';
-                        $empPos = $item->employee?->position ?? '';
+                        $modalPayload = $verificationPayloads[$item->id];
+                        $empName = $modalPayload['employee_name'];
+                        $empPos = $modalPayload['employee_position'];
                         $deptName = $item->employee?->department?->name ?? '—';
                         $deptCode = $item->employee?->department?->code ?? '';
-                        $shiftLabel = ($item->workSchedule && ! $item->workSchedule->isOff())
-                            ? ($item->workSchedule->shift?->code ?? __('dashboard.custom_shift_code')) . ' (' . substr($item->workSchedule->getEffectiveStartTime(), 0, 5) . '–' . substr($item->workSchedule->getEffectiveEndTime(), 0, 5) . ')'
-                            : __('attendance.no_shift');
-                        $submittedAtFormatted = $item->clock_in_at?->timezone('Asia/Jakarta')->format('Y-m-d H:i:s') ?? '—';
-                        $categoryLabel = $item->isAutoClosedMissingClockOut() && blank($item->outside_category)
-                            ? __('roster.missing_clock_out_tooltip')
-                            : ($categoryLabels[$item->outside_category] ?? $item->outside_category ?? '—');
-                        $distMeters = (int) ($item->clock_in_distance_meters ?? 0);
-                        $distFormatted = $distMeters >= 1000
-                            ? number_format($distMeters / 1000, 1) . ' km ' . __('attendance.from_hotel_label')
-                            : $distMeters . ' m ' . __('attendance.from_hotel_label');
-                        $hasProofPhoto = filled($item->clock_in_photo_path) || filled($item->proof_photo_path);
-                        $proofUrl = $hasProofPhoto ? route('attendance.proof', $item) : null;
-                        $approveUrl = route('attendance.verifications.approve', $item);
-                        $rejectUrl = route('attendance.verifications.reject', $item);
-
-                        $modalPayload = [
-                            'id' => $item->id,
-                            'uuid' => $item->uuid,
-                            'employee_name' => $empName,
-                            'employee_position' => $empPos,
-                            'department_label' => $deptCode ? "{$deptCode} — {$deptName}" : $deptName,
-                            'shift_label' => $shiftLabel,
-                            'submitted_at' => $submittedAtFormatted,
-                            'category_label' => $categoryLabel,
-                            'location_name' => $item->outside_location_name ?? '—',
-                            'notes' => $item->notes ?? '—',
-                            'latitude' => (float) ($item->clock_in_latitude ?? $companyLat),
-                            'longitude' => (float) ($item->clock_in_longitude ?? $companyLon),
-                            'distance_meters' => $distMeters,
-                            'distance_label' => $distFormatted,
-                            'late_minutes' => (int) $item->late_minutes,
-                            'status' => $item->status,
-                            'rejection_reason' => $item->rejection_reason,
-                            'verifier_name' => $item->verifier?->name,
-                            'proof_url' => $proofUrl,
-                            'approve_url' => $approveUrl,
-                            'reject_url' => $rejectUrl,
-                            'can_verify' => auth()->user()->can('verify', $item),
-                        ];
+                        $shiftLabel = $modalPayload['shift_label'];
+                        $categoryLabel = $modalPayload['category_label'];
+                        $violationSource = $modalPayload['violation_source'];
+                        $violationBadgeLabel = $modalPayload['violation_badge_label'];
+                        $primaryTime = $modalPayload['primary_time'];
+                        $primaryEventLabel = $modalPayload['primary_event_label'];
+                        $primaryDistanceLabel = $modalPayload['primary_distance_label'];
+                        $primaryPhotoUrl = $modalPayload['primary_photo_url'];
+                        $hasProofPhoto = filled($primaryPhotoUrl);
+                        $violationBadgeClasses = in_array($violationSource, ['clock_out', 'both'], true)
+                            ? 'bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/30'
+                            : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30';
                     @endphp
                     <tr>
                         <td>
@@ -200,8 +167,8 @@
                                     @click="openSpatialModal({{ Js::from($modalPayload) }})"
                                     class="flex items-center justify-center w-11 h-11 rounded-lg overflow-hidden border border-line bg-surface-muted hover:ring-2 hover:ring-accent transition cursor-pointer">
                                 @if ($hasProofPhoto)
-                                    <img src="{{ $proofUrl }}"
-                                         alt="{{ $empName }}"
+                                    <img src="{{ $primaryPhotoUrl }}"
+                                         alt="{{ $empName }} — {{ $primaryEventLabel }}"
                                          loading="lazy"
                                          class="w-full h-full object-cover" />
                                 @else
@@ -239,7 +206,12 @@
                             @endif
                         </td>
                         <td class="font-mono text-xs text-ink">
-                            {{ $submittedAtFormatted }}
+                            <div>{{ $primaryTime }}</div>
+                            @if (in_array($violationSource, ['clock_out', 'both'], true) && $modalPayload['clock_in_at_formatted'])
+                                <span class="block text-2xs font-sans text-ink-muted">
+                                    {{ __('attendance.event_clock_in') }}: <span class="font-mono">{{ substr($modalPayload['clock_in_at_formatted'], 11, 8) }}</span>
+                                </span>
+                            @endif
                             @if ($item->late_minutes > 0)
                                 <span class="block text-2xs text-amber-600 dark:text-amber-400">
                                     (+{{ $item->late_minutes }}m)
@@ -251,9 +223,19 @@
                             <div class="text-2xs text-ink-muted">{{ $categoryLabel }}</div>
                         </td>
                         <td>
-                            <span class="inline-flex items-center rounded-md bg-surface-muted px-2 py-0.5 font-mono text-2xs font-semibold text-ink border border-line">
-                                {{ $distFormatted }}
-                            </span>
+                            <div class="flex flex-col items-start gap-1">
+                                <span class="inline-flex items-center rounded-md bg-surface-muted px-2 py-0.5 font-mono text-2xs font-semibold text-ink border border-line">
+                                    {{ $primaryDistanceLabel }}
+                                </span>
+                                <span class="inline-flex items-center rounded-md border px-2 py-0.5 text-3xs font-semibold {{ $violationBadgeClasses }}">
+                                    {{ $violationBadgeLabel }}
+                                </span>
+                                @if ($violationSource === 'both' && $modalPayload['clock_in_distance_label'])
+                                    <span class="text-3xs font-mono text-ink-muted">
+                                        {{ __('attendance.event_clock_in') }}: {{ $modalPayload['clock_in_distance_label'] }}
+                                    </span>
+                                @endif
+                            </div>
                         </td>
                         <td>
                             @if ($item->status === 'pending_verification')
@@ -325,15 +307,34 @@
                         </div>
                     </div>
 
-                    <div class="rounded-xl border border-line bg-surface-muted/40 p-3 flex flex-wrap items-center justify-between gap-2 text-2xs text-ink-muted">
-                        <div class="flex items-center gap-2">
-                            <span class="h-2.5 w-2.5 rounded-full bg-accent inline-block"></span>
-                            <span>{{ __('attendance.hotel_center_label') }} ({{ $radiusLimit }}m)</span>
+                    <div class="rounded-xl border border-line bg-surface-muted/40 p-3 space-y-2 text-2xs text-ink-muted">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="h-2.5 w-2.5 rounded-full bg-accent inline-block shrink-0"></span>
+                                <span>{{ __('attendance.hotel_center_label') }} ({{ $radiusLimit }}m)</span>
+                            </div>
+                            <div class="flex items-center gap-2 font-mono text-ink" x-show="activeItem">
+                                <span class="h-2.5 w-2.5 rounded-full inline-block shrink-0"
+                                      :class="activeItem && (activeItem.violation_source === 'clock_out' || activeItem.violation_source === 'both') ? 'bg-red-600' : 'bg-amber-600'"></span>
+                                <span class="font-sans font-semibold" x-text="activeItem ? activeItem.primary_event_label + ':' : ''"></span>
+                                <span x-text="activeItem && activeItem.primary_has_coords ? Number(activeItem.primary_latitude).toFixed(6) + ', ' + Number(activeItem.primary_longitude).toFixed(6) : @js(__('attendance.gps_unavailable_short'))"></span>
+                                <span class="font-bold" x-text="activeItem ? '(' + activeItem.primary_distance_label + ')' : ''"></span>
+                            </div>
                         </div>
-                        <div class="flex items-center gap-2 font-mono">
-                            <span x-text="activeItem ? activeItem.latitude.toFixed(6) + ', ' + activeItem.longitude.toFixed(6) : ''"></span>
-                            <span class="font-bold text-ink" x-text="activeItem ? '(' + activeItem.distance_label + ')' : ''"></span>
-                        </div>
+
+                        <template x-if="activeItem && companionPointSummary">
+                            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line/60">
+                                <div class="flex items-center gap-2">
+                                    <span class="h-2.5 w-2.5 rounded-full inline-block shrink-0"
+                                          :class="companionPointSummary.isOutside ? 'bg-amber-600' : 'bg-emerald-600'"></span>
+                                    <span class="font-semibold text-ink" x-text="companionPointSummary.label"></span>
+                                </div>
+                                <div class="font-mono text-ink-muted">
+                                    <span x-text="companionPointSummary.coordsText"></span>
+                                    <span class="font-semibold text-ink" x-text="companionPointSummary.distanceLabel ? '(' + companionPointSummary.distanceLabel + ')' : ''"></span>
+                                </div>
+                            </div>
+                        </template>
                     </div>
                 </div>
 
@@ -342,30 +343,81 @@
                     <div class="space-y-3">
                         <template x-if="activeItem">
                             <div class="space-y-3">
+                                <!-- Switcher Foto Clock-Out / Clock-In (saat kedua foto tersedia) -->
+                                <div x-show="activeItem.clock_in_photo_url && activeItem.clock_out_photo_url"
+                                     x-cloak
+                                     class="inline-flex w-full rounded-xl border border-line bg-surface-muted p-1 gap-1">
+                                    <button type="button"
+                                            @click="activePhotoTab = 'clock_out'"
+                                            :class="activePhotoTab === 'clock_out'
+                                                ? 'bg-surface text-ink shadow-2xs border border-line'
+                                                : 'text-ink-muted hover:text-ink border border-transparent'"
+                                            class="flex-1 rounded-lg px-2.5 py-1.5 text-2xs font-semibold transition cursor-pointer">
+                                        {{ __('attendance.btn_photo_clock_out') }}
+                                    </button>
+                                    <button type="button"
+                                            @click="activePhotoTab = 'clock_in'"
+                                            :class="activePhotoTab === 'clock_in'
+                                                ? 'bg-surface text-ink shadow-2xs border border-line'
+                                                : 'text-ink-muted hover:text-ink border border-transparent'"
+                                            class="flex-1 rounded-lg px-2.5 py-1.5 text-2xs font-semibold transition cursor-pointer">
+                                        {{ __('attendance.btn_photo_clock_in') }}
+                                    </button>
+                                </div>
+
                                 <!-- Foto Swafoto Asli Beresolusi Optimal -->
-                                <div class="rounded-xl overflow-hidden border border-line bg-surface-muted aspect-4/3 flex items-center justify-center">
-                                    <template x-if="activeItem.proof_url">
-                                        <img :src="activeItem.proof_url"
-                                             :alt="activeItem.employee_name"
+                                <div class="relative rounded-xl overflow-hidden border border-line bg-surface-muted aspect-4/3 flex items-center justify-center">
+                                    <template x-if="activePhotoUrl">
+                                        <img :src="activePhotoUrl"
+                                             :alt="activeItem.employee_name + ' — ' + activePhotoEventLabel"
                                              class="w-full h-full object-cover max-h-56" />
                                     </template>
-                                    <template x-if="!activeItem.proof_url">
+                                    <template x-if="!activePhotoUrl">
                                         <div class="flex flex-col items-center justify-center gap-2 p-6 text-ink-muted">
                                             <svg class="w-10 h-10" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
                                                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
                                             </svg>
                                         </div>
                                     </template>
+                                    <span x-show="activePhotoUrl"
+                                          class="absolute bottom-2 left-2 inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface/90 px-2 py-1 text-3xs font-semibold text-ink shadow-2xs">
+                                        <span x-text="activePhotoEventLabel"></span>
+                                        <span class="font-mono text-ink-muted" x-show="activePhotoTime" x-text="activePhotoTime"></span>
+                                    </span>
                                 </div>
 
                                 <!-- Rincian Penugasan Staf -->
                                 <div class="rounded-xl border border-line bg-surface-muted/40 p-3.5 space-y-2 text-xs">
-                                    <div class="flex items-center justify-between gap-2 border-b border-line/60 pb-2">
+                                    <div class="flex items-start justify-between gap-2 border-b border-line/60 pb-2">
                                         <div>
                                             <div class="font-bold text-ink" x-text="activeItem.employee_name"></div>
                                             <div class="text-2xs text-ink-muted" x-text="activeItem.department_label"></div>
                                         </div>
-                                        <span class="font-mono text-2xs text-ink-muted" x-text="activeItem.submitted_at"></span>
+                                        <span class="inline-flex items-center rounded-md border px-2 py-0.5 text-3xs font-semibold shrink-0"
+                                              :class="(activeItem.violation_source === 'clock_out' || activeItem.violation_source === 'both')
+                                                  ? 'bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/30'
+                                                  : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'"
+                                              x-text="activeItem.violation_badge_label"></span>
+                                    </div>
+
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-2xs">
+                                        <div class="rounded-lg border px-2.5 py-1.5"
+                                             :class="activeItem.is_clock_in_outside
+                                                 ? 'border-amber-500/30 bg-amber-500/10'
+                                                 : 'border-line bg-surface/60'">
+                                            <div class="font-semibold text-ink">{{ __('attendance.event_clock_in') }}</div>
+                                            <div class="font-mono text-ink-muted" x-text="activeItem.clock_in_at_formatted || '—'"></div>
+                                            <div class="font-mono font-semibold text-ink" x-show="activeItem.clock_in_distance_label" x-text="activeItem.clock_in_distance_label"></div>
+                                        </div>
+
+                                        <div class="rounded-lg border px-2.5 py-1.5"
+                                             :class="activeItem.is_clock_out_outside
+                                                 ? 'border-red-500/30 bg-red-500/10'
+                                                 : 'border-line bg-surface/60'">
+                                            <div class="font-semibold text-ink">{{ __('attendance.event_clock_out') }}</div>
+                                            <div class="font-mono text-ink-muted" x-text="activeItem.clock_out_at_formatted || '—'"></div>
+                                            <div class="font-mono font-semibold text-ink" x-show="activeItem.clock_out_distance_label" x-text="activeItem.clock_out_distance_label"></div>
+                                        </div>
                                     </div>
 
                                     <div>
@@ -447,268 +499,413 @@
 
     <script>
         document.addEventListener('alpine:init', () => {
-            Alpine.data('attendanceVerificationConsole', (config) => ({
-                companyLat: config.companyLat,
-                companyLon: config.companyLon,
-                radiusLimit: config.radiusLimit,
-                companyName: config.companyName,
-                csrfToken: config.csrfToken,
-                hotelCenterLabel: config.hotelCenterLabel,
-                staffLocationLabel: config.staffLocationLabel,
-                errVerificationFailed: config.errVerificationFailed,
-                errValidation: config.errValidation,
-                errNetwork: config.errNetwork,
+            Alpine.data('attendanceVerificationConsole', (config) => {
+                // Keep all Leaflet references strictly outside Alpine's reactive Proxy.
+                let mapInstance = null;
+                let mapLayerGroup = null;
+                let tileLayer = null;
+                let mapOpenTimerId = null;
 
-                activeItem: null,
-                mapInstance: null,
-                mapLayerGroup: null,
-                mapRequestSeq: 0,
-                mapOpenTimerId: null,
-                mapLoading: false,
-                mapLoadError: '',
-                showRejectInput: false,
-                rejectionReason: '',
-                processingAction: false,
-                feedbackMessage: '',
-                feedbackSuccess: false,
+                return {
+                    companyLat: Number(config.companyLat),
+                    companyLon: Number(config.companyLon),
+                    radiusLimit: Number(config.radiusLimit),
+                    companyName: config.companyName,
+                    csrfToken: config.csrfToken,
+                    hotelCenterLabel: config.hotelCenterLabel,
+                    staffLocationLabel: config.staffLocationLabel,
+                    eventClockInLabel: config.eventClockInLabel,
+                    eventClockOutLabel: config.eventClockOutLabel,
+                    errVerificationFailed: config.errVerificationFailed,
+                    errValidation: config.errValidation,
+                    errNetwork: config.errNetwork,
 
-                init() {
-                    window.addEventListener('close-modal', (ev) => {
-                        if (!ev.detail || ev.detail === 'spatial-inspection-modal') {
-                            this.teardownLeafletMap();
+                    activeItem: null,
+                    activePhotoTab: 'clock_in',
+                    mapRequestSeq: 0,
+                    mapLoading: false,
+                    mapLoadError: '',
+                    showRejectInput: false,
+                    rejectionReason: '',
+                    processingAction: false,
+                    feedbackMessage: '',
+                    feedbackSuccess: false,
+
+                    get activePhotoUrl() {
+                        if (!this.activeItem) return null;
+                        if (this.activePhotoTab === 'clock_out') {
+                            return this.activeItem.clock_out_photo_url || this.activeItem.clock_in_photo_url || null;
                         }
-                    });
-                    window.addEventListener('pagehide', () => this.teardownLeafletMap());
-                    window.addEventListener('beforeunload', () => this.teardownLeafletMap());
-                },
+                        return this.activeItem.clock_in_photo_url || this.activeItem.clock_out_photo_url || null;
+                    },
 
-                teardownLeafletMap() {
-                    ++this.mapRequestSeq;
-                    if (this.mapOpenTimerId !== null) {
-                        clearTimeout(this.mapOpenTimerId);
-                        this.mapOpenTimerId = null;
-                    }
-                    this.mapLoading = false;
-                    if (this.mapInstance) {
+                    get activePhotoEventLabel() {
+                        if (!this.activeItem) return '';
+                        if (this.activePhotoTab === 'clock_out' && this.activeItem.clock_out_photo_url) {
+                            return this.eventClockOutLabel;
+                        }
+                        if (this.activePhotoTab === 'clock_in' && this.activeItem.clock_in_photo_url) {
+                            return this.eventClockInLabel;
+                        }
+                        return this.activeItem.primary_event_label || '';
+                    },
+
+                    get activePhotoTime() {
+                        if (!this.activeItem) return '';
+                        if (this.activePhotoTab === 'clock_out' && this.activeItem.clock_out_photo_url) {
+                            return this.activeItem.clock_out_at_formatted || '';
+                        }
+                        if (this.activePhotoTab === 'clock_in' && this.activeItem.clock_in_photo_url) {
+                            return this.activeItem.clock_in_at_formatted || '';
+                        }
+                        return this.activeItem.primary_time || '';
+                    },
+
+                    get companionPointSummary() {
+                        const item = this.activeItem;
+                        if (!item) return null;
+
+                        if (item.primary_event === 'clock_out') {
+                            if (item.clock_in_latitude === null || item.clock_in_longitude === null) {
+                                return null;
+                            }
+                            return {
+                                label: this.eventClockInLabel + ':',
+                                coordsText: `${Number(item.clock_in_latitude).toFixed(6)}, ${Number(item.clock_in_longitude).toFixed(6)}`,
+                                distanceLabel: item.clock_in_distance_label || '',
+                                isOutside: Boolean(item.is_clock_in_outside),
+                            };
+                        }
+
+                        if (item.clock_out_latitude === null || item.clock_out_longitude === null) {
+                            return null;
+                        }
+                        return {
+                            label: this.eventClockOutLabel + ':',
+                            coordsText: `${Number(item.clock_out_latitude).toFixed(6)}, ${Number(item.clock_out_longitude).toFixed(6)}`,
+                            distanceLabel: item.clock_out_distance_label || '',
+                            isOutside: Boolean(item.is_clock_out_outside),
+                        };
+                    },
+
+                    init() {
+                        window.addEventListener('close-modal', (ev) => {
+                            if (!ev.detail || ev.detail === 'spatial-inspection-modal') {
+                                this.teardownLeafletMap();
+                            }
+                        });
+                        window.addEventListener('pagehide', () => this.teardownLeafletMap());
+                        window.addEventListener('beforeunload', () => this.teardownLeafletMap());
+                    },
+
+                    teardownLeafletMap() {
+                        ++this.mapRequestSeq;
+                        if (mapOpenTimerId !== null) {
+                            clearTimeout(mapOpenTimerId);
+                            mapOpenTimerId = null;
+                        }
+                        this.mapLoading = false;
+                        if (mapInstance) {
+                            try {
+                                mapInstance.remove();
+                            } catch (e) {
+                                console.error('[attendanceVerificationConsole] Failed to remove map:', e);
+                            }
+                            mapInstance = null;
+                        }
+                        mapLayerGroup = null;
+                        tileLayer = null;
+                    },
+
+                    openSpatialModal(item) {
+                        if (mapOpenTimerId !== null) {
+                            clearTimeout(mapOpenTimerId);
+                            mapOpenTimerId = null;
+                        }
+
+                        const reqId = ++this.mapRequestSeq;
+                        this.activeItem = item;
+                        this.activePhotoTab = item.primary_photo_type || (item.violation_source === 'clock_out' ? 'clock_out' : 'clock_in');
+                        this.showRejectInput = false;
+                        this.rejectionReason = '';
+                        this.mapLoadError = '';
+                        this.mapLoading = true;
+
+                        window.dispatchEvent(new CustomEvent('open-modal', { detail: 'spatial-inspection-modal' }));
+
+                        mapOpenTimerId = setTimeout(() => {
+                            mapOpenTimerId = null;
+                            this.renderLeafletMap(reqId);
+                        }, 120);
+                    },
+
+                    async renderLeafletMap(reqId = this.mapRequestSeq) {
+                        if (reqId !== this.mapRequestSeq || !this.activeItem) {
+                            return;
+                        }
+
+                        let L = null;
                         try {
-                            this.mapInstance.remove();
-                        } catch (e) {}
-                        this.mapInstance = null;
-                    }
-                    this.mapLayerGroup = null;
-                },
+                            L = window.L || (typeof window.loadLeaflet === 'function' ? await window.loadLeaflet() : null);
+                        } catch (e) {
+                            console.error('[attendanceVerificationConsole] Failed to load Leaflet:', e);
+                            if (reqId === this.mapRequestSeq) {
+                                this.mapLoadError = this.errNetwork;
+                                this.mapLoading = false;
+                            }
+                            return;
+                        }
 
-                openSpatialModal(item) {
-                    if (this.mapOpenTimerId !== null) {
-                        clearTimeout(this.mapOpenTimerId);
-                        this.mapOpenTimerId = null;
-                    }
+                        if (reqId !== this.mapRequestSeq || !this.activeItem) {
+                            return;
+                        }
 
-                    const reqId = ++this.mapRequestSeq;
-                    this.activeItem = item;
-                    this.showRejectInput = false;
-                    this.rejectionReason = '';
-                    this.mapLoadError = '';
-                    this.mapLoading = true;
-
-                    window.dispatchEvent(new CustomEvent('open-modal', { detail: 'spatial-inspection-modal' }));
-
-                    this.mapOpenTimerId = setTimeout(() => {
-                        this.mapOpenTimerId = null;
-                        this.renderLeafletMap(reqId);
-                    }, 120);
-                },
-
-                async renderLeafletMap(reqId = this.mapRequestSeq) {
-                    if (reqId !== this.mapRequestSeq || !this.activeItem) {
-                        return;
-                    }
-
-                    let L = null;
-                    try {
-                        L = window.L || (typeof window.loadLeaflet === 'function' ? await window.loadLeaflet() : null);
-                    } catch (e) {
-                        if (reqId === this.mapRequestSeq) {
+                        if (!L) {
+                            console.error('[attendanceVerificationConsole] Leaflet library unavailable after load attempt.');
                             this.mapLoadError = this.errNetwork;
                             this.mapLoading = false;
-                        }
-                        return;
-                    }
-
-                    if (reqId !== this.mapRequestSeq || !this.activeItem) {
-                        return;
-                    }
-
-                    if (!L) {
-                        this.mapLoadError = this.errNetwork;
-                        this.mapLoading = false;
-                        return;
-                    }
-
-                    const mapContainer = document.getElementById('attendance-map');
-                    if (!mapContainer) {
-                        this.mapLoading = false;
-                        return;
-                    }
-
-                    if (!this.mapInstance) {
-                        if (mapContainer._leaflet_id) {
-                            delete mapContainer._leaflet_id;
+                            return;
                         }
 
-                        this.mapInstance = L.map(mapContainer, {
-                            zoomControl: true,
-                        });
-
-                        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                            maxZoom: 19,
-                            attribution: '&copy; OpenStreetMap contributors',
-                        }).addTo(this.mapInstance);
-
-                        this.mapLayerGroup = L.layerGroup().addTo(this.mapInstance);
-                    }
-
-                    this.mapInstance.invalidateSize();
-                    this.mapLayerGroup.clearLayers();
-
-                    const hotelCoords = [this.companyLat, this.companyLon];
-                    const staffCoords = [this.activeItem.latitude, this.activeItem.longitude];
-
-                    // 1. Marker Pusat Hotel Novotel YIA
-                    const brandHex = getComputedStyle(document.documentElement).getPropertyValue('--color-brand-hex').trim()
-                        || getComputedStyle(document.documentElement).getPropertyValue('--primary-accent').trim()
-                        || '#1A5FB4';
-                    const hotelIcon = typeof window.createGeofencePinIcon === 'function'
-                        ? window.createGeofencePinIcon(L, brandHex)
-                        : undefined;
-                    const hotelMarker = L.marker(hotelCoords, hotelIcon ? { icon: hotelIcon } : {})
-                        .bindTooltip(`${this.companyName} (${this.hotelCenterLabel})`, { permanent: false, direction: 'top' });
-                    this.mapLayerGroup.addLayer(hotelMarker);
-
-                    // 2. Lingkaran Radius Aman
-                    const geofenceCircle = L.circle(hotelCoords, {
-                        radius: this.radiusLimit,
-                        color: brandHex,
-                        fillColor: brandHex,
-                        fillOpacity: 0.15,
-                        weight: 2,
-                    });
-                    this.mapLayerGroup.addLayer(geofenceCircle);
-
-                    // 3. Marker Posisi Staf
-                    const staffIcon = typeof window.createGeofencePinIcon === 'function'
-                        ? window.createGeofencePinIcon(L, '#D97706')
-                        : undefined;
-                    const staffMarker = L.marker(staffCoords, staffIcon ? { icon: staffIcon } : {})
-                        .bindTooltip(`${this.activeItem.employee_name} — ${this.activeItem.submitted_at}`, {
-                            permanent: false,
-                            direction: 'top',
-                        });
-                    this.mapLayerGroup.addLayer(staffMarker);
-
-                    // 4. Garis Ukur Spasial (Polyline) antara Hotel dan Posisi Staf
-                    const polyline = L.polyline([hotelCoords, staffCoords], {
-                        color: '#D97706',
-                        weight: 3,
-                        dashArray: '6, 6',
-                    }).bindTooltip(this.activeItem.distance_label, {
-                        permanent: true,
-                        direction: 'center',
-                    });
-                    this.mapLayerGroup.addLayer(polyline);
-
-                    // 5. Auto-fit bounds mencakup titik hotel & posisi staf
-                    const bounds = L.latLngBounds([hotelCoords, staffCoords]);
-                    if (bounds && typeof bounds.isValid === 'function' && bounds.isValid()) {
-                        this.mapInstance.fitBounds(bounds.pad(0.25));
-                    }
-
-                    this.mapLoading = false;
-                    this.$nextTick(() => {
-                        if (this.mapInstance && reqId === this.mapRequestSeq) {
-                            this.mapInstance.invalidateSize();
+                        const mapContainer = document.getElementById('attendance-map');
+                        if (!mapContainer) {
+                            this.mapLoading = false;
+                            return;
                         }
-                    });
-                },
 
-                async approveAttendance() {
-                    if (!this.activeItem) return;
-                    this.processingAction = true;
+                        try {
+                            const hotelCoords = [Number(this.companyLat), Number(this.companyLon)];
 
-                    try {
-                        const response = await fetch(this.activeItem.approve_url, {
-                            method: 'POST',
-                            headers: {
-                                'Accept': 'application/json',
-                                'Content-Type': 'application/json',
-                                'X-Requested-With': 'XMLHttpRequest',
-                                'X-CSRF-TOKEN': this.csrfToken,
-                            },
-                            body: JSON.stringify({}),
-                        });
+                            if (!mapInstance) {
+                                if (mapContainer._leaflet_id) {
+                                    delete mapContainer._leaflet_id;
+                                }
 
-                        const contentType = response.headers.get('content-type') || '';
-                        const result = contentType.includes('application/json')
-                            ? await response.json()
-                            : { success: false, message: this.errNetwork };
+                                mapInstance = L.map(mapContainer, {
+                                    zoomControl: true,
+                                }).setView(hotelCoords, 17);
 
-                        if (response.ok && result.success) {
-                            this.feedbackSuccess = true;
-                            this.feedbackMessage = result.message;
-                            window.dispatchEvent(new CustomEvent('close-modal', { detail: 'spatial-inspection-modal' }));
-                            setTimeout(() => window.location.reload(), 500);
-                        } else {
+                                tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                                    maxZoom: 19,
+                                    attribution: '&copy; OpenStreetMap contributors',
+                                });
+
+                                tileLayer.on('tileerror', () => {
+                                    if (reqId === this.mapRequestSeq) {
+                                        this.mapLoadError = this.errNetwork;
+                                    }
+                                });
+
+                                tileLayer.addTo(mapInstance);
+                                mapLayerGroup = L.layerGroup().addTo(mapInstance);
+                            }
+
+                            mapInstance.invalidateSize({ pan: false });
+                            mapLayerGroup.clearLayers();
+
+                            const item = this.activeItem;
+                            const brandHex = getComputedStyle(document.documentElement).getPropertyValue('--color-brand-hex').trim()
+                                || getComputedStyle(document.documentElement).getPropertyValue('--primary-accent').trim()
+                                || '#1A5FB4';
+
+                            // 1. Marker Pusat Hotel
+                            const hotelIcon = typeof window.createGeofencePinIcon === 'function'
+                                ? window.createGeofencePinIcon(L, brandHex)
+                                : undefined;
+                            const hotelMarker = L.marker(hotelCoords, hotelIcon ? { icon: hotelIcon } : {})
+                                .bindTooltip(`${this.companyName} (${this.hotelCenterLabel})`, { permanent: false, direction: 'top' });
+                            mapLayerGroup.addLayer(hotelMarker);
+
+                            // 2. Lingkaran Radius Perusahaan
+                            const geofenceCircle = L.circle(hotelCoords, {
+                                radius: this.radiusLimit,
+                                color: brandHex,
+                                fillColor: brandHex,
+                                fillOpacity: 0.15,
+                                weight: 2,
+                            });
+                            mapLayerGroup.addLayer(geofenceCircle);
+
+                            const boundsPoints = [hotelCoords];
+                            let primaryMarker = null;
+
+                            // 3. Pin Pelanggaran Utama (Clock-Out saat violation_source clock_out/both, else Clock-In)
+                            const primaryIsClockOut = item.primary_event === 'clock_out';
+                            const primaryLat = Number(item.primary_latitude);
+                            const primaryLon = Number(item.primary_longitude);
+                            const hasPrimaryCoords = Boolean(item.primary_has_coords) && Number.isFinite(primaryLat) && Number.isFinite(primaryLon);
+                            const primaryColor = (item.violation_source === 'clock_out' || item.violation_source === 'both') ? '#DC2626' : '#D97706';
+
+                            if (hasPrimaryCoords) {
+                                const primaryCoords = [primaryLat, primaryLon];
+                                const primaryIcon = typeof window.createGeofencePinIcon === 'function'
+                                    ? window.createGeofencePinIcon(L, primaryColor)
+                                    : undefined;
+                                const popupLabel = `${item.primary_event_label}: ${item.primary_distance_label}`;
+
+                                primaryMarker = L.marker(primaryCoords, primaryIcon ? { icon: primaryIcon } : {})
+                                    .bindPopup(popupLabel, { closeButton: false, autoClose: false });
+                                mapLayerGroup.addLayer(primaryMarker);
+
+                                const primaryLine = L.polyline([hotelCoords, primaryCoords], {
+                                    color: primaryColor,
+                                    weight: 3,
+                                    dashArray: '6, 6',
+                                });
+                                mapLayerGroup.addLayer(primaryLine);
+                                boundsPoints.push(primaryCoords);
+                            }
+
+                            // 4. Pin Sekunder / Pasangan (misal Clock-In valid 7 m saat Clock-Out melanggar 74 m)
+                            const companionLat = primaryIsClockOut ? item.clock_in_latitude : item.clock_out_latitude;
+                            const companionLon = primaryIsClockOut ? item.clock_in_longitude : item.clock_out_longitude;
+                            const companionIsOutside = primaryIsClockOut ? Boolean(item.is_clock_in_outside) : Boolean(item.is_clock_out_outside);
+                            const companionLabel = primaryIsClockOut ? this.eventClockInLabel : this.eventClockOutLabel;
+                            const companionDistanceLabel = primaryIsClockOut ? item.clock_in_distance_label : item.clock_out_distance_label;
+
+                            if (companionLat !== null && companionLon !== null && Number.isFinite(Number(companionLat)) && Number.isFinite(Number(companionLon))) {
+                                const companionCoords = [Number(companionLat), Number(companionLon)];
+                                const companionColor = companionIsOutside ? '#D97706' : '#059669';
+                                const companionIcon = typeof window.createGeofencePinIcon === 'function'
+                                    ? window.createGeofencePinIcon(L, companionColor)
+                                    : undefined;
+                                const companionText = companionDistanceLabel
+                                    ? `${companionLabel}: ${companionDistanceLabel}`
+                                    : companionLabel;
+
+                                const companionMarker = L.marker(companionCoords, companionIcon ? { icon: companionIcon } : {})
+                                    .bindTooltip(companionText, { permanent: false, direction: 'top' })
+                                    .bindPopup(companionText, { closeButton: false });
+                                mapLayerGroup.addLayer(companionMarker);
+
+                                if (companionIsOutside) {
+                                    const companionLine = L.polyline([hotelCoords, companionCoords], {
+                                        color: companionColor,
+                                        weight: 2,
+                                        dashArray: '4, 6',
+                                    });
+                                    mapLayerGroup.addLayer(companionLine);
+                                }
+
+                                boundsPoints.push(companionCoords);
+                            }
+
+                            // 5. Auto-fit bounds mencakup lingkaran radius hotel & seluruh pin
+                            let bounds = L.latLngBounds(boundsPoints);
+                            try {
+                                const circleBounds = geofenceCircle.getBounds();
+                                if (circleBounds && typeof circleBounds.isValid === 'function' && circleBounds.isValid()) {
+                                    bounds.extend(circleBounds);
+                                }
+                            } catch (circleBoundsErr) {
+                                console.error('[attendanceVerificationConsole] Failed to extend circle bounds:', circleBoundsErr);
+                            }
+
+                            if (bounds && typeof bounds.isValid === 'function' && bounds.isValid()) {
+                                mapInstance.fitBounds(bounds, {
+                                    padding: [36, 36],
+                                    maxZoom: 18,
+                                });
+                            }
+
+                            if (primaryMarker) {
+                                primaryMarker.openPopup();
+                            }
+
+                            this.mapLoading = false;
+                            this.$nextTick(() => {
+                                if (mapInstance && reqId === this.mapRequestSeq) {
+                                    mapInstance.invalidateSize({ pan: false });
+                                }
+                            });
+                        } catch (e) {
+                            console.error('[attendanceVerificationConsole] Failed to render Leaflet map:', e);
+                            if (reqId === this.mapRequestSeq) {
+                                this.mapLoadError = this.errNetwork;
+                                this.mapLoading = false;
+                            }
+                        }
+                    },
+
+                    async approveAttendance() {
+                        if (!this.activeItem) return;
+                        this.processingAction = true;
+
+                        try {
+                            const response = await fetch(this.activeItem.approve_url, {
+                                method: 'POST',
+                                headers: {
+                                    'Accept': 'application/json',
+                                    'Content-Type': 'application/json',
+                                    'X-Requested-With': 'XMLHttpRequest',
+                                    'X-CSRF-TOKEN': this.csrfToken,
+                                },
+                                body: JSON.stringify({}),
+                            });
+
+                            const contentType = response.headers.get('content-type') || '';
+                            const result = contentType.includes('application/json')
+                                ? await response.json()
+                                : { success: false, message: this.errNetwork };
+
+                            if (response.ok && result.success) {
+                                this.feedbackSuccess = true;
+                                this.feedbackMessage = result.message;
+                                window.dispatchEvent(new CustomEvent('close-modal', { detail: 'spatial-inspection-modal' }));
+                                setTimeout(() => window.location.reload(), 500);
+                            } else {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = result.message || this.errVerificationFailed;
+                                this.processingAction = false;
+                            }
+                        } catch (error) {
                             this.feedbackSuccess = false;
-                            this.feedbackMessage = result.message || this.errVerificationFailed;
+                            this.feedbackMessage = error.message || this.errNetwork;
                             this.processingAction = false;
                         }
-                    } catch (error) {
-                        this.feedbackSuccess = false;
-                        this.feedbackMessage = error.message || this.errNetwork;
-                        this.processingAction = false;
-                    }
-                },
+                    },
 
-                async rejectAttendance() {
-                    if (!this.activeItem) return;
-                    this.processingAction = true;
+                    async rejectAttendance() {
+                        if (!this.activeItem) return;
+                        this.processingAction = true;
 
-                    try {
-                        const response = await fetch(this.activeItem.reject_url, {
-                            method: 'POST',
-                            headers: {
-                                'Accept': 'application/json',
-                                'Content-Type': 'application/json',
-                                'X-Requested-With': 'XMLHttpRequest',
-                                'X-CSRF-TOKEN': this.csrfToken,
-                            },
-                            body: JSON.stringify({
-                                rejection_reason: this.rejectionReason,
-                            }),
-                        });
+                        try {
+                            const response = await fetch(this.activeItem.reject_url, {
+                                method: 'POST',
+                                headers: {
+                                    'Accept': 'application/json',
+                                    'Content-Type': 'application/json',
+                                    'X-Requested-With': 'XMLHttpRequest',
+                                    'X-CSRF-TOKEN': this.csrfToken,
+                                },
+                                body: JSON.stringify({
+                                    rejection_reason: this.rejectionReason,
+                                }),
+                            });
 
-                        const contentType = response.headers.get('content-type') || '';
-                        const result = contentType.includes('application/json')
-                            ? await response.json()
-                            : { success: false, message: this.errNetwork };
+                            const contentType = response.headers.get('content-type') || '';
+                            const result = contentType.includes('application/json')
+                                ? await response.json()
+                                : { success: false, message: this.errNetwork };
 
-                        if (response.ok && result.success) {
-                            this.feedbackSuccess = true;
-                            this.feedbackMessage = result.message;
-                            window.dispatchEvent(new CustomEvent('close-modal', { detail: 'spatial-inspection-modal' }));
-                            setTimeout(() => window.location.reload(), 500);
-                        } else {
+                            if (response.ok && result.success) {
+                                this.feedbackSuccess = true;
+                                this.feedbackMessage = result.message;
+                                window.dispatchEvent(new CustomEvent('close-modal', { detail: 'spatial-inspection-modal' }));
+                                setTimeout(() => window.location.reload(), 500);
+                            } else {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = result.message || this.errValidation;
+                                this.processingAction = false;
+                            }
+                        } catch (error) {
                             this.feedbackSuccess = false;
-                            this.feedbackMessage = result.message || this.errValidation;
+                            this.feedbackMessage = error.message || this.errNetwork;
                             this.processingAction = false;
                         }
-                    } catch (error) {
-                        this.feedbackSuccess = false;
-                        this.feedbackMessage = error.message || this.errNetwork;
-                        this.processingAction = false;
-                    }
-                },
-            }));
+                    },
+                };
+            });
         });
     </script>
 </x-app-layout>

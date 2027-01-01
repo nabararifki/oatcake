@@ -5,6 +5,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.7.1] - 2027-01-01
+
+### Fixed
+- **Peta *Visualisasi Radius Geofence Aktif* Abu-Abu Kosong di *Company Settings* (`resources/js/geofence-map.js`, `resources/views/settings/company.blade.php`, `resources/css/app.css`)**:
+  - Memindahkan seluruh referensi instance non-primitif Leaflet, observer, timer, dan listener (`leafletLib`, `map`, `tileLayer`, `marker`, `circle`, `resizeObserver`, `syncTimer`, `boundListeners`) keluar dari `Proxy` reaktif Alpine.js ke variabel *closure* lokal di dalam factory `companyGeofenceMap`.
+  - Mengeksekusi `L.map(activeCanvas, ...).setView(initialCenter, initialZoom)` langsung saat pembuatan peta sehingga `map._loaded === true` sebelum pemasangan `L.tileLayer` OpenStreetMap, atribusi `&copy; OpenStreetMap contributors`, `L.marker`, dan `L.circle` (mencegah `TypeError` pada `circle.getBounds()` sebelum peta siap).
+  - Memastikan pemeriksaan visibilitas kontainer memakai `clientWidth > 0 && clientHeight > 0` dan otomatis menjalankan `map.invalidateSize({ pan: false })` + `fitBounds(circle.getBounds(), { padding: [32, 32], maxZoom: 18 })` ketika tab `all`/`attendance` kembali terlihat (`ResizeObserver` & `ensureVisibleAndInvalidate()`).
+  - Mengganti penanganan galat diam-diam (*silent catch*) dengan pencatatan `console.error(...)` dan banner galat non-blokir `mapInitError` (`company.geofence_map_init_error`), serta menambahkan *fallback* nilai awal (`initialLat`, `initialLng`, `initialRadius`) hanya sebelum inisialisasi pertama selesai.
+  - Menambahkan *styling* semantik untuk `.geofence-map-canvas .leaflet-popup-content-wrapper` dan `.leaflet-popup-tip` di `resources/css/app.css` agar *popup* kontras di mode terang maupun gelap sambil mempertahankan filter peredup lembut `.dark .geofence-map-canvas .leaflet-tile-pane` tanpa `invert`.
+- **Ketidaksesuaian Data Clock-In vs Clock-Out pada Verifikasi Presensi (`app/Http/Controllers/AttendanceVerificationController.php`, `resources/views/attendance/verifications/index.blade.php`)**:
+  - Menambahkan helper `buildVerificationPayload()` dan `formatDistanceLabel()` pada `AttendanceVerificationController::index()` (tanpa kueri database tambahan) untuk menentukan `is_clock_in_outside`, `is_clock_out_outside`, dan `violation_source` (`clock_out` | `clock_in` | `both`) secara deterministik sambil tetap menghormati aturan `geofence_radius` perusahaan apa adanya (termasuk `25 m`).
+  - Mengekspos payload lengkap titik Clock-In, titik Clock-Out, serta ringkasan titik pelanggaran utama (`primary_event`, `primary_event_label`, `primary_latitude`, `primary_longitude`, `primary_has_coords`, `primary_distance_meters`, `primary_distance_label`, `primary_time`, `primary_photo_url`, `primary_photo_type`, `violation_badge_label`) beserta alias kompatibilitas mundur tanpa mengubah `clock_in_photo_path` maupun `clock_out_photo_path`.
+  - Menyelaraskan tabel Verifikasi Presensi (*thumbnail*, waktu, jarak deviasi, dan lencana sumber pelanggaran) ke titik pelanggaran utama sehingga kasus Clock-In valid di dalam radius dan Clock-Out di luar radius menampilkan data serta foto Clock-Out yang sebenarnya.
+  - Merefaktor modal *Inspeksi Spasial Presensi Luar* agar seluruh referensi Leaflet (`mapInstance`, `mapLayerGroup`, `tileLayer`, `mapOpenTimerId`) tersimpan di variabel *closure* lokal bebas Alpine `Proxy` dengan logging `console.error(...)` non-silent.
+  - Mengubah peta modal menjadi peta multi-pin (pusat hotel + lingkaran radius perusahaan, pin pelanggaran utama dengan *popup* terbuka, dan pin sekunder/pasangan bila koordinat tersedia) dengan `mapInstance.fitBounds(...)` yang mencakup lingkaran radius dan seluruh pin, memperbarui footer koordinat/legenda, menampilkan ringkasan Clock-In vs Clock-Out, serta menambahkan *switcher* swafoto **Foto Clock-Out / Foto Clock-In** saat kedua foto tersedia.
+
+### Changed
+- **Lokalisasi ID/EN Simetris (`lang/id/attendance.php`, `lang/en/attendance.php`, `lang/id/company.php`, `lang/en/company.php`)**:
+  - Menambahkan 12 kunci terjemahan simetris pada kamus `attendance` (`event_clock_in`, `event_clock_out`, `violation_source_label`, `violation_clock_out_outside`, `violation_clock_in_outside`, `violation_outside_duty_clock_in`, `violation_both_outside`, `btn_photo_clock_out`, `btn_photo_clock_in`, `gps_unavailable_short`, `map_legend_primary_violation`, `map_legend_secondary_point`) dan 1 kunci pada kamus `company` (`geofence_map_init_error`) dengan paritas 100%.
+- **Suite Pengujian Regresi (`tests/Feature/V171GeofenceMapAndVerificationFixTest.php`, `tests/Feature/V170SqaRemediationTest.php`)**:
+  - Menambahkan `tests/Feature/V171GeofenceMapAndVerificationFixTest.php` (3 pengujian) yang mengunci kasus Clock-In valid (`7 m`) + Clock-Out di luar radius (`74 m`) pada radius `25 m`, kasus Dinas Luar (`clock_in`) & keduanya di luar radius (`both`) beserta alur Approve/Reject, streaming kedua foto, kontrak anti-`Proxy` Leaflet, logging error non-silent, anggaran kueri `<= 15`, serta kepatuhan UI bebas `bg-white` dan emoji mentah pada locale `id` dan `en`.
+  - Menyelaraskan asersi SQA #4 pada `tests/Feature/V170SqaRemediationTest.php` untuk memverifikasi teardown `mapInstance` berbasis *closure* tanpa `this.mapInstance`.
+
+### Upgrade / Deployment Notes
+- Tidak ada migrasi database baru dan tidak ada perubahan dependensi Composer/npm (`composer.json`, `composer.lock`, `package.json`, `package-lock.json` tidak berubah) saat *upgrade* dari **v1.7.0**.
+- Jalankan `git pull`, `npm run build`, dan segarkan cache Laravel (`php artisan optimize:clear && php artisan optimize`).
+
+### Verified
+- `npm run build` (**exit code 0**, `3.66s`, 0 peringatan *chunk size* > 500 kB):
+  - `public/build/assets/app-BbN4dGeV.js` `339.14 kB` (`gzip: 105.23 kB`)
+  - `public/build/assets/leaflet-src-zolJ3bEt.js` `149.90 kB` (`gzip: 43.41 kB`, *dynamic chunk*)
+  - `public/build/assets/leaflet-CG6DamIu.css` `10.51 kB` (`gzip: 2.65 kB`)
+  - `public/build/assets/browser-BIEleiSV.js` `25.77 kB` (`gzip: 10.01 kB`, *dynamic chunk*)
+  - `public/build/assets/app-4CxJsSaS.css` `83.67 kB` (`gzip: 14.34 kB`)
+- `php artisan test` lulus penuh (**exit code 0**, `41.46s`): **475 pengujian (12.807 asersi) lulus 100%**.
+
 ## [v1.7.0] - 2027-01-01
 
 ### Added

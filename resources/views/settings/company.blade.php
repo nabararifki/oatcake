@@ -619,6 +619,9 @@
                              latInputId: 'company-latitude',
                              lngInputId: 'company-longitude',
                              radiusInputId: 'company-geofence-radius',
+                             initialLat: @js($initialLat),
+                             initialLng: @js($initialLng),
+                             initialRadius: {{ (int) old('geofence_radius', $company?->geofence_radius ?? $company?->geofence_radius_meters ?? 100) }},
                              i18n: {
                                  locating: @js(__('company.geofence_map_locating')),
                                  gpsUnsupported: @js(__('company.geofence_map_gps_unsupported')),
@@ -627,6 +630,7 @@
                                  gpsFailed: @js(__('company.geofence_map_gps_failed')),
                                  gpsSuccess: @js(__('company.auto_detect_success')),
                                  gpsAccuracy: @js(__('company.geofence_map_gps_accuracy', ['accuracy' => ':accuracy'])),
+                                 initError: @js(__('company.geofence_map_init_error')),
                              }
                          })"
                          class="bg-surface border border-line rounded-2xl p-6 shadow-sm flex flex-col justify-between space-y-4">
@@ -678,11 +682,12 @@
                              class="rounded-xl border px-3 py-2 text-2xs font-medium"
                              x-text="locationMessage"></div>
 
-                        <!-- Peringatan Non-Blokir Offline / Gagal Muat Tile -->
-                        <div x-show="isOffline || tileError"
+                        <!-- Peringatan Non-Blokir Offline / Gagal Muat Tile / Error Inisialisasi -->
+                        <div x-show="isOffline || tileError || mapInitError !== ''"
                              x-cloak
                              role="alert"
-                             class="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-2xs font-medium text-amber-800 dark:text-amber-300 leading-relaxed">
+                             class="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-2xs font-medium text-amber-800 dark:text-amber-300 leading-relaxed"
+                             x-text="mapInitError !== '' ? mapInitError : @js(__('company.geofence_map_tile_error'))">
                             {{ __('company.geofence_map_tile_error') }}
                         </div>
 

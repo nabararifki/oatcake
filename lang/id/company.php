@@ -216,6 +216,7 @@ return [
     'geofence_map_loading'        => 'Memuat peta interaktif...',
     'geofence_map_hint'           => 'Klik titik pada peta atau geser pin untuk menyetel koordinat pusat hotel (presisi 7 desimal).',
     'geofence_map_tile_error'     => 'Peta gagal dimuat (sedang offline atau layanan peta tidak terjangkau). Input manual koordinat dan radius di sebelah kiri tetap berfungsi penuh.',
+    'geofence_map_init_error'     => 'Gagal menginisialisasi peta interaktif. Input manual koordinat dan radius di sebelah kiri tetap dapat digunakan.',
     'geofence_map_gps_unsupported'=> 'Browser atau perangkat Anda tidak mendukung layanan lokasi (GPS).',
     'geofence_map_gps_denied'     => 'Izin lokasi ditolak. Aktifkan izin lokasi browser lalu coba lagi.',
     'geofence_map_gps_timeout'    => 'Waktu permintaan lokasi habis. Pastikan sinyal GPS aktif lalu coba lagi.',

@@ -435,9 +435,10 @@ class V170SqaRemediationTest extends TestCase
 
         $this->assertStringContainsString('mapRequestSeq', $blade);
         $this->assertStringContainsString('teardownLeafletMap()', $blade);
-        $this->assertStringContainsString('this.mapInstance.remove()', $blade);
+        $this->assertStringContainsString('mapInstance.remove()', $blade);
         $this->assertStringContainsString('mapContainer._leaflet_id', $blade);
-        $this->assertStringContainsString('this.mapInstance.invalidateSize()', $blade);
+        $this->assertStringContainsString('mapInstance.invalidateSize(', $blade);
+        $this->assertStringNotContainsString('this.mapInstance', $blade);
         $this->assertStringContainsString('window.loadLeaflet()', $blade);
         $this->assertStringContainsString('this.mapLoadError = this.errNetwork', $blade);
         $this->assertStringContainsString('close-modal', $blade);

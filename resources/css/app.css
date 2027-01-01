@@ -260,6 +260,12 @@ html[data-sidebar='collapsed'] .o-sidebar-chevron { transform: rotate(180deg); }
     .geofence-map-canvas .leaflet-control-attribution a {
         color: var(--primary-accent-text);
     }
+    .geofence-map-canvas .leaflet-popup-content-wrapper,
+    .geofence-map-canvas .leaflet-popup-tip {
+        background-color: rgb(var(--c-surface));
+        color: rgb(var(--c-ink));
+        border: 1px solid rgb(var(--c-line));
+    }
     .geofence-map-pin-icon {
         background: transparent;
         border: none;
