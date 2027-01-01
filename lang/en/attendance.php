@@ -195,4 +195,10 @@ return [
     'err_gps_unsupported'         => 'Your device or browser does not support location services (GPS).',
     'err_gps_required_for_action' => 'GPS location must be verified before submitting attendance.',
     'gps_permission_denied_guide' => 'Location permission is blocked by your browser/device. Open the lock or site settings icon in your browser address bar, set Location to Allow, then click Retry.',
+    'err_outside_radius_with_accuracy' => 'You are outside the hotel operational radius (distance: :distance meters, limit: :radius meters, GPS accuracy: ±:accuracy meters).',
+    'system_note_clock_out_outside_with_accuracy' => '[SYSTEM] Clock-Out outside hotel geofence radius (Distance: :distance meters, GPS Accuracy: ±:accuracy meters).',
+    'msg_clock_out_outside_pending_with_accuracy' => 'Clock-Out recorded outside hotel radius (:distance m, GPS accuracy: ±:accuracy m) and marked as pending verification.',
+    'gps_accuracy_label' => 'GPS Accuracy: ±:accuracy m',
+    'gps_weak_signal_hint' => 'Weak indoor GPS signal (±:accuracy m). Move closer to a window or open area, or click Recheck GPS for better accuracy.',
+    'btn_refresh_gps' => 'Recheck GPS',
 ];

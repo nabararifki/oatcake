@@ -47,4 +47,11 @@ return [
         'subject' => env('VAPID_SUBJECT', 'mailto:admin@oatcake.local'),
     ],
 
+    'national_holidays' => [
+        'ics_url' => env(
+            'NATIONAL_HOLIDAYS_ICS_URL',
+            'https://calendar.google.com/calendar/ical/en.indonesian%23holiday%40group.v.calendar.google.com/public/basic.ics'
+        ),
+    ],
+
 ];

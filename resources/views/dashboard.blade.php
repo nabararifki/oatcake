@@ -81,6 +81,8 @@
                          companyLat: {{ Js::from($companyLat) }},
                          companyLon: {{ Js::from($companyLon) }},
                          radiusLimit: {{ Js::from($radiusLimit) }},
+                         maxAccuracyBuffer: {{ Js::from(\App\Services\AttendanceGeofenceService::MAX_ACCURACY_BUFFER_METERS) }},
+                         maxReliableGpsAccuracy: {{ Js::from(\App\Services\AttendanceGeofenceService::MAX_RELIABLE_GPS_ACCURACY_METERS) }},
                          clockInUrl: {{ Js::from(route('attendance.clockIn')) }},
                          outsideClockInUrl: {{ Js::from(route('attendance.clockInOutside')) }},
                          clockOutUrl: {{ Js::from(route('attendance.clockOut')) }},
@@ -117,6 +119,9 @@
                              unscheduledDisabled: {{ Js::from(__('attendance.unscheduled_clock_in_disabled')) }},
                              cameraFront: {{ Js::from(__('attendance.camera_front_label')) }},
                              errCameraUnavailable: {{ Js::from(__('attendance.err_camera_unavailable')) }},
+                             gpsAccuracyLabel: {{ Js::from(__('attendance.gps_accuracy_label', ['accuracy' => ':accuracy'])) }},
+                             gpsWeakSignalHint: {{ Js::from(__('attendance.gps_weak_signal_hint', ['accuracy' => ':accuracy'])) }},
+                             btnRefreshGps: {{ Js::from(__('attendance.btn_refresh_gps')) }},
                          }
                      })"
                      class="bg-surface border border-line rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
@@ -227,7 +232,17 @@
                               class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                             <span class="h-2 w-2 rounded-full bg-emerald-500 shrink-0"></span>
                             <span>{{ __('dashboard.gps_inside_hotel') }}</span>
-                            <span class="font-mono text-2xs opacity-80" x-text="'(' + distanceMeters + 'm)'"></span>
+                            <span class="font-mono text-2xs opacity-80" x-text="'(' + distanceMeters + 'm' + (gpsAccuracyMeters !== null && isGpsWeakAccuracy ? ', ±' + gpsAccuracyMeters + 'm' : '') + ')'"></span>
+                            <button type="button"
+                                    @click="retryGps()"
+                                    :disabled="isGpsChecking"
+                                    aria-label="{{ __('attendance.btn_refresh_gps') }}"
+                                    title="{{ __('attendance.btn_refresh_gps') }}"
+                                    class="ml-0.5 inline-flex items-center justify-center rounded-full p-0.5 hover:bg-emerald-500/20 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                                <svg class="w-3 h-3 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+                                </svg>
+                            </button>
                         </span>
 
                         <span x-show="isGpsVerified && !isInsideGeofence"
@@ -237,7 +252,24 @@
                                 <path d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
                             </svg>
                             <span>{{ __('dashboard.gps_outside_hotel') }}</span>
-                            <span class="font-mono text-2xs opacity-80" x-text="'(' + distanceMeters + 'm)'"></span>
+                            <span class="font-mono text-2xs opacity-80" x-text="'(' + distanceMeters + 'm' + (gpsAccuracyMeters !== null ? ', ±' + gpsAccuracyMeters + 'm' : '') + ')'"></span>
+                            <button type="button"
+                                    @click="retryGps()"
+                                    :disabled="isGpsChecking"
+                                    aria-label="{{ __('attendance.btn_refresh_gps') }}"
+                                    title="{{ __('attendance.btn_refresh_gps') }}"
+                                    class="ml-0.5 inline-flex items-center justify-center rounded-full p-0.5 hover:bg-amber-500/20 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                                <svg class="w-3 h-3 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+                                </svg>
+                            </button>
+                        </span>
+
+                        <span x-show="isGpsVerified && isGpsWeakAccuracy"
+                              x-cloak
+                              role="status"
+                              class="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-2xs font-medium text-amber-800 dark:text-amber-300">
+                            <span x-text="i18n.gpsWeakSignalHint.replace(':accuracy', gpsAccuracyMeters)"></span>
                         </span>
 
                         <span x-show="isGpsChecking"
@@ -494,7 +526,7 @@
                              class="rounded-xl border px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
                             <span class="font-medium flex-1 min-w-0" x-text="gpsErrorMessage"></span>
                             <button type="button"
-                                    @click="detectLocation()"
+                                    @click="retryGps()"
                                     class="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 text-2xs font-bold text-ink border border-line hover:bg-surface-muted transition cursor-pointer shrink-0">
                                 {{ __('attendance.btn_retry_gps') }}
                             </button>
@@ -623,12 +655,20 @@
                         <div x-show="distanceMeters !== null && !isInsideGeofence"
                              x-cloak
                              role="status"
-                             class="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-300 flex items-center gap-2">
-                            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
-                            </svg>
-                            <span>{{ __('dashboard.gps_outside_hotel') }}</span>
-                            <span class="font-mono text-2xs opacity-85" x-text="'(' + distanceMeters + 'm)'"></span>
+                             class="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-300 flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
+                                </svg>
+                                <span>{{ __('dashboard.gps_outside_hotel') }}</span>
+                                <span class="font-mono text-2xs opacity-85" x-text="'(' + distanceMeters + 'm' + (gpsAccuracyMeters !== null ? ', ±' + gpsAccuracyMeters + 'm' : '') + ')'"></span>
+                            </div>
+                            <button type="button"
+                                    @click="retryGps()"
+                                    :disabled="isGpsChecking"
+                                    class="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 text-2xs font-bold text-ink border border-line hover:bg-surface-muted transition cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed">
+                                {{ __('attendance.btn_refresh_gps') }}
+                            </button>
                         </div>
 
                         <div x-show="gpsErrorMessage !== ''"
@@ -640,7 +680,7 @@
                              class="rounded-xl border px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
                             <span class="font-medium flex-1 min-w-0" x-text="gpsErrorMessage"></span>
                             <button type="button"
-                                    @click="detectLocation()"
+                                    @click="retryGps()"
                                     class="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 text-2xs font-bold text-ink border border-line hover:bg-surface-muted transition cursor-pointer shrink-0">
                                 {{ __('attendance.btn_retry_gps') }}
                             </button>
@@ -956,6 +996,8 @@
                         companyLat: config.companyLat,
                         companyLon: config.companyLon,
                         radiusLimit: config.radiusLimit,
+                        maxAccuracyBuffer: Number(config.maxAccuracyBuffer ?? 30),
+                        maxReliableGpsAccuracy: Number(config.maxReliableGpsAccuracy ?? 100),
                         clockInUrl: config.clockInUrl,
                         outsideClockInUrl: config.outsideClockInUrl,
                         clockOutUrl: config.clockOutUrl,
@@ -976,8 +1018,27 @@
                         gpsErrorMessage: '',
                         userLat: null,
                         userLon: null,
+                        gpsAccuracyMeters: null,
+                        gpsAcquiredAt: null,
                         distanceMeters: null,
+                        effectiveDistanceMeters: null,
                         isInsideGeofence: false,
+                        gpsStaleMs: 60000,
+                        gpsTargetAccuracyMeters: 15,
+                        gpsRefineWindowMs: 2500,
+                        gpsTimeoutMs: 10000,
+                        gpsWatchId: null,
+                        gpsRefineTimerId: null,
+                        gpsHardTimeoutId: null,
+                        gpsRequestSeq: 0,
+
+                        get isGpsStale() {
+                            return !this.gpsAcquiredAt || (Date.now() - this.gpsAcquiredAt) > this.gpsStaleMs;
+                        },
+
+                        get isGpsWeakAccuracy() {
+                            return this.gpsAccuracyMeters !== null && this.gpsAccuracyMeters > this.gpsTargetAccuracyMeters;
+                        },
 
                         get isGpsChecking() {
                             return this.gpsState === 'checking';
@@ -1030,6 +1091,22 @@
                             window.addEventListener('online', () => { this.isOnline = true; });
                             window.addEventListener('offline', () => { this.isOnline = false; });
                             window.addEventListener('close-modal', () => this.stopCamera());
+                            window.addEventListener('pagehide', () => this.stopGpsWatch());
+                            window.addEventListener('beforeunload', () => this.stopGpsWatch());
+                            document.addEventListener('visibilitychange', () => {
+                                if (
+                                    document.visibilityState === 'visible'
+                                    && this.isGpsStale
+                                    && !this.submitting
+                                    && !this.submittingOutside
+                                    && !this.isGpsChecking
+                                    && this.gpsState !== 'denied'
+                                    && this.gpsPermissionState !== 'denied'
+                                    && this.gpsState !== 'unsupported'
+                                ) {
+                                    this.detectLocation();
+                                }
+                            });
                             this.updateClock();
                             setInterval(() => this.updateClock(), 10000);
                             this.initGeolocationPermissionMonitor();
@@ -1218,6 +1295,9 @@
                         },
 
                         calculateHaversine(lat1, lon1, lat2, lon2) {
+                            if (![lat1, lon1, lat2, lon2].every((v) => typeof v === 'number' && Number.isFinite(v))) {
+                                return null;
+                            }
                             const R = 6371000;
                             const toRad = (deg) => (deg * Math.PI) / 180;
                             const dLat = toRad(lat2 - lat1);
@@ -1230,7 +1310,61 @@
                             return Math.round(R * c);
                         },
 
+                        stopGpsWatch() {
+                            if (this.gpsRefineTimerId !== null) {
+                                clearTimeout(this.gpsRefineTimerId);
+                                this.gpsRefineTimerId = null;
+                            }
+                            if (this.gpsHardTimeoutId !== null) {
+                                clearTimeout(this.gpsHardTimeoutId);
+                                this.gpsHardTimeoutId = null;
+                            }
+                            if (
+                                this.gpsWatchId !== null
+                                && typeof navigator !== 'undefined'
+                                && navigator.geolocation
+                                && typeof navigator.geolocation.clearWatch === 'function'
+                            ) {
+                                try {
+                                    navigator.geolocation.clearWatch(this.gpsWatchId);
+                                } catch (e) {}
+                            }
+                            this.gpsWatchId = null;
+                        },
+
+                        calculateAccuracyBuffer(accuracyMeters) {
+                            const acc = Number(accuracyMeters);
+                            if (!Number.isFinite(acc) || acc <= 0 || acc > this.maxReliableGpsAccuracy) {
+                                return 0;
+                            }
+                            return Math.min(Math.round(acc), this.maxAccuracyBuffer);
+                        },
+
+                        applyLocationSample(lat, lon, accuracyMeters = null) {
+                            this.gpsState = 'verified';
+                            this.gpsErrorType = '';
+                            this.gpsErrorMessage = '';
+                            this.userLat = Number(lat);
+                            this.userLon = Number(lon);
+                            const normalizedAcc = (accuracyMeters !== null && Number.isFinite(Number(accuracyMeters)) && Number(accuracyMeters) >= 0)
+                                ? Math.round(Number(accuracyMeters))
+                                : null;
+                            this.gpsAccuracyMeters = normalizedAcc;
+                            this.gpsAcquiredAt = Date.now();
+                            this.distanceMeters = this.calculateHaversine(
+                                this.companyLat,
+                                this.companyLon,
+                                this.userLat,
+                                this.userLon
+                            );
+                            const buffer = this.calculateAccuracyBuffer(normalizedAcc);
+                            this.effectiveDistanceMeters = Math.max(0, this.distanceMeters - buffer);
+                            this.isInsideGeofence = this.effectiveDistanceMeters <= this.radiusLimit;
+                        },
+
                         getPreciseLocation() {
+                            this.stopGpsWatch();
+
                             return new Promise((resolve, reject) => {
                                 if (!window.isSecureContext) {
                                     return reject({
@@ -1246,22 +1380,74 @@
                                     });
                                 }
 
-                                // Upaya 1: Coba High Accuracy (Satelit / Mobile GPS) tanpa cache lama
-                                navigator.geolocation.getCurrentPosition(
-                                    (pos) => resolve(pos),
+                                const geoOptions = { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 };
+
+                                if (typeof navigator.geolocation.watchPosition !== 'function') {
+                                    navigator.geolocation.getCurrentPosition(
+                                        (pos) => resolve(pos),
+                                        (err) => reject(err),
+                                        geoOptions
+                                    );
+                                    return;
+                                }
+
+                                let settled = false;
+                                let bestPosition = null;
+                                let bestAccuracy = Infinity;
+
+                                const finish = (pos, err = null) => {
+                                    if (settled) return;
+                                    settled = true;
+                                    this.stopGpsWatch();
+                                    if (pos) {
+                                        resolve(pos);
+                                    } else {
+                                        reject(err || { code: 3, message: this.i18n.errGpsTimeout });
+                                    }
+                                };
+
+                                this.gpsHardTimeoutId = setTimeout(() => {
+                                    if (bestPosition) {
+                                        finish(bestPosition);
+                                    } else {
+                                        finish(null, { code: 3, message: this.i18n.errGpsTimeout });
+                                    }
+                                }, this.gpsTimeoutMs);
+
+                                this.gpsWatchId = navigator.geolocation.watchPosition(
+                                    (pos) => {
+                                        const rawAcc = pos && pos.coords && typeof pos.coords.accuracy === 'number' && Number.isFinite(pos.coords.accuracy)
+                                            ? pos.coords.accuracy
+                                            : Infinity;
+
+                                        if (!bestPosition || rawAcc < bestAccuracy) {
+                                            bestPosition = pos;
+                                            bestAccuracy = rawAcc;
+                                        }
+
+                                        if (bestAccuracy <= this.gpsTargetAccuracyMeters) {
+                                            finish(bestPosition);
+                                            return;
+                                        }
+
+                                        if (this.gpsRefineTimerId === null) {
+                                            this.gpsRefineTimerId = setTimeout(() => {
+                                                finish(bestPosition);
+                                            }, this.gpsRefineWindowMs);
+                                        }
+                                    },
                                     (err) => {
                                         if (err && err.code === 1) {
-                                            return reject(err);
+                                            finish(null, err);
+                                            return;
                                         }
-                                        console.warn('High-accuracy GPS timeout/gagal, beralih ke Network Location fallback...', err);
-                                        // Upaya 2 (Fallback untuk Laptop): Standard Accuracy segar tanpa maximumAge cached
-                                        navigator.geolocation.getCurrentPosition(
-                                            (fallbackPos) => resolve(fallbackPos),
-                                            (finalErr) => reject(finalErr),
-                                            { enableHighAccuracy: false, timeout: 15000, maximumAge: 0 }
-                                        );
+                                        if (bestPosition) {
+                                            finish(bestPosition);
+                                        } else {
+                                            finish(null, err);
+                                        }
                                     },
-                                    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+                                    geoOptions
                                 );
                             });
                         },
@@ -1297,32 +1483,47 @@
                             }
                         },
 
-                        simulateCoordinates(lat, lon) {
-                            this.gpsState = 'verified';
-                            this.gpsErrorType = '';
-                            this.gpsErrorMessage = '';
-                            this.userLat = Number(lat);
-                            this.userLon = Number(lon);
-                            this.distanceMeters = this.calculateHaversine(
-                                this.companyLat,
-                                this.companyLon,
-                                this.userLat,
-                                this.userLon
-                            );
-                            this.isInsideGeofence = this.distanceMeters <= this.radiusLimit;
+                        simulateCoordinates(lat, lon, accuracyMeters = null) {
+                            this.stopGpsWatch();
+                            this.applyLocationSample(lat, lon, accuracyMeters);
                         },
 
                         retryGps() {
                             this.feedbackMessage = '';
-                            this.detectLocation();
+                            return this.detectLocation();
+                        },
+
+                        async ensureFreshGps() {
+                            if (this.isGpsVerified && !this.isGpsStale) {
+                                return true;
+                            }
+                            try {
+                                const ok = await this.detectLocation();
+                                if (!ok) {
+                                    this.feedbackSuccess = false;
+                                    this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsRequired;
+                                }
+                                return ok;
+                            } catch (e) {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsRequired;
+                                return false;
+                            } finally {
+                                this.submitting = false;
+                                this.submittingOutside = false;
+                            }
                         },
 
                         detectLocation(callback = null) {
+                            const seq = ++this.gpsRequestSeq;
                             this.gpsState = 'checking';
                             this.gpsStatusText = this.i18n.gpsChecking;
                             this.userLat = null;
                             this.userLon = null;
+                            this.gpsAccuracyMeters = null;
+                            this.gpsAcquiredAt = null;
                             this.distanceMeters = null;
+                            this.effectiveDistanceMeters = null;
                             this.isInsideGeofence = false;
                             this.gpsErrorType = '';
                             this.gpsErrorMessage = '';
@@ -1335,33 +1536,38 @@
                                     .catch(() => {});
                             }
 
-                            this.getPreciseLocation()
+                            return this.getPreciseLocation()
                                 .then((position) => {
-                                    this.gpsState = 'verified';
+                                    if (seq !== this.gpsRequestSeq) {
+                                        return false;
+                                    }
                                     this.gpsPermissionState = 'granted';
-                                    this.userLat = position.coords.latitude;
-                                    this.userLon = position.coords.longitude;
-                                    this.distanceMeters = this.calculateHaversine(
-                                        this.companyLat,
-                                        this.companyLon,
-                                        this.userLat,
-                                        this.userLon
-                                    );
-                                    this.isInsideGeofence = this.distanceMeters <= this.radiusLimit;
+                                    const rawAccuracy = (position && position.coords && typeof position.coords.accuracy === 'number')
+                                        ? position.coords.accuracy
+                                        : null;
+                                    this.applyLocationSample(position.coords.latitude, position.coords.longitude, rawAccuracy);
                                     if (callback) callback(true);
+                                    return true;
                                 })
                                 .catch((err) => {
+                                    if (seq !== this.gpsRequestSeq) {
+                                        return false;
+                                    }
                                     this.userLat = null;
                                     this.userLon = null;
+                                    this.gpsAccuracyMeters = null;
+                                    this.gpsAcquiredAt = null;
                                     this.distanceMeters = null;
+                                    this.effectiveDistanceMeters = null;
                                     this.isInsideGeofence = false;
                                     this.mapGeolocationError(err);
                                     this.gpsStatusText = this.i18n.btnRetryGps || this.i18n.errGpsGeneric;
                                     if (callback) callback(false);
+                                    return false;
                                 });
                         },
 
-                        openOutsideModal() {
+                        async openOutsideModal() {
                             if (this.isClockInBlockedByUnscheduledPolicy) {
                                 this.feedbackSuccess = false;
                                 this.feedbackMessage = this.i18n.unscheduledDisabled;
@@ -1376,6 +1582,10 @@
                                 this.feedbackSuccess = false;
                                 this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsRequired;
                                 return;
+                            }
+                            if (this.isGpsStale) {
+                                const fresh = await this.ensureFreshGps();
+                                if (!fresh) return;
                             }
                             this.feedbackMessage = '';
                             window.dispatchEvent(new CustomEvent('open-modal', { detail: 'dashboard-outside-attendance-modal' }));
@@ -1506,6 +1716,11 @@
                                 return;
                             }
 
+                            if (this.isGpsStale) {
+                                const fresh = await this.ensureFreshGps();
+                                if (!fresh) return;
+                            }
+
                             this.submittingOutside = true;
                             this.feedbackMessage = '';
 
@@ -1519,6 +1734,9 @@
                             const formData = new FormData();
                             formData.append('latitude', this.userLat);
                             formData.append('longitude', this.userLon);
+                            if (this.gpsAccuracyMeters !== null) {
+                                formData.append('gps_accuracy', this.gpsAccuracyMeters);
+                            }
                             formData.append('outside_category', this.outsideCategory);
                             formData.append('outside_location_name', this.outsideLocationName);
                             formData.append('notes', this.outsideNotes);
@@ -1574,7 +1792,7 @@
                             return (h > 0 ? h + 'h ' : '') + m + 'm';
                         },
 
-                        startClockIn() {
+                        async startClockIn() {
                             if (this.isClockInBlockedByUnscheduledPolicy) {
                                 this.feedbackSuccess = false;
                                 this.feedbackMessage = this.i18n.unscheduledDisabled;
@@ -1589,6 +1807,10 @@
                                 this.feedbackSuccess = false;
                                 this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsRequired;
                                 return;
+                            }
+                            if (this.isGpsStale) {
+                                const fresh = await this.ensureFreshGps();
+                                if (!fresh) return;
                             }
                             if (!this.isInsideGeofence) {
                                 this.openOutsideModal();
@@ -1625,7 +1847,7 @@
                             }
                         },
 
-                        startClockOut() {
+                        async startClockOut() {
                             if (!this.isOnline || !navigator.onLine) {
                                 this.feedbackSuccess = false;
                                 this.feedbackMessage = this.i18n.offlineAttendanceWarning;
@@ -1635,6 +1857,10 @@
                                 this.feedbackSuccess = false;
                                 this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsRequired;
                                 return;
+                            }
+                            if (this.isGpsStale) {
+                                const fresh = await this.ensureFreshGps();
+                                if (!fresh) return;
                             }
                             if (this.isEarlyClockOut()) {
                                 this.earlyRemainingText = this.i18n.earlyRemaining.replace(':remaining', this.formatRemaining());
@@ -1684,6 +1910,11 @@
                                 return;
                             }
 
+                            if (this.isGpsStale) {
+                                const fresh = await this.ensureFreshGps();
+                                if (!fresh) return;
+                            }
+
                             if (action === 'clock-in' && !this.isInsideGeofence) {
                                 window.dispatchEvent(new CustomEvent('close-modal', { detail: 'clock-in-selfie-modal' }));
                                 this.openOutsideModal();
@@ -1704,6 +1935,9 @@
                             const formData = new FormData();
                             formData.append('latitude', this.userLat);
                             formData.append('longitude', this.userLon);
+                            if (this.gpsAccuracyMeters !== null) {
+                                formData.append('gps_accuracy', this.gpsAccuracyMeters);
+                            }
                             formData.append('photo', uploadFile);
                             if (action === 'clock-out' && this.clockOutNotes && this.clockOutNotes.trim() !== '') {
                                 formData.append('notes', this.clockOutNotes.trim());

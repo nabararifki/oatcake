@@ -90,6 +90,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/attendance/{attendance}/proof', [AttendanceVerificationController::class, 'streamProofPhoto'])->name('attendance.proof');
 
     Route::get('/leave', [LeaveRequestController::class, 'index'])->name('leave.index');
+    Route::get('/leaves/balance-breakdown/{leaveType}', [LeaveRequestController::class, 'balanceBreakdown'])
+        ->name('leaves.balance-breakdown');
     Route::get('/leave/calculate-days', [LeaveRequestController::class, 'calculateDays'])->name('leave.calculateDays');
     Route::put('/leave/smart-weights', [LeaveRequestController::class, 'updateSmartWeights'])->name('leave.smartWeights.update');
     Route::post('/leave/smart-debug', [LeaveRequestController::class, 'smartDebug'])->name('leave.smartDebug');
@@ -128,6 +130,9 @@ Route::middleware('auth')->group(function () {
             ->where('filename', '[A-Za-z0-9._-]+\.zip')
             ->name('destroy');
     });
+
+    Route::post('/settings/company/holidays/sync', [CompanySettingsController::class, 'syncHolidays'])
+        ->name('settings.company.holidays.sync');
 
     Route::post('/settings/holidays', [CompanySettingsController::class, 'storeHoliday'])->name('settings.holidays.store');
     Route::put('/settings/holidays/{publicHoliday}', [CompanySettingsController::class, 'updateHoliday'])->name('settings.holidays.update');

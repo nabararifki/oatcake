@@ -25,16 +25,23 @@
 
     @php
         $canManageBackups = auth()->check() && in_array(auth()->user()->role, ['super_user', 'super_admin'], true);
+        $initialLat = old('latitude') !== null
+            ? (string) old('latitude')
+            : ($company?->latitude !== null ? number_format((float) $company->latitude, 7, '.', '') : '');
+        $initialLng = old('longitude') !== null
+            ? (string) old('longitude')
+            : ($company?->longitude !== null ? number_format((float) $company->longitude, 7, '.', '') : '');
     @endphp
 
     <div class="space-y-6"
+         @geofence-map-coords="lat = $event.detail.lat; lng = $event.detail.lng"
          x-data="{
-             lat: '{{ old('latitude', $company?->latitude ?? -6.2000000) }}',
-             lng: '{{ old('longitude', $company?->longitude ?? 106.8166667) }}',
+             lat: @js($initialLat),
+             lng: @js($initialLng),
              radius: {{ (int) old('geofence_radius', $company?->geofence_radius ?? $company?->geofence_radius_meters ?? 100) }},
              autoAssignShiftOnClockIn: {{ Js::from((bool) old('auto_assign_shift_on_clock_in', $company?->auto_assign_shift_on_clock_in ?? true)) }},
              canManageBackups: {{ Js::from($canManageBackups) }},
-             activeCategory: 'all',
+             activeCategory: @js($initialActiveCategory ?? 'all'),
              searchQuery: '',
              sectionKeywords: {
                  profile: @js(strtolower(__('company.section_profile') . ' ' . __('company.section_profile_desc') . ' ' . __('company.name') . ' ' . __('company.code') . ' ' . __('company.address') . ' ' . __('company.timezone') . ' ' . __('company.auto_logout_minutes_label') . ' ' . __('company.logo_label') . ' ' . __('company.theme_color_label') . ' profil properti tenant kode alamat zona waktu auto logout idle timeout sesi logo branding warna tema theme')),
@@ -103,6 +110,15 @@
                 <div class="flex items-center gap-2">
                     <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
                     <span class="font-medium">{{ session('success') }}</span>
+                </div>
+            </div>
+        @endif
+
+        @if (session('error'))
+            <div role="alert" class="rounded-2xl border border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300 p-4 text-sm flex items-center justify-between shadow-sm">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0"></span>
+                    <span class="font-medium">{{ session('error') }}</span>
                 </div>
             </div>
         @endif
@@ -541,6 +557,7 @@
                                        min="20"
                                        max="1000"
                                        step="5"
+                                       data-geofence-radius-slider
                                        x-model="radius"
                                        aria-label="{{ __('company.geofence_radius') }} Slider"
                                        class="flex-1 accent-brand cursor-pointer" />
@@ -595,47 +612,119 @@
                     </div>
                 </div>
 
-                <!-- Kolom Kanan: Visualisasi Radar Radius Geofence -->
+                <!-- Kolom Kanan: Peta Interaktif Visualisasi Radius Geofence (Lazy-Loaded Leaflet + OSM) -->
                 <div x-show="matchesSection('attendance')" class="space-y-6">
-                    <div class="bg-surface border border-line rounded-2xl p-6 shadow-sm flex flex-col justify-between space-y-4">
-                        <div>
+                    <div id="company-geofence-map-card"
+                         x-data="companyGeofenceMap({
+                             latInputId: 'company-latitude',
+                             lngInputId: 'company-longitude',
+                             radiusInputId: 'company-geofence-radius',
+                             i18n: {
+                                 locating: @js(__('company.geofence_map_locating')),
+                                 gpsUnsupported: @js(__('company.geofence_map_gps_unsupported')),
+                                 gpsDenied: @js(__('company.geofence_map_gps_denied')),
+                                 gpsTimeout: @js(__('company.geofence_map_gps_timeout')),
+                                 gpsFailed: @js(__('company.geofence_map_gps_failed')),
+                                 gpsSuccess: @js(__('company.auto_detect_success')),
+                                 gpsAccuracy: @js(__('company.geofence_map_gps_accuracy', ['accuracy' => ':accuracy'])),
+                             }
+                         })"
+                         class="bg-surface border border-line rounded-2xl p-6 shadow-sm flex flex-col justify-between space-y-4">
+                        <div class="space-y-1">
                             <h3 class="text-sm font-bold text-ink">{{ __('company.geofence_preview_title') }}</h3>
-                            <p class="text-xs text-ink-muted mt-0.5">{{ __('company.geofence_preview_desc') }}</p>
+                            <p class="text-xs text-ink-muted">{{ __('company.geofence_preview_desc') }}</p>
                         </div>
 
-                        <!-- Radar Geofence Interactive Preview -->
-                        <div class="relative w-full aspect-square max-w-[260px] mx-auto rounded-2xl bg-surface-muted border border-line flex items-center justify-center overflow-hidden">
-                            <!-- Grid Lines -->
-                            <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-30">
-                                <div class="w-full h-px bg-line-strong"></div>
-                            </div>
-                            <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-30">
-                                <div class="h-full w-px bg-line-strong"></div>
-                            </div>
+                        <!-- Toolbar Aksi Peta -->
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button"
+                                    @click="centerToRadius()"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-line bg-surface-muted hover:bg-surface text-xs font-semibold text-ink transition-colors cursor-pointer">
+                                <svg class="w-3.5 h-3.5 text-brand shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v3m0 12v3m9-9h-3M6 12H3m14.5 0a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0Z" />
+                                </svg>
+                                <span>{{ __('company.geofence_map_btn_center') }}</span>
+                            </button>
 
-                            <!-- Outer Reference Rings -->
-                            <div class="w-52 h-52 rounded-full border border-dashed border-line pointer-events-none absolute"></div>
-                            <div class="w-32 h-32 rounded-full border border-dashed border-line pointer-events-none absolute"></div>
+                            <button type="button"
+                                    @click="useMyLocation()"
+                                    :disabled="locating"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-line bg-surface-muted hover:bg-surface text-xs font-semibold text-ink transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                                <svg x-show="!locating" class="w-3.5 h-3.5 text-brand shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
+                                </svg>
+                                <svg x-show="locating" x-cloak class="w-3.5 h-3.5 text-brand animate-spin shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4Z"></path>
+                                </svg>
+                                <span x-text="locating ? @js(__('company.geofence_map_locating')) : @js(__('company.geofence_map_btn_my_location'))">
+                                    {{ __('company.geofence_map_btn_my_location') }}
+                                </span>
+                            </button>
+                        </div>
 
-                            <!-- Dynamic Geofence Circle -->
-                            <div class="rounded-full bg-brand/15 border-2 border-brand transition-all duration-200 flex items-center justify-center"
-                                 :style="`width: ${Math.max(24, Math.min(92, Math.round((radius / 1000) * 90)))}%; height: ${Math.max(24, Math.min(92, Math.round((radius / 1000) * 90)))}%;`">
-                                <div class="w-3.5 h-3.5 rounded-full bg-brand ring-4 ring-brand/30"></div>
-                            </div>
+                        <p class="text-2xs text-ink-muted leading-relaxed">
+                            {{ __('company.geofence_map_hint') }}
+                        </p>
 
-                            <!-- Radius Badge -->
-                            <div class="absolute bottom-2.5 inset-x-2.5 flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-surface/90 backdrop-blur-xs border border-line text-[11px] font-mono text-ink">
-                                <span x-text="`${lat}, ${lng}`" class="truncate"></span>
-                                <span class="font-bold text-brand shrink-0 ml-2" x-text="`${radius}m`"></span>
+                        <!-- Feedback Lokasi dari Toolbar Peta -->
+                        <div x-show="locationMessage !== ''"
+                             x-cloak
+                             role="status"
+                             :class="locationError
+                                 ? 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300'
+                                 : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'"
+                             class="rounded-xl border px-3 py-2 text-2xs font-medium"
+                             x-text="locationMessage"></div>
+
+                        <!-- Peringatan Non-Blokir Offline / Gagal Muat Tile -->
+                        <div x-show="isOffline || tileError"
+                             x-cloak
+                             role="alert"
+                             class="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-2xs font-medium text-amber-800 dark:text-amber-300 leading-relaxed">
+                            {{ __('company.geofence_map_tile_error') }}
+                        </div>
+
+                        <!-- Kontainer Peta Interaktif Terisolasi (Stacking Context z-0) -->
+                        <div class="isolate relative z-0 w-full h-72 sm:h-80 rounded-2xl border border-line bg-surface-muted overflow-hidden">
+                            <div x-ref="mapCanvas"
+                                 data-geofence-map
+                                 aria-label="{{ __('company.geofence_preview_title') }}"
+                                 class="geofence-map-canvas w-full h-full"></div>
+
+                            <div x-show="mapLoading && !mapLoaded"
+                                 x-cloak
+                                 class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-surface-muted/85 text-xs font-medium text-ink-muted gap-2">
+                                <svg class="w-4 h-4 animate-spin text-brand shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4Z"></path>
+                                </svg>
+                                <span>{{ __('company.geofence_map_loading') }}</span>
                             </div>
                         </div>
 
+                        <!-- Pembacaan Langsung Koordinat & Radius Aktif -->
                         <div class="rounded-2xl bg-surface-muted/60 border border-line p-3.5 text-xs space-y-1.5">
-                            <div class="flex items-center justify-between">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-ink-muted">{{ __('company.geofence_map_active_coords') }}</span>
+                                <span class="font-mono font-semibold text-ink text-right truncate"
+                                      x-text="(String(lat ?? '').trim() !== '' && String(lng ?? '').trim() !== '') ? `${lat}, ${lng}` : @js(__('company.geofence_map_coords_unset'))">
+                                    {{ ($initialLat !== '' && $initialLng !== '') ? "{$initialLat}, {$initialLng}" : __('company.geofence_map_coords_unset') }}
+                                </span>
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="inline-flex items-center gap-1.5 text-ink-muted">
+                                    <span class="inline-block w-3 h-3 rounded-full bg-brand/15 border-2 border-brand shrink-0" aria-hidden="true"></span>
+                                    <span>{{ __('company.geofence_map_active_radius') }}</span>
+                                </span>
+                                <span class="font-mono font-bold text-brand" x-text="`${radius} m`">{{ (int) old('geofence_radius', $company?->geofence_radius ?? $company?->geofence_radius_meters ?? 100) }} m</span>
+                            </div>
+                            <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-line">
                                 <span class="text-ink-muted">{{ __('company.code') }}</span>
                                 <span class="font-mono font-bold text-ink">{{ $company->code }}</span>
                             </div>
-                            <div class="flex items-center justify-between">
+                            <div class="flex items-center justify-between gap-2">
                                 <span class="text-ink-muted">{{ __('company.timezone') }}</span>
                                 <span class="font-semibold text-ink">{{ $company->timezone ?? 'Asia/Jakarta' }}</span>
                             </div>
@@ -647,12 +736,10 @@
             <!-- Kalender Hari Libur & Event Khusus Per Perusahaan -->
             @php
                 $canManageHolidays = auth()->check() && auth()->user()->isAdminOrAbove();
-                $companyHolidays = $holidays ?? \App\Models\PublicHoliday::withoutGlobalScopes()
-                    ->where('company_id', $company->id)
-                    ->orderBy('holiday_date')
-                    ->get();
+                $companyHolidays = $holidays ?? collect();
             @endphp
-            <div x-show="matchesSection('holidays')"
+            <div id="company-holidays-section"
+                 x-show="matchesSection('holidays')"
                  x-data="{
                     editHolidayId: null,
                     editHolidayDate: '',
@@ -661,6 +748,8 @@
                     deleteHolidayId: null,
                     deleteHolidayName: '',
                     deleteHolidayDate: '',
+                    includeJointLeave: false,
+                    syncingHolidays: false,
                     openEditHoliday(id, date, name, isNational) {
                         this.editHolidayId = id;
                         this.editHolidayDate = date;
@@ -694,15 +783,37 @@
                     </div>
 
                     @if ($canManageHolidays)
-                        <button type="button"
-                                @click="$dispatch('open-modal', 'create-holiday-modal')"
-                                class="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-brand text-[var(--color-brand-fg,#ffffff)] text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer shrink-0">
-                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <line x1="12" y1="5" x2="12" y2="19"></line>
-                                <line x1="5" y1="12" x2="19" y2="12"></line>
-                            </svg>
-                            <span>{{ __('company.holiday_btn_add') }}</span>
-                        </button>
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                            <label for="sync-include-joint-leave"
+                                   class="inline-flex items-center gap-2 px-3 py-2 rounded-2xl border border-line bg-surface-muted/60 text-xs font-medium text-ink cursor-pointer">
+                                <input id="sync-include-joint-leave"
+                                       type="checkbox"
+                                       name="include_joint_leave"
+                                       value="1"
+                                       x-model="includeJointLeave"
+                                       class="rounded border-line-strong bg-surface text-brand focus:ring-brand" />
+                                <span>{{ __('company.holiday_sync_include_joint_leave') }}</span>
+                            </label>
+
+                            <button type="button"
+                                    @click="$dispatch('open-modal', 'sync-holidays-confirm-modal')"
+                                    class="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl border border-line bg-surface-muted hover:bg-surface text-ink text-xs font-semibold transition-colors cursor-pointer shrink-0">
+                                <svg class="w-4 h-4 text-brand shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+                                </svg>
+                                <span>{{ __('company.holiday_sync_btn') }}</span>
+                            </button>
+
+                            <button type="button"
+                                    @click="$dispatch('open-modal', 'create-holiday-modal')"
+                                    class="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-brand text-[var(--color-brand-fg,#ffffff)] text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer shrink-0">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                                </svg>
+                                <span>{{ __('company.holiday_btn_add') }}</span>
+                            </button>
+                        </div>
                     @endif
                 </div>
 
@@ -783,10 +894,115 @@
                                 @endif
                             </tr>
                         @endforeach
+
+                        @if ($companyHolidays instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator && $companyHolidays->hasPages())
+                            <x-slot name="footer">
+                                <div class="w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                                    <span class="text-2xs text-ink-muted">
+                                        {{ __('company.holiday_pagination_summary', [
+                                            'from' => $companyHolidays->firstItem(),
+                                            'to' => $companyHolidays->lastItem(),
+                                            'total' => $companyHolidays->total(),
+                                        ]) }}
+                                    </span>
+
+                                    <nav aria-label="Holidays Pagination" class="inline-flex items-center gap-1 flex-wrap">
+                                        @if ($companyHolidays->onFirstPage())
+                                            <span class="px-2.5 py-1 rounded-lg border border-line bg-surface-muted text-2xs font-medium text-ink-faint cursor-not-allowed">
+                                                {{ __('company.holiday_pagination_prev') }}
+                                            </span>
+                                        @else
+                                            <a href="{{ $companyHolidays->previousPageUrl() }}"
+                                               class="px-2.5 py-1 rounded-lg border border-line bg-surface hover:bg-surface-muted text-2xs font-semibold text-ink transition-colors">
+                                                {{ __('company.holiday_pagination_prev') }}
+                                            </a>
+                                        @endif
+
+                                        @foreach ($companyHolidays->getUrlRange(1, $companyHolidays->lastPage()) as $page => $url)
+                                            @if ($page === $companyHolidays->currentPage())
+                                                <span aria-current="page"
+                                                      class="min-w-[1.75rem] text-center px-2 py-1 rounded-lg border border-brand bg-brand text-[var(--color-brand-fg,#ffffff)] text-2xs font-bold">
+                                                    {{ $page }}
+                                                </span>
+                                            @else
+                                                <a href="{{ $url }}"
+                                                   class="min-w-[1.75rem] text-center px-2 py-1 rounded-lg border border-line bg-surface hover:bg-surface-muted text-2xs font-medium text-ink transition-colors">
+                                                    {{ $page }}
+                                                </a>
+                                            @endif
+                                        @endforeach
+
+                                        @if ($companyHolidays->hasMorePages())
+                                            <a href="{{ $companyHolidays->nextPageUrl() }}"
+                                               class="px-2.5 py-1 rounded-lg border border-line bg-surface hover:bg-surface-muted text-2xs font-semibold text-ink transition-colors">
+                                                {{ __('company.holiday_pagination_next') }}
+                                            </a>
+                                        @else
+                                            <span class="px-2.5 py-1 rounded-lg border border-line bg-surface-muted text-2xs font-medium text-ink-faint cursor-not-allowed">
+                                                {{ __('company.holiday_pagination_next') }}
+                                            </span>
+                                        @endif
+                                    </nav>
+                                </div>
+                            </x-slot>
+                        @endif
                     </x-ui.table>
                 @endif
 
                 @if ($canManageHolidays)
+                    <!-- Modal Konfirmasi Sinkronisasi Libur Nasional -->
+                    <x-ui.modal name="sync-holidays-confirm-modal" :title="__('company.holiday_sync_confirm_title')" maxWidth="md">
+                        <form method="POST"
+                              action="{{ route('settings.company.holidays.sync') }}"
+                              @submit="syncingHolidays = true"
+                              class="space-y-4">
+                            @csrf
+                            @if (($isSuperAdmin ?? auth()->user()?->isSuperAdmin()) && $company)
+                                <input type="hidden" name="company_id" value="{{ $company->id }}" />
+                            @endif
+                            <input type="hidden" name="include_joint_leave" :value="includeJointLeave ? '1' : '0'" />
+
+                            <p class="text-xs text-ink leading-relaxed">
+                                {{ __('company.holiday_sync_confirm_desc') }}
+                            </p>
+
+                            <div class="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5 text-2xs font-medium text-emerald-800 dark:text-emerald-300 leading-relaxed">
+                                {{ __('company.holiday_sync_confirm_safe_note') }}
+                            </div>
+
+                            <div class="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-2xs font-semibold"
+                                 :class="includeJointLeave
+                                     ? 'border-brand/30 bg-brand/10 text-ink'
+                                     : 'border-line bg-surface-muted text-ink-muted'">
+                                <span class="w-2 h-2 rounded-full shrink-0"
+                                      :class="includeJointLeave ? 'bg-brand' : 'bg-ink-faint'"></span>
+                                <span x-text="includeJointLeave ? @js(__('company.holiday_sync_confirm_joint_included')) : @js(__('company.holiday_sync_confirm_joint_excluded'))">
+                                    {{ __('company.holiday_sync_confirm_joint_excluded') }}
+                                </span>
+                            </div>
+
+                            <div class="flex items-center justify-end gap-2 pt-3 border-t border-line">
+                                <button type="button"
+                                        @click="$dispatch('close-modal', 'sync-holidays-confirm-modal')"
+                                        :disabled="syncingHolidays"
+                                        class="px-4 py-2 rounded-2xl border border-line bg-surface hover:bg-surface-muted text-ink text-xs font-medium transition-colors cursor-pointer disabled:opacity-50">
+                                    {{ __('common.cancel') }}
+                                </button>
+                                <button type="submit"
+                                        :disabled="syncingHolidays"
+                                        class="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-brand text-[var(--color-brand-fg,#ffffff)] text-xs font-semibold shadow-sm hover:opacity-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                                    <svg x-show="syncingHolidays" x-cloak class="w-3.5 h-3.5 animate-spin shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4Z"></path>
+                                    </svg>
+                                    <span x-text="syncingHolidays ? @js(__('company.holiday_sync_syncing')) : @js(__('company.holiday_sync_confirm_btn'))">
+                                        {{ __('company.holiday_sync_confirm_btn') }}
+                                    </span>
+                                </button>
+                            </div>
+                        </form>
+                    </x-ui.modal>
+
                     <!-- Modal Tambah Hari Libur / Event Khusus -->
                     <x-ui.modal name="create-holiday-modal" :title="__('company.holiday_modal_add_title')" maxWidth="md">
                         <form method="POST" action="{{ route('settings.holidays.store') }}" class="space-y-4">

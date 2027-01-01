@@ -70,9 +70,12 @@
     </x-slot>
 
     @php
-        $leaveTypesPayload = $leaveTypes->map(function ($lt) use ($alQuota, $dpQuota, $eoQuota, $currentCompany) {
+        $balanceCardsByCode = collect($balanceCards ?? [])->keyBy('code');
+        $leaveTypesPayload = $leaveTypes->map(function ($lt) use ($alQuota, $dpQuota, $eoQuota, $balanceCardsByCode, $currentCompany) {
             $avail = null;
-            if ($lt->code === 'AL') {
+            if ($balanceCardsByCode->has($lt->code)) {
+                $avail = $balanceCardsByCode->get($lt->code)['available_balance'];
+            } elseif ($lt->code === 'AL') {
                 $avail = $alQuota['available_balance'];
             } elseif ($lt->code === 'DP') {
                 $avail = $dpQuota['available_balance'];
@@ -153,122 +156,58 @@
             </div>
         @endif
 
-        <!-- Baris Kartu Ringkasan Kuota Karyawan (AL, DP & EO) -->
-        @if ($employee !== null)
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <!-- Kartu Cuti Tahunan (AL) -->
-                <div class="rounded-2xl border border-line bg-surface p-5 shadow-2xs space-y-3">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                            {{ __('leave.card_al_title') }}
-                        </span>
-                        <span class="inline-flex items-center rounded-md bg-brand/10 px-2.5 py-0.5 text-2xs font-mono font-bold text-brand border border-brand/20">
-                            AL
-                        </span>
-                    </div>
+        <!-- Baris Kartu Ringkasan Kuota Karyawan (Interaktif: Semua Tipe Cuti Aktif) -->
+        @if ($employee !== null && ! empty($balanceCards ?? []))
+            <div id="leave-balance-cards-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                @foreach ($balanceCards as $card)
+                    <button type="button"
+                            data-leave-balance-card="{{ $card['code'] }}"
+                            data-breakdown-url="{{ $card['breakdown_url'] }}"
+                            @click="openBalanceBreakdownModal(@js($card['breakdown_url']), @js($card['title']), @js($card['code']))"
+                            class="group text-left w-full rounded-2xl border border-line bg-surface p-5 shadow-2xs space-y-3 hover:border-brand/50 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-brand transition cursor-pointer">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-ink-muted truncate">
+                                {{ $card['title'] }}
+                            </span>
+                            <span class="inline-flex items-center rounded-md px-2.5 py-0.5 text-2xs font-mono font-bold border shrink-0 {{ $card['badge_class'] }}">
+                                {{ $card['code'] }}
+                            </span>
+                        </div>
 
-                    <div class="grid grid-cols-3 gap-3 pt-1">
-                        <div class="rounded-xl bg-surface-muted/60 border border-line p-3">
-                            <div class="text-2xs text-ink-muted">{{ __('leave.label_ledger_balance') }}</div>
-                            <div class="mt-1 text-lg font-mono font-bold text-ink">
-                                {{ (int) $alQuota['ledger_balance'] }}
-                                <span class="text-2xs font-sans font-normal text-ink-muted">{{ __('leave.days_unit') }}</span>
+                        <div class="grid grid-cols-3 gap-3 pt-1">
+                            <div class="rounded-xl bg-surface-muted/60 border border-line p-3">
+                                <div class="text-2xs text-ink-muted">{{ __('leave.label_ledger_balance') }}</div>
+                                <div class="mt-1 text-lg font-mono font-bold {{ $card['ledger_balance'] < 0 ? 'text-red-700 dark:text-red-300' : 'text-ink' }}">
+                                    {{ $card['ledger_balance'] }}
+                                    <span class="text-2xs font-sans font-normal text-ink-muted">{{ __('leave.days_unit') }}</span>
+                                </div>
+                            </div>
+
+                            <div class="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3">
+                                <div class="text-2xs text-amber-700 dark:text-amber-300">{{ __('leave.label_reserved_balance') }}</div>
+                                <div class="mt-1 text-lg font-mono font-bold text-amber-700 dark:text-amber-300">
+                                    {{ $card['reserved_days'] }}
+                                    <span class="text-2xs font-sans font-normal">{{ __('leave.days_unit') }}</span>
+                                </div>
+                            </div>
+
+                            <div class="rounded-xl p-3 border {{ $card['available_balance'] < 0 ? 'bg-red-500/10 border-red-500/30' : 'bg-emerald-500/10 border-emerald-500/20' }}">
+                                <div class="text-2xs {{ $card['available_balance'] < 0 ? 'text-red-700 dark:text-red-300' : 'text-emerald-700 dark:text-emerald-300' }}">{{ __('leave.label_available_balance') }}</div>
+                                <div class="mt-1 text-lg font-mono font-bold {{ $card['available_balance'] < 0 ? 'text-red-700 dark:text-red-300' : 'text-emerald-700 dark:text-emerald-300' }}">
+                                    {{ $card['available_balance'] }}
+                                    <span class="text-2xs font-sans font-normal">{{ __('leave.days_unit') }}</span>
+                                </div>
                             </div>
                         </div>
 
-                        <div class="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3">
-                            <div class="text-2xs text-amber-700 dark:text-amber-300">{{ __('leave.label_reserved_balance') }}</div>
-                            <div class="mt-1 text-lg font-mono font-bold text-amber-700 dark:text-amber-300">
-                                {{ (int) $alQuota['reserved_days'] }}
-                                <span class="text-2xs font-sans font-normal">{{ __('leave.days_unit') }}</span>
-                            </div>
+                        <div class="pt-1 flex items-center justify-between text-2xs font-medium text-ink-muted group-hover:text-brand transition-colors">
+                            <span>{{ __('leave.card_view_breakdown_hint') }}</span>
+                            <svg class="w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+                            </svg>
                         </div>
-
-                        <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-3">
-                            <div class="text-2xs text-emerald-700 dark:text-emerald-300">{{ __('leave.label_available_balance') }}</div>
-                            <div class="mt-1 text-lg font-mono font-bold text-emerald-700 dark:text-emerald-300">
-                                {{ (int) $alQuota['available_balance'] }}
-                                <span class="text-2xs font-sans font-normal">{{ __('leave.days_unit') }}</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Kartu Day Off Payment (DP) -->
-                <div class="rounded-2xl border border-line bg-surface p-5 shadow-2xs space-y-3">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                            {{ __('leave.card_dp_title') }}
-                        </span>
-                        <span class="inline-flex items-center rounded-md bg-purple-500/10 px-2.5 py-0.5 text-2xs font-mono font-bold text-purple-700 dark:text-purple-300 border border-purple-500/20">
-                            DP
-                        </span>
-                    </div>
-
-                    <div class="grid grid-cols-3 gap-3 pt-1">
-                        <div class="rounded-xl bg-surface-muted/60 border border-line p-3">
-                            <div class="text-2xs text-ink-muted">{{ __('leave.label_ledger_balance') }}</div>
-                            <div class="mt-1 text-lg font-mono font-bold text-ink">
-                                {{ (int) $dpQuota['ledger_balance'] }}
-                                <span class="text-2xs font-sans font-normal text-ink-muted">{{ __('leave.days_unit') }}</span>
-                            </div>
-                        </div>
-
-                        <div class="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3">
-                            <div class="text-2xs text-amber-700 dark:text-amber-300">{{ __('leave.label_reserved_balance') }}</div>
-                            <div class="mt-1 text-lg font-mono font-bold text-amber-700 dark:text-amber-300">
-                                {{ (int) $dpQuota['reserved_days'] }}
-                                <span class="text-2xs font-sans font-normal">{{ __('leave.days_unit') }}</span>
-                            </div>
-                        </div>
-
-                        <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-3">
-                            <div class="text-2xs text-emerald-700 dark:text-emerald-300">{{ __('leave.label_available_balance') }}</div>
-                            <div class="mt-1 text-lg font-mono font-bold text-emerald-700 dark:text-emerald-300">
-                                {{ (int) $dpQuota['available_balance'] }}
-                                <span class="text-2xs font-sans font-normal">{{ __('leave.days_unit') }}</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Kartu Extra Off (EO) -->
-                <div class="rounded-2xl border border-line bg-surface p-5 shadow-2xs space-y-3">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                            {{ __('leave.card_eo_title') }}
-                        </span>
-                        <span class="inline-flex items-center rounded-md bg-sky-500/10 px-2.5 py-0.5 text-2xs font-mono font-bold text-sky-700 dark:text-sky-300 border border-sky-500/20">
-                            EO
-                        </span>
-                    </div>
-
-                    <div class="grid grid-cols-3 gap-3 pt-1">
-                        <div class="rounded-xl bg-surface-muted/60 border border-line p-3">
-                            <div class="text-2xs text-ink-muted">{{ __('leave.label_ledger_balance') }}</div>
-                            <div class="mt-1 text-lg font-mono font-bold text-ink">
-                                {{ (int) ($eoQuota['ledger_balance'] ?? 0) }}
-                                <span class="text-2xs font-sans font-normal text-ink-muted">{{ __('leave.days_unit') }}</span>
-                            </div>
-                        </div>
-
-                        <div class="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3">
-                            <div class="text-2xs text-amber-700 dark:text-amber-300">{{ __('leave.label_reserved_balance') }}</div>
-                            <div class="mt-1 text-lg font-mono font-bold text-amber-700 dark:text-amber-300">
-                                {{ (int) ($eoQuota['reserved_days'] ?? 0) }}
-                                <span class="text-2xs font-sans font-normal">{{ __('leave.days_unit') }}</span>
-                            </div>
-                        </div>
-
-                        <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-3">
-                            <div class="text-2xs text-emerald-700 dark:text-emerald-300">{{ __('leave.label_available_balance') }}</div>
-                            <div class="mt-1 text-lg font-mono font-bold text-emerald-700 dark:text-emerald-300">
-                                {{ (int) ($eoQuota['available_balance'] ?? 0) }}
-                                <span class="text-2xs font-sans font-normal">{{ __('leave.days_unit') }}</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                    </button>
+                @endforeach
             </div>
         @endif
 
@@ -2077,6 +2016,157 @@
             </x-ui.modal>
         @endif
 
+        <!-- Modal Rincian Saldo & Kadaluarsa Per Leave Type (FEFO) -->
+        <x-ui.modal name="leave-balance-breakdown-modal" :title="__('leave.modal_breakdown_title')" maxWidth="2xl">
+            <div id="leave-balance-breakdown-body" class="space-y-4">
+                <!-- Header Tipe Cuti -->
+                <div class="flex items-center justify-between gap-2 pb-3 border-b border-line">
+                    <div class="min-w-0">
+                        <h4 class="text-sm font-bold text-ink truncate" x-text="breakdownModal.title"></h4>
+                    </div>
+                    <span x-show="breakdownModal.code"
+                          x-cloak
+                          class="inline-flex items-center rounded-md border border-brand/20 bg-brand/10 px-2.5 py-0.5 text-2xs font-mono font-bold text-brand shrink-0"
+                          x-text="breakdownModal.code"></span>
+                </div>
+
+                <!-- Loading State -->
+                <div x-show="breakdownModal.loading"
+                     class="py-10 flex items-center justify-center gap-2 text-xs font-medium text-ink-muted">
+                    <svg class="w-4 h-4 animate-spin text-brand shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4Z"></path>
+                    </svg>
+                    <span>{{ __('leave.breakdown_loading') }}</span>
+                </div>
+
+                <!-- Error State -->
+                <div x-show="!breakdownModal.loading && breakdownModal.error !== ''"
+                     x-cloak
+                     role="alert"
+                     class="rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-xs font-medium text-red-700 dark:text-red-300"
+                     x-text="breakdownModal.error"></div>
+
+                <!-- No Employee State -->
+                <div x-show="!breakdownModal.loading && breakdownModal.error === '' && breakdownModal.data && breakdownModal.data.has_employee === false"
+                     x-cloak
+                     class="rounded-xl border border-dashed border-line bg-surface-muted/40 p-6 text-center text-xs text-ink-muted">
+                    {{ __('leave.breakdown_no_employee') }}
+                </div>
+
+                <!-- Loaded Breakdown Content -->
+                <div x-show="!breakdownModal.loading && breakdownModal.error === '' && breakdownModal.data && breakdownModal.data.has_employee !== false"
+                     x-cloak
+                     class="space-y-4">
+                    <!-- Ringkasan 3 Metrik -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="rounded-xl border border-line bg-surface-muted/60 p-3.5">
+                            <div class="text-2xs font-medium text-ink-muted">{{ __('leave.breakdown_metric_active') }}</div>
+                            <div class="mt-1 text-xl font-mono font-bold text-ink">
+                                <span x-text="formatBreakdownNumber(breakdownModal.data?.active_balance ?? 0)">0</span>
+                                <span class="text-2xs font-sans font-normal text-ink-muted">{{ __('leave.days_unit') }}</span>
+                            </div>
+                        </div>
+
+                        <div class="rounded-xl border border-amber-500/20 bg-amber-500/10 p-3.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-2xs font-medium text-amber-800 dark:text-amber-300">{{ __('leave.breakdown_metric_pending') }}</span>
+                                <span x-show="(breakdownModal.data?.pending_count ?? 0) > 0"
+                                      x-cloak
+                                      class="inline-flex items-center rounded-full border border-amber-500/30 bg-surface px-2 py-0.5 text-3xs font-semibold text-amber-800 dark:text-amber-300"
+                                      x-text="@js(__('leave.breakdown_pending_requests_badge', ['count' => ':count'])).replace(':count', breakdownModal.data?.pending_count ?? 0)"></span>
+                            </div>
+                            <div class="mt-1 text-xl font-mono font-bold text-amber-800 dark:text-amber-300">
+                                <span x-text="formatBreakdownNumber(breakdownModal.data?.pending_balance ?? 0)">0</span>
+                                <span class="text-2xs font-sans font-normal">{{ __('leave.days_unit') }}</span>
+                            </div>
+                        </div>
+
+                        <div class="rounded-xl border p-3.5"
+                             :class="(breakdownModal.data?.available_balance ?? 0) < 0 ? 'border-red-500/30 bg-red-500/10' : 'border-emerald-500/20 bg-emerald-500/10'">
+                            <div class="text-2xs font-medium"
+                                 :class="(breakdownModal.data?.available_balance ?? 0) < 0 ? 'text-red-700 dark:text-red-300' : 'text-emerald-700 dark:text-emerald-300'">{{ __('leave.breakdown_metric_available') }}</div>
+                            <div class="mt-1 text-xl font-mono font-bold"
+                                 :class="(breakdownModal.data?.available_balance ?? 0) < 0 ? 'text-red-700 dark:text-red-300' : 'text-emerald-700 dark:text-emerald-300'">
+                                <span x-text="formatBreakdownNumber(breakdownModal.data?.available_balance ?? 0)">0</span>
+                                <span class="text-2xs font-sans font-normal">{{ __('leave.days_unit') }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Banner Defisit (Kondisional) -->
+                    <div x-show="(breakdownModal.data?.active_balance ?? 0) < 0"
+                         x-cloak
+                         role="alert"
+                         class="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs font-medium text-red-700 dark:text-red-300"
+                         x-text="@js(__('leave.breakdown_deficit_notice', ['deficit' => ':deficit'])).replace(':deficit', formatBreakdownNumber(breakdownModal.data?.deficit_amount ?? 0))"></div>
+
+                    <!-- Tabel Lot Saldo FEFO -->
+                    <template x-if="Array.isArray(breakdownModal.data?.lots) && breakdownModal.data.lots.length > 0">
+                        <div class="rounded-xl border border-line bg-surface overflow-hidden">
+                            <div class="overflow-x-auto">
+                                <table class="min-w-full divide-y divide-line text-xs">
+                                    <thead class="bg-surface-muted">
+                                        <tr>
+                                            <th class="px-3.5 py-2.5 text-left text-2xs font-semibold uppercase tracking-wider text-ink-muted">{{ __('leave.breakdown_col_source') }}</th>
+                                            <th class="px-3.5 py-2.5 text-right text-2xs font-semibold uppercase tracking-wider text-ink-muted">{{ __('leave.breakdown_col_remaining') }}</th>
+                                            <th class="px-3.5 py-2.5 text-right text-2xs font-semibold uppercase tracking-wider text-ink-muted">{{ __('leave.breakdown_col_expiry') }}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-line/70">
+                                        <template x-for="lot in breakdownModal.data.lots" :key="lot.id">
+                                            <tr class="hover:bg-surface-muted/40 transition-colors">
+                                                <td class="px-3.5 py-2.5">
+                                                    <div class="font-medium text-ink" x-text="lot.description"></div>
+                                                    <div x-show="lot.earned_at"
+                                                         class="text-2xs text-ink-muted font-mono mt-0.5"
+                                                         x-text="@js(__('leave.breakdown_earned_on', ['date' => ':date'])).replace(':date', lot.earned_at)"></div>
+                                                </td>
+                                                <td class="px-3.5 py-2.5 text-right whitespace-nowrap">
+                                                    <div class="font-mono font-bold text-ink">
+                                                        <span x-text="formatBreakdownNumber(lot.remaining_amount)"></span>
+                                                        <span class="font-sans font-normal text-2xs text-ink-muted">{{ __('leave.days_unit') }}</span>
+                                                    </div>
+                                                    <div x-show="lot.is_partially_used"
+                                                         class="text-2xs text-ink-muted"
+                                                         x-text="@js(__('leave.breakdown_of_original', ['original' => ':original'])).replace(':original', formatBreakdownNumber(lot.original_amount))"></div>
+                                                </td>
+                                                <td class="px-3.5 py-2.5 text-right whitespace-nowrap">
+                                                    <template x-if="lot.expires_at">
+                                                        <div class="space-y-1">
+                                                            <div class="font-mono font-semibold text-ink" x-text="lot.expires_at_formatted || lot.expires_at"></div>
+                                                            <div x-show="lot.is_expiring_soon">
+                                                                <span class="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-3xs font-semibold text-amber-800 dark:text-amber-300"
+                                                                      x-text="lot.days_until_expiry === 0
+                                                                          ? @js(__('leave.breakdown_expiring_today_badge'))
+                                                                          : @js(__('leave.breakdown_expiring_soon_badge', ['days' => ':days'])).replace(':days', lot.days_until_expiry)"></span>
+                                                            </div>
+                                                        </div>
+                                                    </template>
+                                                    <template x-if="!lot.expires_at">
+                                                        <span class="inline-flex items-center rounded-full border border-line bg-surface-muted px-2 py-0.5 text-3xs font-semibold text-ink-muted">
+                                                            {{ __('leave.breakdown_no_expiry') }}
+                                                        </span>
+                                                    </template>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </template>
+
+                    <!-- Empty Lots State -->
+                    <div x-show="!Array.isArray(breakdownModal.data?.lots) || breakdownModal.data.lots.length === 0"
+                         x-cloak
+                         class="rounded-xl border border-dashed border-line bg-surface-muted/40 p-6 text-center text-xs text-ink-muted">
+                        {{ __('leave.breakdown_empty') }}
+                    </div>
+                </div>
+            </div>
+        </x-ui.modal>
+
         <x-ui.attachment-modal />
         <x-ui.receipt-modal />
     </div>
@@ -2134,6 +2224,15 @@
                 ledgerEmployees: config.ledgerEmployees || [],
                 selectedLedgerEmployeeId: String(config.defaultLedgerEmployeeId || ''),
                 ledgerData: null,
+                breakdownRequestSeq: 0,
+                breakdownAbortController: null,
+                breakdownModal: {
+                    title: '',
+                    code: '',
+                    loading: false,
+                    error: '',
+                    data: null,
+                },
                 todayDate: config.todayDate || new Date().toISOString().slice(0, 10),
                 adjustLeaveTypeId: String(config.defaultAdjustLeaveTypeId || ''),
                 adjustExpiresAt: '',
@@ -2635,6 +2734,82 @@
                         console.error('Failed to load SPK SMART analysis:', e);
                     } finally {
                         this.loadingAnalysis = false;
+                    }
+                },
+
+                formatBreakdownNumber(val) {
+                    const num = Number(val);
+                    if (!Number.isFinite(num)) {
+                        return '0';
+                    }
+                    return Math.abs(num - Math.round(num)) < 0.0001
+                        ? String(Math.round(num))
+                        : String(Number(num.toFixed(2)));
+                },
+
+                async openBalanceBreakdownModal(url, title = '', code = '') {
+                    const reqId = ++this.breakdownRequestSeq;
+                    if (this.breakdownAbortController) {
+                        try { this.breakdownAbortController.abort(); } catch (e) {}
+                    }
+                    const controller = new AbortController();
+                    this.breakdownAbortController = controller;
+
+                    this.breakdownModal = {
+                        title: title || code || '',
+                        code: code || '',
+                        loading: true,
+                        error: '',
+                        data: null,
+                    };
+
+                    window.dispatchEvent(new CustomEvent('open-modal', { detail: 'leave-balance-breakdown-modal' }));
+
+                    try {
+                        const response = await fetch(url, {
+                            method: 'GET',
+                            headers: {
+                                'Accept': 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            credentials: 'same-origin',
+                            signal: controller.signal,
+                        });
+
+                        if (reqId !== this.breakdownRequestSeq) {
+                            return;
+                        }
+
+                        if (response.status === 401 || response.status === 419) {
+                            this.breakdownModal.error = @js(__('leave.breakdown_err_session'));
+                            return;
+                        }
+
+                        let json = null;
+                        try {
+                            json = await response.json();
+                        } catch (e) {
+                            this.breakdownModal.error = @js(__('leave.breakdown_err_load'));
+                            return;
+                        }
+
+                        if (!response.ok || !json || json.success === false) {
+                            this.breakdownModal.error = (json && json.message) ? json.message : @js(__('leave.breakdown_err_load'));
+                            return;
+                        }
+
+                        this.breakdownModal.data = json;
+                    } catch (e) {
+                        if (e && e.name === 'AbortError') {
+                            return;
+                        }
+                        if (reqId === this.breakdownRequestSeq) {
+                            this.breakdownModal.error = @js(__('leave.breakdown_err_load'));
+                        }
+                    } finally {
+                        if (reqId === this.breakdownRequestSeq) {
+                            this.breakdownModal.loading = false;
+                        }
                     }
                 },
 

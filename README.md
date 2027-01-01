@@ -4,12 +4,12 @@
 
 # OATCAKE
 
-![Version](https://img.shields.io/badge/version-v1.6.2-1A5FB4?style=flat-square)
+![Version](https://img.shields.io/badge/version-v1.7.0-1A5FB4?style=flat-square)
 ![Laravel](https://img.shields.io/badge/Laravel-12-FF2D20?style=flat-square)
 ![PHP](https://img.shields.io/badge/PHP-8.4%2B-777BB4?style=flat-square)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-336791?style=flat-square)
 
-**Hospitality HRIS & 24-Hour Roster Scheduling Platform — `v1.6.2`**
+**Hospitality HRIS & 24-Hour Roster Scheduling Platform — `v1.7.0`**
 
 OATCAKE adalah platform manajemen SDM dan penjadwalan rotasi kerja 24 jam non-stop yang dirancang khusus untuk operasional industri perhotelan dan resort berskala enterprise.
 
@@ -20,15 +20,15 @@ OATCAKE adalah platform manajemen SDM dan penjadwalan rotasi kerja 24 jam non-st
 - **Multi-Tenant Enterprise, *White-Labeling* & 6-Tier RBAC (*Strict Zero NIK*)**: Isolasi data penuh antar properti hotel dengan kustomisasi logo perusahaan dan avatar staf (pemotongan klien `Cropper.js` 1:1/fleksibel dan kompresi server WebP $\le 512\text{ px}$), *branding* aksen dinamis berkontras WCAG AA, autentikasi ganda (*Google OAuth 2.0* dengan proteksi avatar kustom & kredensial internal), serta kontrol akses berjenjang (*Super Admin*, *Super User*, *Admin HR*, *Manager*, *Admin Staff*, *User*).
 - **24-Hour Gantt Roster, Multi-Tag Filter & Anomali Presensi $O(1)$**: Matriks penjadwalan rotasi 31 hari dengan *sticky solid date header* tersinkronisasi dan mode *collapse* kolom nama 3 karakter, berbasis InteractJS (*drag-and-drop*, *resize* 15 menit, mode kuas, lintas tengah malam, dan *split-shift*), filter modal *multi-select* berbasis 8 *System Tags* terproteksi (`OJT`, `HOD`, `MOD_ELIGIBLE`, `DW`, `CAS`, `VIEW_ALL_SCHEDULES`, `VIEW_ALL_ATTENDANCES`, `VIEW_ALL_LEAVES`), aturan *auto-assign* master shift, serta deteksi visual **Terlambat**, **Lupa Absen Pulang**, dan **Mangkir** tanpa N+1 *query*.
 - **Staff Directory Card/List View & System Tag RBAC**: Peralihan tampilan **List** dan **Card** (`localStorage`), modal detail profil karyawan (`GET /staff/{employee}`) dengan tombol Edit/Hapus berbasis *policy*, filter multi-select Tag terisolasi departemen/peran/tenant, serta pembatasan 5 tag sistem wewenang khusus `admin_hr`+ sambil tetap mengizinkan `manager`/`admin_staff` mengatur tag operasional `CAS`, `DW`, dan `OJT`.
-- **Presensi Geospasial Strict GPS, Overnight Shift, Jadwal Kustom & Swafoto WebP**: Penguncian mutlak tombol Clock-In/Out hingga lokasi GPS terverifikasi (`checking`/`verified`/`denied`/`error`/`unsupported` + tombol Coba Lagi & pemantauan `Permissions API` + validasi koordinat wajib 422), penampilan *overnight shift* dari hari kemarin dan jadwal jam kustom pada modal Jadwal Hari Ini Dashboard lengkap dengan filter *multi-select* shift dan total staf unik, swafoto kamera depan *seamless* terkompresi WebP ($\le 250\text{ KB}$, sanitasi EXIF), *Early Clock-Out Guard*, pelacakan hari libur (*Two-Phase DP Commit*), serta pengaturan toggle kebijakan presensi tanpa jadwal (`auto_assign_shift_on_clock_in`).
-- **Manajemen Cuti, Buku Besar Append-Only (FIFO) & Persetujuan 2-Tier**: Pengajuan cuti terintegrasi kalender roster dengan satuan hari bilangan bulat (*integer days*), buku besar saldo *append-only* berkekuatan *row-level lock* (deplesi FIFO berdasar tanggal kedaluwarsa), persetujuan berjenjang Manajer $\rightarrow$ HR, sinkronisasi cuti otomatis memakai `OFF` bawaan (`LeaveRosterSyncService` + `roster_snapshot`) tanpa membuat baris master shift `OFF` tambahan, terminologi `Day Off Payment (DP)`, serta *append-only refund* saat pengeditan/pembatalan.
+- **Presensi Geospasial Strict GPS (*Best-Accuracy*), Peta Interaktif Leaflet & Swafoto WebP**: Penguncian tombol Clock-In/Out hingga GPS terverifikasi (`watchPosition()` berbatas waktu, `maximumAge: 0`, anti-koordinat basi 60 detik, `gps_accuracy`, dan buffer *indoor drift* terbatas anti-spoofing maksimal 30 m), peta interaktif Leaflet *lazy-loaded* pada *Company Settings* (sinkronisasi dua arah 7 desimal & peredup lembut *dark mode*) dan Verifikasi Presensi, penampilan *overnight shift* dan jadwal jam kustom pada modal Jadwal Hari Ini, swafoto kamera depan WebP ($\le 250\text{ KB}$), *Early Clock-Out Guard*, pelacakan hari libur (*Two-Phase DP Commit* dengan keterangan ringkas `Auto DP - {Nama Hari Libur}`), serta toggle `auto_assign_shift_on_clock_in`.
+- **Manajemen Cuti, Buku Besar Append-Only (FEFO/FIFO) & Modal Rincian Saldo**: Pengajuan cuti terintegrasi kalender roster dengan satuan hari bilangan bulat (*integer days*), buku besar saldo *append-only* berkekuatan *row-level lock*, modal rincian saldo & kadaluarsa FEFO per *leave type* aktif (lengkap dengan saldo *pending* dan estimasi tersedia, proteksi anti-IDOR), persetujuan berjenjang Manajer $\rightarrow$ HR, sinkronisasi cuti otomatis memakai `OFF` bawaan (`LeaveRosterSyncService` + `roster_snapshot`), terminologi `Day Off Payment (DP)`, serta *append-only refund* saat pengeditan/pembatalan.
 - **Ekspor Riwayat Presensi CSV & PDF (A4 Landscape)**: Modal ekspor terpusat (`AttendanceExportService`, `barryvdh/laravel-dompdf`) dengan pilihan format **CSV** (UTF-8 BOM & sanitasi *formula injection*) atau **PDF A4 Landscape** (`MAX_PDF_ROWS = 500`, `isRemoteEnabled = false`, `isPhpEnabled = false`), opsi penggabungan baris **Day Off** dan **Cuti** terurut kronologis harian, *fallback* aman ke bulan berjalan, serta penanganan error non-JSON/`401`/`419`.
 - **QR Dinamis per Perusahaan & Modal QR Dashboard**: Pembangun format QR di *Company Settings* (`UserQrPayloadResolver`) dengan 8 tipe field (`static_string`, `name`, `department_code`, `email`, `username`, `phone_number`, `join_date` `DD/MM/YYYY`, `tag`), kontrol panjang multibyte-safe (`max_length` 1–255 & mode `fit`/`pad_right`), *live preview* dengan `whitespace-pre-wrap` & penghitung karakter, tombol QR aksen tema di Dashboard (tersembunyi saat `qr_enabled = false`), unduhan PNG sisi klien *lazy-loaded* (`qrcode`), serta *Custom QR* per pengguna opsional.
 - **SPK Metode SMART & Mode Debug Simulator**: Mesin pendukung keputusan berbasis 5 kriteria telemetri kuantitatif (`C1`–`C5`), pembobotan dinamis per departemen, evaluasi mandiri (**Mode B**) dan pemeringkatan kandidat bentrok (**Mode A**), dilengkapi konsol **Mode Debug & What-If Simulator** khusus *Super Admin*.
 - **Progressive Web App (PWA), Kontrol Web Push, Reminder Absen & Broadcast Message**: Dapat diinstal sebagai aplikasi mandiri lengkap dengan panduan HTTP non-HTTPS, *Service Worker* multi-tier beserta *Offline Snapshot* jadwal 14 hari & saldo cuti, serta pusat notifikasi real-time terenkripsi RFC 8291/8292 melalui PHP OpenSSL P-256. Dilengkapi sakelar on/off WebPush per modul berbasis peran (dengan `broadcast_message` terkunci *always-on*), pengingat absen Clock In/Out terpisah (*WebPush-only* non-blocking via *queue* dan scheduler `attendance:send-reminders` per menit), serta mesin **Broadcast Message** (`manager`+, `@username` picker, pemicu segera atau pasca Clock In/Dinas Luar/Clock Out berbatas harian, modal antrean, dan deep-link WebPush).
 - **Immutable JSONB Audit Trail Console**: Pencatatan otomatis mutasi data inti secara *append-only* (menolak ubah/hapus via `LogicException`) ke PostgreSQL `JSONB` terindeks `GIN`, dilengkapi sanitasi Zero-NIK, penelusuran forensik `@>`, dan tampilan perbandingan perubahan (*side-by-side diff*).
 - **Multi-Tenant Backup & Restore Portabel (`v1.0.0-rc`)**: Pencadangan dan pemulihan arsip `.zip` terisolasi per perusahaan menggunakan ekspor streaming JSONL $O(1)$, `manifest.json` bervalidasi `SHA-256`, impor *Topological DAG* dengan pemetaan ulang Foreign Key dinamis, supresi log audit selama pemulihan, dan *Atomic Storage Swap* dengan akses eksklusif `super_user`/`super_admin` serta modal konfirmasi ganda.
-- **Optimasi Co-Hosting, Pengaturan Terkategorisasi & Dwi-Bahasa Penuh**: Pemuatan halaman utama $\le 15$ kueri melalui indeks komposit PostgreSQL 18 (termasuk GIN `jsonb_path_ops`) dan *eager loading*, konsol pengaturan perusahaan (`/settings/company`) dengan pencarian real-time lintas 5 kategori, perintah diagnostik `oatcake:optimize-cohosting` & `oatcake:prepare-uat`, serta lokalisasi dwi-bahasa penuh (ID/EN) hingga pesan validasi, paginasi, dan Breeze Bahasa Indonesia dengan paritas 100%.
+- **Optimasi Co-Hosting, Pengaturan Terkategorisasi, Sinkronisasi Libur ICS & Dwi-Bahasa Penuh**: Pemuatan halaman utama $\le 15$ kueri melalui indeks komposit PostgreSQL 18 (termasuk GIN `jsonb_path_ops`) dan *eager loading*, konsol pengaturan perusahaan (`/settings/company`) dengan pencarian real-time lintas 5 kategori, sinkronisasi *National Holiday* 1 tahun ke depan dari Google Calendar ICS (parser RFC 5545, filter anti-*Observance*, opsi *Cuti Bersama*, dan paginasi 10 baris per halaman), perintah diagnostik `oatcake:optimize-cohosting` & `oatcake:prepare-uat`, serta lokalisasi dwi-bahasa penuh (ID/EN) hingga pesan validasi, paginasi, dan Breeze Bahasa Indonesia dengan paritas 100%.
 
 ---
 
@@ -90,7 +90,7 @@ OATCAKE adalah platform manajemen SDM dan penjadwalan rotasi kerja 24 jam non-st
 
 ## Pengujian
 
-Jalankan seluruh rangkaian pengujian otomatis (**444 pengujian / 11.974 asersi**):
+Jalankan seluruh rangkaian pengujian otomatis (**472 pengujian / 12.650 asersi**):
 
 ```bash
 php artisan test
@@ -100,6 +100,9 @@ Contoh eksekusi pengujian berdasarkan domain modul utama:
 ```bash
 # Autentikasi, RBAC & Kepatuhan Tema WCAG AA
 php artisan test --filter "DualAuthenticationTest|RoleAwareLayoutAndPolicyTest|AccentTest|LangParityTest|Phase45RbacAutonomyTest"
+
+# Rilis v1.7.0 (Geofence GPS Hardening, Interactive Leaflet Map, ICS Holiday Sync, FEFO Balance Modal & SQA)
+php artisan test --filter "V170Phase1GeofenceTest|V170Phase2GeofenceMapTest|V170Phase3HolidaysAndAutoDpTest|V170Phase4LeaveBalanceModalTest|V170SqaRemediationTest"
 
 # Rilis v1.6.2 (Multi-Tag Priority Fallback QR Builder)
 php artisan test --filter "V162QrMultiTagPriorityTest"

@@ -306,7 +306,24 @@
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
                 <!-- Panel Kiri / Atas (7/12): Peta Digital Interaktif Leaflet.js -->
                 <div class="lg:col-span-7 space-y-3">
-                    <div id="attendance-map" class="w-full h-80 rounded-xl border border-line z-0"></div>
+                    <div x-show="mapLoadError !== ''"
+                         x-cloak
+                         role="alert"
+                         class="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-2xs font-medium text-red-700 dark:text-red-300"
+                         x-text="mapLoadError"></div>
+
+                    <div class="isolate relative z-0 w-full h-80 rounded-xl border border-line bg-surface-muted overflow-hidden">
+                        <div id="attendance-map" class="geofence-map-canvas w-full h-full z-0"></div>
+
+                        <div x-show="mapLoading && mapLoadError === ''"
+                             x-cloak
+                             class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-surface-muted/85 text-xs font-medium text-ink-muted">
+                            <svg class="w-4 h-4 animate-spin text-accent shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4Z"></path>
+                            </svg>
+                        </div>
+                    </div>
 
                     <div class="rounded-xl border border-line bg-surface-muted/40 p-3 flex flex-wrap items-center justify-between gap-2 text-2xs text-ink-muted">
                         <div class="flex items-center gap-2">
@@ -445,41 +462,110 @@
                 activeItem: null,
                 mapInstance: null,
                 mapLayerGroup: null,
+                mapRequestSeq: 0,
+                mapOpenTimerId: null,
+                mapLoading: false,
+                mapLoadError: '',
                 showRejectInput: false,
                 rejectionReason: '',
                 processingAction: false,
                 feedbackMessage: '',
                 feedbackSuccess: false,
 
+                init() {
+                    window.addEventListener('close-modal', (ev) => {
+                        if (!ev.detail || ev.detail === 'spatial-inspection-modal') {
+                            this.teardownLeafletMap();
+                        }
+                    });
+                    window.addEventListener('pagehide', () => this.teardownLeafletMap());
+                    window.addEventListener('beforeunload', () => this.teardownLeafletMap());
+                },
+
+                teardownLeafletMap() {
+                    ++this.mapRequestSeq;
+                    if (this.mapOpenTimerId !== null) {
+                        clearTimeout(this.mapOpenTimerId);
+                        this.mapOpenTimerId = null;
+                    }
+                    this.mapLoading = false;
+                    if (this.mapInstance) {
+                        try {
+                            this.mapInstance.remove();
+                        } catch (e) {}
+                        this.mapInstance = null;
+                    }
+                    this.mapLayerGroup = null;
+                },
+
                 openSpatialModal(item) {
+                    if (this.mapOpenTimerId !== null) {
+                        clearTimeout(this.mapOpenTimerId);
+                        this.mapOpenTimerId = null;
+                    }
+
+                    const reqId = ++this.mapRequestSeq;
                     this.activeItem = item;
                     this.showRejectInput = false;
                     this.rejectionReason = '';
+                    this.mapLoadError = '';
+                    this.mapLoading = true;
 
                     window.dispatchEvent(new CustomEvent('open-modal', { detail: 'spatial-inspection-modal' }));
 
-                    setTimeout(() => {
-                        this.renderLeafletMap();
+                    this.mapOpenTimerId = setTimeout(() => {
+                        this.mapOpenTimerId = null;
+                        this.renderLeafletMap(reqId);
                     }, 120);
                 },
 
-                renderLeafletMap() {
-                    if (!window.L || !this.activeItem) return;
+                async renderLeafletMap(reqId = this.mapRequestSeq) {
+                    if (reqId !== this.mapRequestSeq || !this.activeItem) {
+                        return;
+                    }
+
+                    let L = null;
+                    try {
+                        L = window.L || (typeof window.loadLeaflet === 'function' ? await window.loadLeaflet() : null);
+                    } catch (e) {
+                        if (reqId === this.mapRequestSeq) {
+                            this.mapLoadError = this.errNetwork;
+                            this.mapLoading = false;
+                        }
+                        return;
+                    }
+
+                    if (reqId !== this.mapRequestSeq || !this.activeItem) {
+                        return;
+                    }
+
+                    if (!L) {
+                        this.mapLoadError = this.errNetwork;
+                        this.mapLoading = false;
+                        return;
+                    }
 
                     const mapContainer = document.getElementById('attendance-map');
-                    if (!mapContainer) return;
+                    if (!mapContainer) {
+                        this.mapLoading = false;
+                        return;
+                    }
 
                     if (!this.mapInstance) {
-                        this.mapInstance = window.L.map(mapContainer, {
+                        if (mapContainer._leaflet_id) {
+                            delete mapContainer._leaflet_id;
+                        }
+
+                        this.mapInstance = L.map(mapContainer, {
                             zoomControl: true,
                         });
 
-                        window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
                             maxZoom: 19,
                             attribution: '&copy; OpenStreetMap contributors',
                         }).addTo(this.mapInstance);
 
-                        this.mapLayerGroup = window.L.layerGroup().addTo(this.mapInstance);
+                        this.mapLayerGroup = L.layerGroup().addTo(this.mapInstance);
                     }
 
                     this.mapInstance.invalidateSize();
@@ -489,13 +575,18 @@
                     const staffCoords = [this.activeItem.latitude, this.activeItem.longitude];
 
                     // 1. Marker Pusat Hotel Novotel YIA
-                    const hotelMarker = window.L.marker(hotelCoords)
+                    const brandHex = getComputedStyle(document.documentElement).getPropertyValue('--color-brand-hex').trim()
+                        || getComputedStyle(document.documentElement).getPropertyValue('--primary-accent').trim()
+                        || '#1A5FB4';
+                    const hotelIcon = typeof window.createGeofencePinIcon === 'function'
+                        ? window.createGeofencePinIcon(L, brandHex)
+                        : undefined;
+                    const hotelMarker = L.marker(hotelCoords, hotelIcon ? { icon: hotelIcon } : {})
                         .bindTooltip(`${this.companyName} (${this.hotelCenterLabel})`, { permanent: false, direction: 'top' });
                     this.mapLayerGroup.addLayer(hotelMarker);
 
                     // 2. Lingkaran Radius Aman
-                    const brandHex = getComputedStyle(document.documentElement).getPropertyValue('--color-brand-hex').trim() || '#1A5FB4';
-                    const geofenceCircle = window.L.circle(hotelCoords, {
+                    const geofenceCircle = L.circle(hotelCoords, {
                         radius: this.radiusLimit,
                         color: brandHex,
                         fillColor: brandHex,
@@ -505,7 +596,10 @@
                     this.mapLayerGroup.addLayer(geofenceCircle);
 
                     // 3. Marker Posisi Staf
-                    const staffMarker = window.L.marker(staffCoords)
+                    const staffIcon = typeof window.createGeofencePinIcon === 'function'
+                        ? window.createGeofencePinIcon(L, '#D97706')
+                        : undefined;
+                    const staffMarker = L.marker(staffCoords, staffIcon ? { icon: staffIcon } : {})
                         .bindTooltip(`${this.activeItem.employee_name} — ${this.activeItem.submitted_at}`, {
                             permanent: false,
                             direction: 'top',
@@ -513,7 +607,7 @@
                     this.mapLayerGroup.addLayer(staffMarker);
 
                     // 4. Garis Ukur Spasial (Polyline) antara Hotel dan Posisi Staf
-                    const polyline = window.L.polyline([hotelCoords, staffCoords], {
+                    const polyline = L.polyline([hotelCoords, staffCoords], {
                         color: '#D97706',
                         weight: 3,
                         dashArray: '6, 6',
@@ -524,8 +618,17 @@
                     this.mapLayerGroup.addLayer(polyline);
 
                     // 5. Auto-fit bounds mencakup titik hotel & posisi staf
-                    const bounds = window.L.latLngBounds([hotelCoords, staffCoords]);
-                    this.mapInstance.fitBounds(bounds.pad(0.25));
+                    const bounds = L.latLngBounds([hotelCoords, staffCoords]);
+                    if (bounds && typeof bounds.isValid === 'function' && bounds.isValid()) {
+                        this.mapInstance.fitBounds(bounds.pad(0.25));
+                    }
+
+                    this.mapLoading = false;
+                    this.$nextTick(() => {
+                        if (this.mapInstance && reqId === this.mapRequestSeq) {
+                            this.mapInstance.invalidateSize();
+                        }
+                    });
                 },
 
                 async approveAttendance() {

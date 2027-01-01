@@ -360,26 +360,35 @@ class AttendanceController extends Controller
         $validated = $request->validate([
             'latitude' => ['required', 'numeric', 'between:-90,90'],
             'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'gps_accuracy' => ['nullable', 'numeric', 'min:0', 'max:50000'],
             'photo' => ['required', 'file', 'image', 'mimes:jpeg,jpg,png,webp', 'max:25600'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
         $company = $employee->company ?? $user->company;
+        $gpsAccuracy = array_key_exists('gps_accuracy', $validated) && $validated['gps_accuracy'] !== null
+            ? (float) $validated['gps_accuracy']
+            : null;
 
         $geofence = $this->geofenceService->validateGeofence(
             $company,
             (float) $validated['latitude'],
-            (float) $validated['longitude']
+            (float) $validated['longitude'],
+            $gpsAccuracy
         );
 
         if (! $geofence['is_inside']) {
             return response()->json([
                 'success' => false,
-                'message' => __('attendance.err_outside_radius', [
-                    'distance' => $geofence['distance_meters'],
-                    'radius' => $geofence['radius_limit'],
-                ]),
+                'message' => $this->geofenceService->formatClockInOutsideErrorMessage(
+                    $geofence['distance_meters'],
+                    $geofence['radius_limit'],
+                    $geofence['gps_accuracy_meters']
+                ),
                 'distance' => $geofence['distance_meters'],
+                'effective_distance' => $geofence['effective_distance_meters'],
+                'accuracy_buffer' => $geofence['accuracy_buffer_meters'],
+                'gps_accuracy' => $geofence['gps_accuracy_meters'],
                 'radius_limit' => $geofence['radius_limit'],
                 'is_outside' => true,
             ], 422);
@@ -476,6 +485,9 @@ class AttendanceController extends Controller
             'success' => true,
             'message' => __('attendance.msg_clock_in_success'),
             'distance' => $geofence['distance_meters'],
+            'effective_distance' => $geofence['effective_distance_meters'],
+            'accuracy_buffer' => $geofence['accuracy_buffer_meters'],
+            'gps_accuracy' => $geofence['gps_accuracy_meters'],
             'is_outside' => false,
             'triggered_broadcasts' => $triggeredBroadcasts,
             'data' => [
@@ -519,6 +531,7 @@ class AttendanceController extends Controller
         $validated = $request->validate([
             'latitude' => ['required', 'numeric', 'between:-90,90'],
             'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'gps_accuracy' => ['nullable', 'numeric', 'min:0', 'max:50000'],
             'outside_category' => ['required', 'string', Rule::in(Attendance::OUTSIDE_CATEGORIES)],
             'outside_location_name' => ['required', 'string', 'max:150'],
             'notes' => ['required', 'string', 'min:5', 'max:500'],
@@ -565,10 +578,15 @@ class AttendanceController extends Controller
             ], 422);
         }
 
+        $gpsAccuracy = array_key_exists('gps_accuracy', $validated) && $validated['gps_accuracy'] !== null
+            ? (float) $validated['gps_accuracy']
+            : null;
+
         $geofence = $this->geofenceService->validateGeofence(
             $company,
             (float) $validated['latitude'],
-            (float) $validated['longitude']
+            (float) $validated['longitude'],
+            $gpsAccuracy
         );
 
         try {
@@ -701,6 +719,7 @@ class AttendanceController extends Controller
         $validated = $request->validate([
             'latitude' => ['required', 'numeric', 'between:-90,90'],
             'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'gps_accuracy' => ['nullable', 'numeric', 'min:0', 'max:50000'],
             'photo' => ['required', 'file', 'image', 'mimes:jpeg,jpg,png,webp', 'max:25600'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
@@ -717,10 +736,15 @@ class AttendanceController extends Controller
             ], 422);
         }
 
+        $gpsAccuracy = array_key_exists('gps_accuracy', $validated) && $validated['gps_accuracy'] !== null
+            ? (float) $validated['gps_accuracy']
+            : null;
+
         $geofence = $this->geofenceService->validateGeofence(
             $company,
             (float) $validated['latitude'],
-            (float) $validated['longitude']
+            (float) $validated['longitude'],
+            $gpsAccuracy
         );
 
         try {
@@ -761,12 +785,14 @@ class AttendanceController extends Controller
         if (! $geofence['is_inside']) {
             $statusToSave = 'pending_verification';
             $isOutsideFlag = true;
-            $noteSegments[] = __('attendance.system_note_clock_out_outside', [
-                'distance' => $geofence['distance_meters'],
-            ]);
-            $responseMessage = __('attendance.msg_clock_out_outside_pending', [
-                'distance' => $geofence['distance_meters'],
-            ]);
+            $noteSegments[] = $this->geofenceService->formatClockOutOutsideSystemNote(
+                $geofence['distance_meters'],
+                $geofence['gps_accuracy_meters']
+            );
+            $responseMessage = $this->geofenceService->formatClockOutOutsidePendingMessage(
+                $geofence['distance_meters'],
+                $geofence['gps_accuracy_meters']
+            );
         }
 
         $mergedNotes = ! empty($noteSegments) ? implode("\n", $noteSegments) : null;
@@ -797,6 +823,9 @@ class AttendanceController extends Controller
             'success' => true,
             'message' => $responseMessage,
             'distance' => $geofence['distance_meters'],
+            'effective_distance' => $geofence['effective_distance_meters'],
+            'accuracy_buffer' => $geofence['accuracy_buffer_meters'],
+            'gps_accuracy' => $geofence['gps_accuracy_meters'],
             'is_outside' => $isOutsideGeofenceClockOut,
             'triggered_broadcasts' => $triggeredBroadcasts,
             'data' => [

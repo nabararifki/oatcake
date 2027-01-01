@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Company;
 use App\Models\Employee;
 use App\Models\LeaveLedgerAllocation;
 use App\Models\LeaveLedgerEntry;
@@ -35,30 +36,90 @@ class LeaveLedgerService
     }
 
     /**
-     * Get the current active non-expired leave balance for an employee and leave type.
+     * Normalize a leave balance number to integer when whole, otherwise 2-decimal float without drift.
      */
-    public function getBalance(Employee $employee, LeaveType|string $leaveType): int
+    public static function normalizeBalanceNumber(float $value): int|float
     {
-        $type = $this->resolveLeaveType($leaveType, (int) $employee->company_id);
-        $todayStr = Carbon::today('Asia/Jakarta')->toDateString();
+        return abs($value - round($value)) < 0.0001
+            ? (int) round($value)
+            : round($value, 2);
+    }
 
-        $sum = LeaveLedgerEntry::withoutGlobalScopes()
+    /**
+     * Resolve the company timezone for expiry boundary calculations (defaults to Asia/Jakarta).
+     */
+    protected function resolveCompanyTimezone(Employee $employee): string
+    {
+        $tz = $employee->relationLoaded('company')
+            ? $employee->company?->timezone
+            : Company::withoutGlobalScopes()->whereKey($employee->company_id)->value('timezone');
+
+        return is_string($tz) && trim($tz) !== '' ? trim($tz) : 'Asia/Jakarta';
+    }
+
+    /**
+     * Compute active balances for one or more leave types in a single PostgreSQL-safe grouped query.
+     * Includes non-expired positive entitlement buckets AND any negative deficit remaining_amount rows.
+     *
+     * @param  list<int>  $leaveTypeIds
+     * @return array<int, int|float>
+     */
+    public function getActiveBalancesByLeaveType(
+        Employee $employee,
+        array $leaveTypeIds,
+        ?Carbon $referenceDate = null
+    ): array {
+        $uniqueIds = array_values(array_unique(array_map('intval', $leaveTypeIds)));
+        if ($uniqueIds === []) {
+            return [];
+        }
+
+        $companyTz = $this->resolveCompanyTimezone($employee);
+        $todayStr = ($referenceDate ?? Carbon::now($companyTz))
+            ->copy()
+            ->timezone($companyTz)
+            ->toDateString();
+
+        $rows = LeaveLedgerEntry::withoutGlobalScopes()
             ->where('company_id', $employee->company_id)
             ->where('employee_id', $employee->id)
-            ->where('leave_type_id', $type->id)
-            ->whereIn('transaction_type', [
-                LeaveLedgerEntry::TYPE_ACCRUAL,
-                LeaveLedgerEntry::TYPE_CREDIT,
-                LeaveLedgerEntry::TYPE_ADJUSTMENT,
-            ])
-            ->where('remaining_amount', '>', 0)
+            ->whereIn('leave_type_id', $uniqueIds)
+            ->where(function ($query) use ($todayStr): void {
+                $query->where(function ($positive): void {
+                    $positive->whereIn('transaction_type', [
+                        LeaveLedgerEntry::TYPE_ACCRUAL,
+                        LeaveLedgerEntry::TYPE_CREDIT,
+                        LeaveLedgerEntry::TYPE_ADJUSTMENT,
+                    ])
+                        ->where('remaining_amount', '>', 0);
+                })->orWhere('remaining_amount', '<', 0);
+            })
             ->where(function ($query) use ($todayStr): void {
                 $query->whereNull('expires_at')
-                    ->orWhereDate('expires_at', '>=', $todayStr);
+                    ->orWhere('expires_at', '>=', $todayStr);
             })
-            ->sum('remaining_amount');
+            ->selectRaw('leave_type_id, COALESCE(SUM(remaining_amount), 0) as balance_sum')
+            ->groupBy('leave_type_id')
+            ->pluck('balance_sum', 'leave_type_id')
+            ->all();
 
-        return (int) round((float) $sum);
+        $balances = [];
+        foreach ($uniqueIds as $typeId) {
+            $balances[$typeId] = self::normalizeBalanceNumber((float) ($rows[$typeId] ?? 0));
+        }
+
+        return $balances;
+    }
+
+    /**
+     * Get the current active non-expired leave balance for an employee and leave type.
+     */
+    public function getBalance(Employee $employee, LeaveType|string $leaveType): int|float
+    {
+        $type = $this->resolveLeaveType($leaveType, (int) $employee->company_id);
+        $balances = $this->getActiveBalancesByLeaveType($employee, [(int) $type->id]);
+
+        return $balances[(int) $type->id] ?? 0;
     }
 
     /**
@@ -715,5 +776,179 @@ class LeaveLedgerService
         }
 
         return $entry;
+    }
+
+    /**
+     * Build a FEFO-reconciled balance & expiry breakdown per active lot plus pending reservation summary
+     * for the given employee and leave type. Always mathematically matches getBalance().
+     *
+     * @return array{
+     *     has_employee: bool,
+     *     active_balance: int|float,
+     *     pending_balance: int|float,
+     *     pending_count: int,
+     *     available_balance: int|float,
+     *     deficit_amount: int|float,
+     *     lots: list<array<string, mixed>>
+     * }
+     */
+    public function getEmployeeBalanceBreakdown(
+        Employee $employee,
+        LeaveType $leaveType,
+        ?Carbon $referenceDate = null
+    ): array {
+        $companyTz = $this->resolveCompanyTimezone($employee);
+
+        $today = ($referenceDate ?? Carbon::now($companyTz))
+            ->copy()
+            ->timezone($companyTz)
+            ->startOfDay();
+        $todayStr = $today->toDateString();
+
+        // Query 1: single query fetching all ledger entries in deterministic FEFO order (no N+1)
+        $entries = LeaveLedgerEntry::withoutGlobalScopes()
+            ->where('company_id', $employee->company_id)
+            ->where('employee_id', $employee->id)
+            ->where('leave_type_id', $leaveType->id)
+            ->orderByRaw('CASE WHEN expires_at IS NULL THEN 1 ELSE 0 END ASC')
+            ->orderBy('expires_at', 'asc')
+            ->orderBy('created_at', 'asc')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        $normalizeNum = static fn (float $value): int|float => self::normalizeBalanceNumber($value);
+
+        $entitlementTypes = [
+            LeaveLedgerEntry::TYPE_ACCRUAL,
+            LeaveLedgerEntry::TYPE_CREDIT,
+            LeaveLedgerEntry::TYPE_ADJUSTMENT,
+        ];
+
+        $activeBuckets = [];
+        $deficitToApply = 0.0;
+
+        foreach ($entries as $entry) {
+            $rawRem = $entry->getRawOriginal('remaining_amount');
+            $rem = (float) ($rawRem !== null ? $rawRem : $entry->remaining_amount);
+
+            if ($rem < -0.0001) {
+                $deficitToApply = round($deficitToApply + abs($rem), 2);
+                continue;
+            }
+
+            if ($rem <= 0.0001 || ! in_array($entry->transaction_type, $entitlementTypes, true)) {
+                continue;
+            }
+
+            $expiresCarbon = null;
+            $expiresStr = null;
+
+            if ($entry->expires_at !== null) {
+                $expiresCarbon = Carbon::parse($entry->expires_at, $companyTz)->startOfDay();
+                $expiresStr = $expiresCarbon->toDateString();
+
+                if ($expiresStr < $todayStr) {
+                    continue;
+                }
+            }
+
+            $activeBuckets[] = [
+                'entry' => $entry,
+                'remaining' => $rem,
+                'expires_carbon' => $expiresCarbon,
+                'expires_str' => $expiresStr,
+            ];
+        }
+
+        // Apply any negative-remaining deficit in FEFO order
+        $survivingLots = [];
+        $sumRemaining = 0.0;
+
+        foreach ($activeBuckets as $bucket) {
+            $lotRemaining = $bucket['remaining'];
+
+            if ($deficitToApply > 0.0001) {
+                $offset = min($lotRemaining, $deficitToApply);
+                $lotRemaining = round($lotRemaining - $offset, 2);
+                $deficitToApply = round($deficitToApply - $offset, 2);
+            }
+
+            if ($lotRemaining <= 0.0001) {
+                continue;
+            }
+
+            /** @var LeaveLedgerEntry $entry */
+            $entry = $bucket['entry'];
+            /** @var ?Carbon $expiresCarbon */
+            $expiresCarbon = $bucket['expires_carbon'];
+            $expiresStr = $bucket['expires_str'];
+
+            $rawNotes = trim((string) ($entry->notes ?? ''));
+            $description = $rawNotes !== ''
+                ? $rawNotes
+                : match ($entry->transaction_type) {
+                    LeaveLedgerEntry::TYPE_ACCRUAL => __('leave.breakdown_source_accrual'),
+                    LeaveLedgerEntry::TYPE_CREDIT => __('leave.breakdown_source_credit'),
+                    LeaveLedgerEntry::TYPE_ADJUSTMENT => __('leave.breakdown_source_adjustment'),
+                    default => __('leave.breakdown_source_default'),
+                };
+
+            $rawOriginalAmount = $entry->getRawOriginal('amount');
+            $originalAmount = (float) ($rawOriginalAmount !== null ? $rawOriginalAmount : $entry->amount);
+            $daysUntilExpiry = $expiresCarbon !== null
+                ? (int) $today->diffInDays($expiresCarbon, false)
+                : null;
+
+            $survivingLots[] = [
+                'id' => (int) $entry->id,
+                'description' => $description,
+                'transaction_type' => (string) $entry->transaction_type,
+                'earned_at' => $entry->created_at?->copy()->timezone($companyTz)->toDateString(),
+                'original_amount' => $normalizeNum($originalAmount),
+                'remaining_amount' => $normalizeNum($lotRemaining),
+                'is_partially_used' => $lotRemaining < ($originalAmount - 0.0001),
+                'expires_at' => $expiresStr,
+                'expires_at_formatted' => $expiresCarbon?->translatedFormat('d M Y'),
+                'days_until_expiry' => $daysUntilExpiry,
+                'is_expiring_soon' => $daysUntilExpiry !== null && $daysUntilExpiry <= 30,
+            ];
+
+            $sumRemaining = round($sumRemaining + $lotRemaining, 2);
+        }
+
+        if ($deficitToApply > 0.0001) {
+            $activeBalance = $normalizeNum(-$deficitToApply);
+            $deficitAmount = $normalizeNum($deficitToApply);
+            $survivingLots = [];
+        } else {
+            $activeBalance = $normalizeNum($sumRemaining);
+            $deficitAmount = 0;
+        }
+
+        // Query 2: single aggregate query for pending (non-final) leave requests
+        $pendingRow = LeaveRequest::withoutGlobalScopes()
+            ->where('company_id', $employee->company_id)
+            ->where('employee_id', $employee->id)
+            ->where('leave_type_id', $leaveType->id)
+            ->whereIn('status', [
+                LeaveRequest::STATUS_PENDING_MANAGER,
+                LeaveRequest::STATUS_PENDING_HR,
+            ])
+            ->selectRaw('COUNT(*) as pending_count, COALESCE(SUM(total_days), 0) as pending_sum')
+            ->first();
+
+        $pendingCount = (int) ($pendingRow->pending_count ?? 0);
+        $pendingBalance = $normalizeNum((float) ($pendingRow->pending_sum ?? 0));
+        $availableBalance = $normalizeNum((float) $activeBalance - (float) $pendingBalance);
+
+        return [
+            'has_employee' => true,
+            'active_balance' => $activeBalance,
+            'pending_balance' => $pendingBalance,
+            'pending_count' => $pendingCount,
+            'available_balance' => $availableBalance,
+            'deficit_amount' => $deficitAmount,
+            'lots' => $survivingLots,
+        ];
     }
 }

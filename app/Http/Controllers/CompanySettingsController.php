@@ -7,8 +7,10 @@ use App\Models\Company;
 use App\Models\PublicHoliday;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\AuditTrailService;
 use App\Services\BrandingMediaService;
 use App\Services\DpCommitService;
+use App\Services\NationalHolidaySyncService;
 use App\Services\UserQrPayloadResolver;
 use Carbon\Carbon;
 use Database\Seeders\DefaultTagSeeder;
@@ -21,6 +23,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Throwable;
 
 class CompanySettingsController extends Controller
 {
@@ -41,6 +44,13 @@ class CompanySettingsController extends Controller
     protected function resolveActiveCompany(Request $request): ?Company
     {
         $user = $request->user();
+
+        if ($user->isSuperAdmin() && $request->filled('company_id') && is_numeric($request->input('company_id'))) {
+            $explicit = Company::find((int) $request->input('company_id'));
+            if ($explicit !== null) {
+                return $explicit;
+            }
+        }
 
         if ($user->isSuperAdmin() && session('active_company_id')) {
             return Company::find(session('active_company_id'));
@@ -77,9 +87,22 @@ class CompanySettingsController extends Controller
             ? PublicHoliday::withoutGlobalScopes()
                 ->where('company_id', $company->id)
                 ->when($selectedHolidayYear !== null, fn ($q) => $q->whereYear('holiday_date', $selectedHolidayYear))
-                ->orderBy('holiday_date')
-                ->get()
-            : collect();
+                ->orderByDesc('holiday_date')
+                ->orderByDesc('id')
+                ->paginate(10, ['*'], 'holidays_page')
+                ->appends(array_filter([
+                    'tab' => 'holidays',
+                    'holiday_year' => $selectedHolidayYear,
+                    'company_id' => $user->isSuperAdmin() ? $company->id : null,
+                ], static fn ($v): bool => $v !== null && $v !== ''))
+            : null;
+
+        $allowedCategories = ['all', 'profile', 'attendance', 'storage', 'holidays', 'tags', 'qr', 'backup'];
+        $requestedTab = (string) $request->query('tab', '');
+        if ($requestedTab === '' && $request->has('holidays_page')) {
+            $requestedTab = 'holidays';
+        }
+        $initialActiveCategory = in_array($requestedTab, $allowedCategories, true) ? $requestedTab : 'all';
 
         $tags = $company
             ? Tag::withoutGlobalScopes()
@@ -108,6 +131,7 @@ class CompanySettingsController extends Controller
             'isSuperAdmin',
             'holidays',
             'selectedHolidayYear',
+            'initialActiveCategory',
             'tags',
             'qrSampleProfile'
         ));
@@ -554,6 +578,91 @@ class CompanySettingsController extends Controller
     }
 
     /**
+     * Synchronize national holidays for the upcoming 1-year window from Google Calendar ICS feed.
+     */
+    public function syncHolidays(Request $request, NationalHolidaySyncService $syncService): RedirectResponse|JsonResponse
+    {
+        $targetCompany = $this->resolveActiveCompany($request);
+
+        if (! $targetCompany) {
+            abort(403);
+        }
+
+        Gate::authorize('update', $targetCompany);
+
+        $request->validate([
+            'include_joint_leave' => ['nullable', 'boolean'],
+            'company_id' => ['nullable', 'integer'],
+        ]);
+
+        $includeJointLeave = $request->boolean('include_joint_leave', false);
+        $redirectParams = ['tab' => 'holidays'];
+        if ($request->user()->isSuperAdmin()) {
+            $redirectParams['company_id'] = $targetCompany->id;
+        }
+
+        try {
+            $result = $syncService->sync($targetCompany, $includeJointLeave);
+        } catch (Throwable $e) {
+            if ($request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                ], 422);
+            }
+
+            return redirect()
+                ->route('settings.company', $redirectParams)
+                ->with('error', $e->getMessage());
+        }
+
+        if (in_array($result['window_start'], $result['inserted_dates'], true)) {
+            $this->syncAttendancesForHolidayAdded((int) $targetCompany->id, $result['window_start'], $request->user());
+        }
+
+        app(AuditTrailService::class)->record(
+            'synced',
+            $targetCompany,
+            null,
+            [
+                'window_start' => $result['window_start'],
+                'window_end' => $result['window_end'],
+                'include_joint_leave' => $result['include_joint_leave'],
+                'deleted_count' => $result['deleted_count'],
+                'inserted_count' => $result['inserted_count'],
+                'skipped_collisions' => $result['skipped_collisions'],
+            ],
+            'Synced national holidays from Google Calendar ICS',
+            [],
+            $request->user(),
+            (int) $targetCompany->id
+        );
+
+        $message = $result['skipped_collisions'] > 0
+            ? __('company.holiday_sync_success_with_skipped', [
+                'inserted' => $result['inserted_count'],
+                'skipped' => $result['skipped_collisions'],
+            ])
+            : __('company.holiday_sync_success', [
+                'inserted' => $result['inserted_count'],
+                'start' => $result['window_start'],
+                'end' => $result['window_end'],
+            ]);
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => $message,
+                'summary' => $result,
+            ]);
+        }
+
+        return redirect()
+            ->route('settings.company', $redirectParams)
+            ->with('success', $message);
+    }
+
+    /**
      * Store a new employee tag for the active company (Admin HR+ only).
      */
     public function storeTag(Request $request): RedirectResponse|JsonResponse
@@ -833,25 +942,36 @@ class CompanySettingsController extends Controller
      */
     protected function syncAttendancesForHolidayAdded(int $companyId, string $dateString, User $actor): void
     {
+        $timezone = Company::withoutGlobalScopes()->whereKey($companyId)->value('timezone') ?: 'Asia/Jakarta';
         [$startBound, $endBound] = $this->resolveCompanyDayClockInBounds($dateString, $companyId);
 
-        $attendances = Attendance::withoutGlobalScopes()
+        // 1. Bulk-mark provisional DP in a single UPDATE query
+        Attendance::withoutGlobalScopes()
             ->where('company_id', $companyId)
             ->whereBetween('clock_in_at', [$startBound, $endBound])
             ->where('status', '!=', 'rejected')
+            ->where('is_provisional_dp', false)
+            ->update(['is_provisional_dp' => true]);
+
+        // 2. Fetch only uncommitted clocked-out attendances eligible for Phase 2 DP commit
+        $eligibleAttendances = Attendance::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->whereBetween('clock_in_at', [$startBound, $endBound])
+            ->where('status', '!=', 'rejected')
+            ->whereNotNull('clock_out_at')
+            ->whereNull('dp_committed_at')
+            ->whereNull('dp_ledger_entry_id')
             ->get();
 
+        if ($eligibleAttendances->isEmpty()) {
+            return;
+        }
+
         $dpService = app(DpCommitService::class);
+        $autoDpNotes = $dpService->buildAutoDpNotes($companyId, Carbon::parse($dateString, $timezone));
 
-        foreach ($attendances as $attendance) {
-            if (! $attendance->is_provisional_dp) {
-                $attendance->is_provisional_dp = true;
-                $attendance->save();
-            }
-
-            if ($attendance->clock_out_at !== null && $attendance->dp_committed_at === null) {
-                $dpService->attemptCommitFromAttendance($attendance->fresh(), $actor);
-            }
+        foreach ($eligibleAttendances as $attendance) {
+            $dpService->attemptCommitFromAttendance($attendance, $actor, $autoDpNotes);
         }
     }
 

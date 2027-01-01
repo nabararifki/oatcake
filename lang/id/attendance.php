@@ -195,4 +195,10 @@ return [
     'err_gps_unsupported'         => 'Perangkat atau browser Anda tidak mendukung layanan lokasi (GPS).',
     'err_gps_required_for_action' => 'Lokasi GPS wajib terverifikasi terlebih dahulu sebelum melakukan presensi.',
     'gps_permission_denied_guide' => 'Izin lokasi diblokir oleh browser/perangkat. Buka ikon gembok atau pengaturan situs pada bilah alamat browser, ubah izin Lokasi menjadi Izinkan, lalu klik Coba Lagi.',
+    'err_outside_radius_with_accuracy' => 'Anda berada di luar radius operasional hotel (jarak: :distance meter, batas: :radius meter, akurasi GPS: ±:accuracy meter).',
+    'system_note_clock_out_outside_with_accuracy' => '[SISTEM] Clock-Out di luar radius hotel (Jarak: :distance meter, Akurasi GPS: ±:accuracy meter).',
+    'msg_clock_out_outside_pending_with_accuracy' => 'Clock-Out berhasil dicatat di luar radius hotel (:distance m, akurasi GPS: ±:accuracy m) dan menunggu verifikasi atasan.',
+    'gps_accuracy_label' => 'Akurasi GPS: ±:accuracy m',
+    'gps_weak_signal_hint' => 'Sinyal GPS dalam ruangan lemah (±:accuracy m). Bergerak mendekati jendela/area terbuka atau klik Cek Ulang GPS untuk akurasi lebih baik.',
+    'btn_refresh_gps' => 'Cek Ulang GPS',
 ];

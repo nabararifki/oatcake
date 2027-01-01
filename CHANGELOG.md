@@ -5,6 +5,74 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.7.0] - 2027-01-01
+
+### Added
+- **Akuisisi GPS Akurasi Terbaik & Buffer Geofence Terbatas Anti-Spoofing (Fase 1)**:
+  - Penyatuan kalkulasi jarak Haversine dan evaluasi geofence Clock-In/Clock-Out ke dalam `app/Services/AttendanceGeofenceService.php` (`MAX_ACCURACY_BUFFER_METERS = 30`, `MAX_RELIABLE_GPS_ACCURACY_METERS = 100.0`, `calculateAccuracyBuffer()`, `validateGeofence()`, serta formatter diagnostik terlokalisasi untuk jarak & akurasi GPS).
+  - Dukungan parameter opsional `gps_accuracy` (`nullable|numeric|min:0|max:50000`) pada endpoint Clock-In, Dinas Luar (*Field Duty*), dan Clock-Out di `app/Http/Controllers/AttendanceController.php` dengan kompatibilitas mundur penuh (`null` = buffer `0`).
+  - Pengambilan lokasi sisi klien pada `resources/views/dashboard.blade.php` kini menggunakan `watchPosition()` berbatas waktu (jendela pemurnian singkat dengan *early lock* `<= 15 m` di dalam *timeout* 10 detik), `maximumAge: 0`, `enableHighAccuracy: true`, pembersihan `clearWatch()` menyeluruh (`stopGpsWatch()`), pencegahan koordinat basi 60 detik (`ensureFreshGps()`), pengiriman `gps_accuracy`, tombol **Cek Ulang GPS**, serta petunjuk sinyal GPS dalam ruangan yang lemah.
+  - Penambahan 6 kunci lokalisasi simetris ID/EN pada `lang/{id,en}/attendance.php` (`err_outside_radius_with_accuracy`, `system_note_clock_out_outside_with_accuracy`, `msg_clock_out_outside_pending_with_accuracy`, `gps_accuracy_label`, `gps_weak_signal_hint`, `btn_refresh_gps`).
+  - Suite pengujian `tests/Feature/V170Phase1GeofenceTest.php` (6 pengujian).
+- **Peta Geofence Interaktif *Lazy-Loaded* pada Pengaturan Perusahaan (Fase 2)**:
+  - Modul `resources/js/geofence-map.js` memuat `leaflet` dan CSS-nya secara *lazy dynamic import* (terpisah dari *bundle* utama Vite), menggunakan *marker* `L.divIcon` SVG inline, sinkronisasi dua arah input ↔ peta presisi 7 desimal (`toFixed(7)`), penanganan `ResizeObserver` + `invalidateSize()` saat tab berpindah, *viewport* default Indonesia untuk koordinat kosong, tombol **Pusatkan ke Radius** (`fitBounds`) dan **Gunakan Lokasi Saya** (`enableHighAccuracy: true, maximumAge: 0, timeout: 10000`), serta penanganan offline/`tileerror` non-blokir.
+  - Integrasi kontainer peta terisolasi (`isolate relative z-0`, `h-72 sm:h-80`) pada `resources/views/settings/company.blade.php` dan filter peredup lembut *dark mode* pada `resources/css/app.css` (`.dark .geofence-map-canvas .leaflet-tile-pane { filter: brightness(0.82) contrast(1.06) saturate(0.92); }`, tanpa `invert`).
+  - Penambahan 14 kunci lokalisasi simetris ID/EN pada `lang/{id,en}/company.php` untuk seluruh kontrol dan pesan peta geofence.
+  - Suite pengujian `tests/Feature/V170Phase2GeofenceMapTest.php` (5 pengujian).
+- **Sinkronisasi Hari Libur Nasional Google Calendar ICS & Paginasi Kalender (Fase 3)**:
+  - Layanan `app/Services/NationalHolidaySyncService.php` dengan parser RFC 5545 PHP murni (line unfolding, unescaping, ekspansi `DTEND` eksklusif, dukungan `DTSTART;TZID=...` & UTC `Z`, filter anti-*Observance*, filter opsional *Joint Leave* / Cuti Bersama, deduplikasi tanggal, serta penjaga ukuran respons maksimum `2 MB` dan keamanan tahun kabisat `addYearNoOverflow()`).
+  - Konfigurasi sumber default Bahasa Inggris pada `config/services.php` (`services.national_holidays.ics_url`, override via `.env` `NATIONAL_HOLIDAYS_ICS_URL`).
+  - Endpoint `POST /settings/company/holidays/sync` (`settings.company.holidays.sync`) pada `routes/web.php` & `app/Http/Controllers/CompanySettingsController.php` dengan strategi *fetch-first* sebelum `DB::transaction()`, hanya mengganti *National Holiday* pada rentang `[today, today + 1 year]` milik perusahaan target (hari libur masa lalu & *Company Special Events* tetap utuh), dan melewati kolisi tanggal dengan *Company Special Event* secara aman.
+  - Paginasi tabel hari libur **10 baris per halaman** (`holidays_page`) dengan persistensi tab `holidays` & konteks perusahaan target (`super_admin`), checkbox **Sertakan Cuti Bersama** default tidak tercentang, serta modal konfirmasi singkat pada `resources/views/settings/company.blade.php`.
+  - Penambahan 19 kunci lokalisasi simetris ID/EN pada `lang/{id,en}/company.php` untuk sinkronisasi, pesan galat/status, dan paginasi hari libur.
+  - Suite pengujian `tests/Feature/V170Phase3HolidaysAndAutoDpTest.php` (4 pengujian).
+- **Modal Rincian Saldo FEFO & Kadaluarsa Per Tipe Cuti (Fase 4)**:
+  - Metode terpusat `getEmployeeBalanceBreakdown()` pada `app/Services/LeaveLedgerService.php` dengan rekonsiliasi FEFO (*First Expired, First Out*) per lot aktif, pemotongan debit parsial/desimal, pengecualian lot kadaluarsa, indikator kadaluarsa dekat (`<= 30` hari) dan kadaluarsa tepat hari ini (`days_until_expiry === 0`), serta ringkasan saldo *pending* dan estimasi saldo tersedia (`available_balance`).
+  - Endpoint *lazy JSON* `GET /leaves/balance-breakdown/{leaveType}` (`leaves.balance-breakdown`) di bawah grup middleware yang sama dengan `leave.index`, dilengkapi isolasi `company_id`, proteksi anti-IDOR (mengabaikan parameter `employee_id` arbitrer), dan respons kosong aman (HTTP 200) bagi akun tanpa profil karyawan.
+  - Seluruh kartu saldo *leave type* aktif pada `resources/views/leave/index.blade.php` menjadi pemicu interaktif untuk `<x-ui.modal name="leave-balance-breakdown-modal">` dengan 3 metrik ringkasan (Saldo Aktif, Sedang Pending, Estimasi Tersedia), banner defisit kondisional, tabel lot FEFO, `AbortController` + penjaga urutan *request* anti-*race condition*, serta penanganan error `401`/`419`.
+  - Penambahan 24 kunci lokalisasi simetris ID/EN pada `lang/{id,en}/leave.php`.
+  - Suite pengujian `tests/Feature/V170Phase4LeaveBalanceModalTest.php` (5 pengujian).
+- **Suite Pengujian Regresi SQA (`tests/Feature/V170SqaRemediationTest.php`, 8 pengujian)**:
+  - Mengunci seluruh 8 temuan SQA prioritas tinggi & menengah lintas Fase 1–4 (paritas 3 arah saldo cuti & sintaks PostgreSQL, konteks `targetCompany` `super_admin`, batas panjang `notes` multibyte-safe & efisiensi `syncAttendancesForHolidayAdded()`, guard *async race* peta Verifikasi Presensi, guard `visibilitychange` & reset `ensureFreshGps()`, batas ukuran/TZID/kabisat parser ICS, kesetaraan middleware rute & `available_balance < 0` / `days_until_expiry === 0`, serta guard input invalid `geofence-map.js`).
+
+### Changed
+- **Format Keterangan DP Otomatis Ringkas (`app/Services/DpCommitService.php`)**:
+  - Menyederhanakan keterangan entri buku besar DP otomatis baru menjadi format **`Auto DP - {Nama Hari Libur}`** (contoh: `Auto DP - Christmas`, dengan *fallback* `Auto DP` jika kosong dan pemotongan multibyte-safe `MAX_AUTO_DP_NOTES_LENGTH = 255`), sembari menjaga idempotensi struktural anti-DP ganda terhadap entri lama maupun baru.
+- **Migrasi Leaflet ke Dynamic Import (`resources/js/app.js`, `resources/views/attendance/verifications/index.blade.php`)**:
+  - Menghapus impor *eager* Leaflet & aset PNG bawaan dari *bundle* utama `app.js` serta memigrasikan peta pada halaman Verifikasi Presensi ke `window.loadLeaflet()` *async* dengan *marker* SVG inline.
+- **Konsolidasi Kueri Saldo Kartu Cuti (`app/Http/Controllers/LeaveRequestController.php`)**:
+  - Mengonsolidasikan pemuatan saldo kartu *leave type* pada `index()` melalui `LeaveLedgerService` agar seluruh tipe cuti aktif terhitung seragam dan 100% paritas dengan modal rincian saldo tanpa menambah kueri pada render awal halaman.
+- **Penyelarasan Tes Dashboard (`tests/Feature/DashboardTest.php`)**:
+  - Menyesuaikan ekspektasi terhadap perilaku akuisisi GPS yang diperketat pada Dashboard.
+
+### Fixed
+- **Discrepancy Jarak Geofence Indoor Clock-In & Clock-Out**: Menghilangkan *fallback* `enableHighAccuracy: false` dan mencegah pengiriman koordinat *cache*/basi yang memicu peringatan di luar radius palsu saat berada di dalam ruangan hotel.
+- **Konteks Perusahaan Target `super_admin` & Efisiensi Sync Libur**: Memastikan `CompanySettingsController` meneruskan dan mempertahankan konteks `company_id` target pada aksi sinkronisasi hari libur, redirect, dan paginasi `holidays_page`, serta mengoptimalkan pembaruan catatan/status presensi pada `syncAttendancesForHolidayAdded()` saat libur mencakup tanggal hari ini.
+- **Anti-Race Condition & Anti-Memory Leak Peta Verifikasi Presensi**: Menambahkan `mapRequestSeq`, `teardownLeafletMap()` (`map.remove()` + reset `_leaflet_id`), penanganan kegagalan `loadLeaflet()`, dan `invalidateSize()` saat modal dibuka di `resources/views/attendance/verifications/index.blade.php`.
+- **Guard `visibilitychange` & Validasi Input Ekstrem Peta**: Mencegah *auto-refresh loop* GPS saat izin lokasi berstatus `denied`/`unsupported`, mereset flag *loading* pada jalur error `ensureFreshGps()`, menjaga kalkulasi Haversine saat koordinat perusahaan `null`, serta mengamankan `geofence-map.js` dari nilai koordinat/radius tidak valid (`NaN`, kosong, di luar rentang).
+- **Paritas 3 Arah Saldo Cuti & Kompatibilitas PostgreSQL**: Menyeragamkan perhitungan saldo antara `LeaveRequestController::index()`, `LeaveLedgerService::getBalance()`, dan `LeaveLedgerService::getEmployeeBalanceBreakdown()` berbasis zona waktu perusahaan dengan klausa `COALESCE(SUM(...), 0)` dan `CASE WHEN expires_at IS NULL` yang aman untuk PostgreSQL.
+
+### Security & Performance
+- **Proteksi Anti-Spoofing Geofence**: Membatasi buffer akurasi GPS maksimal `30 m` dan menonaktifkannya (`buffer = 0`) apabila `gps_accuracy > 100 m`.
+- **Isolasi Tenant & Anti-IDOR Rincian Saldo**: Endpoint `GET /leaves/balance-breakdown/{leaveType}` selalu mengikat `company_id` aktif dan profil karyawan milik `auth()->user()`, mengabaikan parameter `employee_id` dari klien.
+- **Penjaga Ukuran Respons ICS (`MAX_ICS_BYTES = 2 MB`)**: Menolak feed eksternal berukuran abnormal sebelum parsing tanpa menghapus data hari libur eksisting.
+- **Pemisahan Bundle Vite (*Chunk Splitting*)**: Memisahkan `leaflet` ke *dynamic chunk* tersendiri sehingga *bundle* utama JS turun menjadi **`338.81 kB`** (**-141.12 kB** dibanding `v1.6.2` `479.93 kB`, 0 peringatan *chunk size* Rollup).
+
+### Upgrade / Deployment Notes
+- Tidak ada migrasi database baru dan tidak ada perubahan dependensi Composer/npm (`composer.json`/`composer.lock`/`package.json`/`package-lock.json` tidak berubah) saat *upgrade* dari **v1.6.2**.
+- **Wajib menjalankan `npm run build`** saat *deploy* karena penambahan modul *lazy-loaded* `resources/js/geofence-map.js` dan pemisahan *dynamic chunk* Leaflet, diikuti penyegaran cache Laravel (`php artisan optimize:clear && php artisan optimize`).
+- Pastikan server produksi memiliki akses keluar HTTPS (`443`) ke `calendar.google.com` untuk fitur sinkronisasi *National Holiday* (opsional dapat di-override via variabel `.env` `NATIONAL_HOLIDAYS_ICS_URL`).
+- Pastikan browser klien memiliki akses ke `tile.openstreetmap.org` untuk memuat *tile* peta interaktif Geofence pada *Company Settings* dan Verifikasi Presensi.
+
+### Verified
+- `npm run build` (**exit code 0**, `7.62s`, 0 peringatan *chunk size* > 500 kB):
+  - `public/build/assets/app-Bv0ij_2u.js` `338.81 kB` (`gzip: 104.87 kB`)
+  - `public/build/assets/leaflet-src-CwkiTUEs.js` `149.90 kB` (`gzip: 43.41 kB`, *dynamic chunk*)
+  - `public/build/assets/leaflet-CG6DamIu.css` `10.51 kB` (`gzip: 2.65 kB`)
+  - `public/build/assets/browser-BNphACqc.js` `25.77 kB` (`gzip: 10.01 kB`, *dynamic chunk*)
+  - `public/build/assets/app-BBTuTiW2.css` `83.43 kB` (`gzip: 14.31 kB`)
+- `php artisan test` lulus penuh (**exit code 0**, `60.67s`): **472 pengujian (12.650 asersi) lulus 100%**.
+
 ## [v1.6.2] - 2026-12-29
 
 ### Added

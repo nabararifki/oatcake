@@ -17,6 +17,7 @@ use App\Services\LeaveApprovalService;
 use App\Services\LeaveLedgerService;
 use App\Services\LeaveRequestService;
 use App\Services\SmartDecisionService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -110,56 +111,67 @@ class LeaveRequestController extends Controller
                 ->values();
         }
 
-        $alLeaveType = $leaveTypes->firstWhere('code', 'AL') ?? 'AL';
-        $dpLeaveType = $leaveTypes->firstWhere('code', 'DP') ?? 'DP';
-        $eoLeaveType = $leaveTypes->firstWhere('code', 'EO') ?? 'EO';
+        $quotaLeaveTypes = $leaveTypes->where('requires_quota', true)->values();
+        $quotaTypeIds = $quotaLeaveTypes->pluck('id')->all();
 
-        if ($employee !== null && $alLeaveType instanceof LeaveType && $dpLeaveType instanceof LeaveType && $eoLeaveType instanceof LeaveType) {
+        $ledgerBalancesByType = [];
+        $reservedByType = [];
+
+        if ($employee !== null && $quotaTypeIds !== []) {
+            $ledgerBalancesByType = $this->leaveLedgerService->getActiveBalancesByLeaveType($employee, $quotaTypeIds);
+
             $reservedByType = LeaveRequest::withoutGlobalScopes()
                 ->where('company_id', $employee->company_id)
                 ->where('employee_id', $employee->id)
-                ->whereIn('leave_type_id', [$alLeaveType->id, $dpLeaveType->id, $eoLeaveType->id])
+                ->whereIn('leave_type_id', $quotaTypeIds)
                 ->whereIn('status', [LeaveRequest::STATUS_PENDING_MANAGER, LeaveRequest::STATUS_PENDING_HR])
-                ->selectRaw('leave_type_id, SUM(total_days) as reserved_sum')
+                ->selectRaw('leave_type_id, COALESCE(SUM(total_days), 0) as reserved_sum')
                 ->groupBy('leave_type_id')
-                ->pluck('reserved_sum', 'leave_type_id');
-
-            $alLedgerBal = (int) $this->leaveLedgerService->getBalance($employee, $alLeaveType);
-            $alReserved = (int) round((float) ($reservedByType[$alLeaveType->id] ?? 0));
-            $alQuota = [
-                'ledger_balance' => $alLedgerBal,
-                'reserved_days' => $alReserved,
-                'available_balance' => max(0, $alLedgerBal - $alReserved),
-            ];
-
-            $dpLedgerBal = (int) $this->leaveLedgerService->getBalance($employee, $dpLeaveType);
-            $dpReserved = (int) round((float) ($reservedByType[$dpLeaveType->id] ?? 0));
-            $dpQuota = [
-                'ledger_balance' => $dpLedgerBal,
-                'reserved_days' => $dpReserved,
-                'available_balance' => max(0, $dpLedgerBal - $dpReserved),
-            ];
-
-            $eoLedgerBal = (int) $this->leaveLedgerService->getBalance($employee, $eoLeaveType);
-            $eoReserved = (int) round((float) ($reservedByType[$eoLeaveType->id] ?? 0));
-            $eoQuota = [
-                'ledger_balance' => $eoLedgerBal,
-                'reserved_days' => $eoReserved,
-                'available_balance' => max(0, $eoLedgerBal - $eoReserved),
-            ];
-        } else {
-            $alQuota = $employee !== null
-                ? $this->leaveRequestService->getQuotaSummary($employee, $alLeaveType)
-                : ['ledger_balance' => 0, 'reserved_days' => 0, 'available_balance' => 0];
-
-            $dpQuota = $employee !== null
-                ? $this->leaveRequestService->getQuotaSummary($employee, $dpLeaveType)
-                : ['ledger_balance' => 0, 'reserved_days' => 0, 'available_balance' => 0];
-
-            $eoQuota = $employee !== null
-                ? $this->leaveRequestService->getQuotaSummary($employee, $eoLeaveType)
-                : ['ledger_balance' => 0, 'reserved_days' => 0, 'available_balance' => 0];
+                ->pluck('reserved_sum', 'leave_type_id')
+                ->all();
         }
+
+        $badgeClassMap = [
+            'AL' => 'bg-brand/10 text-brand border-brand/20',
+            'DP' => 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/20',
+            'EO' => 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/20',
+        ];
+        $titleKeyMap = [
+            'AL' => 'leave.card_al_title',
+            'DP' => 'leave.card_dp_title',
+            'EO' => 'leave.card_eo_title',
+        ];
+
+        $balanceCards = [];
+        $quotasByCode = [];
+        foreach ($quotaLeaveTypes as $lt) {
+            $ledgerBal = LeaveLedgerService::normalizeBalanceNumber((float) ($ledgerBalancesByType[$lt->id] ?? 0));
+            $reserved = LeaveLedgerService::normalizeBalanceNumber((float) ($reservedByType[$lt->id] ?? 0));
+            $available = LeaveLedgerService::normalizeBalanceNumber((float) $ledgerBal - (float) $reserved);
+
+            $cardQuota = [
+                'ledger_balance' => $ledgerBal,
+                'reserved_days' => $reserved,
+                'available_balance' => $available,
+            ];
+            $quotasByCode[$lt->code] = $cardQuota;
+
+            $balanceCards[] = [
+                'id' => $lt->id,
+                'uuid' => $lt->uuid,
+                'code' => $lt->code,
+                'title' => isset($titleKeyMap[$lt->code]) ? __($titleKeyMap[$lt->code]) : $lt->name,
+                'badge_class' => $badgeClassMap[$lt->code] ?? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20',
+                'ledger_balance' => $ledgerBal,
+                'reserved_days' => $reserved,
+                'available_balance' => $available,
+                'breakdown_url' => route('leaves.balance-breakdown', $lt),
+            ];
+        }
+
+        $alQuota = $quotasByCode['AL'] ?? ['ledger_balance' => 0, 'reserved_days' => 0, 'available_balance' => 0];
+        $dpQuota = $quotasByCode['DP'] ?? ['ledger_balance' => 0, 'reserved_days' => 0, 'available_balance' => 0];
+        $eoQuota = $quotasByCode['EO'] ?? ['ledger_balance' => 0, 'reserved_days' => 0, 'available_balance' => 0];
 
         $isAdminTier = $user->isAdminOrAbove();
         $isManagerTier = $user->isSupervisorOrManager();
@@ -464,7 +476,6 @@ class LeaveRequestController extends Controller
             : [];
 
         $canAdjustLedger = $user->can('adjust', LeaveLedgerEntry::class);
-        $quotaLeaveTypes = $leaveTypes->where('requires_quota', true)->values();
         $adjustableLeaveTypes = $quotaLeaveTypes
             ->filter(fn (LeaveType $lt): bool => $user->can('adjust', [LeaveLedgerEntry::class, null, $lt]))
             ->values();
@@ -475,6 +486,7 @@ class LeaveRequestController extends Controller
             'leaveTypes' => $leaveTypes,
             'quotaLeaveTypes' => $quotaLeaveTypes,
             'adjustableLeaveTypes' => $adjustableLeaveTypes,
+            'balanceCards' => $balanceCards,
             'ledgerEmployees' => $ledgerEmployees,
             'alQuota' => $alQuota,
             'dpQuota' => $dpQuota,
@@ -1466,5 +1478,59 @@ class LeaveRequestController extends Controller
             'tier2Signature' => $tier2Signature,
             'requiresTier1Signature' => $requiresTier1Signature,
         ]);
+    }
+
+    /**
+     * Lazy JSON endpoint returning FEFO active balance lots & pending reservations
+     * strictly for the authenticated user's own employee profile (anti-IDOR & tenant-isolated).
+     */
+    public function balanceBreakdown(Request $request, LeaveType $leaveType): JsonResponse
+    {
+        $user = $request->user();
+        $employee = $user?->employee;
+
+        $company = $employee?->company
+            ?? $user?->company
+            ?? ($user?->isSuperAdmin() && session('active_company_id')
+                ? Company::find(session('active_company_id'))
+                : Company::first());
+
+        if (! $leaveType->is_active) {
+            abort(404);
+        }
+
+        if ($leaveType->company_id !== null && ($company === null || (int) $leaveType->company_id !== (int) $company->id)) {
+            abort(403);
+        }
+
+        $leaveTypeMeta = [
+            'id' => $leaveType->id,
+            'uuid' => $leaveType->uuid,
+            'code' => $leaveType->code,
+            'name' => $leaveType->name,
+        ];
+
+        // Accounts without an employee profile receive a safe empty payload
+        if ($employee === null) {
+            return response()->json([
+                'success' => true,
+                'has_employee' => false,
+                'leave_type' => $leaveTypeMeta,
+                'active_balance' => 0,
+                'pending_balance' => 0,
+                'pending_count' => 0,
+                'available_balance' => 0,
+                'deficit_amount' => 0,
+                'lots' => [],
+            ]);
+        }
+
+        // Strictly ignore any employee_id query parameter (anti-IDOR)
+        $breakdown = $this->leaveLedgerService->getEmployeeBalanceBreakdown($employee, $leaveType);
+
+        return response()->json(array_merge([
+            'success' => true,
+            'leave_type' => $leaveTypeMeta,
+        ], $breakdown));
     }
 }

@@ -221,4 +221,47 @@ html[data-sidebar='collapsed'] .o-sidebar-chevron { transform: rotate(180deg); }
     .o-badge-accent {
         @apply bg-accent/10 text-accent-text ring-accent/25 dark:bg-accent/15 dark:ring-accent/35;
     }
+
+    /* Interactive Geofence Map (Leaflet + OpenStreetMap) */
+    .geofence-map-canvas {
+        background-color: rgb(var(--c-surface-muted));
+        font-family: inherit;
+    }
+    .dark .geofence-map-canvas .leaflet-tile-pane {
+        filter: brightness(0.82) contrast(1.06) saturate(0.92);
+    }
+    .geofence-map-canvas .leaflet-control-zoom {
+        border: 1px solid rgb(var(--c-line));
+        border-radius: 0.75rem;
+        overflow: hidden;
+        box-shadow: 0 2px 8px rgb(9 9 11 / 0.14);
+    }
+    .geofence-map-canvas .leaflet-control-zoom a {
+        background-color: rgb(var(--c-surface));
+        color: rgb(var(--c-ink));
+        border-bottom: 1px solid rgb(var(--c-line));
+        transition: background-color 150ms ease, color 150ms ease;
+    }
+    .geofence-map-canvas .leaflet-control-zoom a:hover,
+    .geofence-map-canvas .leaflet-control-zoom a:focus-visible {
+        background-color: rgb(var(--c-surface-muted));
+        color: var(--primary-accent-text);
+    }
+    .geofence-map-canvas .leaflet-control-zoom a:last-child {
+        border-bottom: none;
+    }
+    .geofence-map-canvas .leaflet-control-attribution {
+        background-color: rgb(var(--c-surface) / 0.88);
+        color: rgb(var(--c-ink-muted));
+        border-top-left-radius: 0.5rem;
+        padding: 2px 6px;
+        font-size: 10px;
+    }
+    .geofence-map-canvas .leaflet-control-attribution a {
+        color: var(--primary-accent-text);
+    }
+    .geofence-map-pin-icon {
+        background: transparent;
+        border: none;
+    }
 }

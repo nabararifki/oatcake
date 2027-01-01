@@ -19,6 +19,17 @@ class AttendanceGeofenceService
     public const EARTH_RADIUS_METERS = 6371000.0;
 
     /**
+     * Strict upper bound (meters) for indoor GPS accuracy drift buffer to prevent spoofing.
+     */
+    public const MAX_ACCURACY_BUFFER_METERS = 30;
+
+    /**
+     * Maximum reliable GPS accuracy (meters) eligible for indoor drift buffer.
+     * Readings worse than this threshold receive zero buffer to prevent spoofing/BTS drift bypasses.
+     */
+    public const MAX_RELIABLE_GPS_ACCURACY_METERS = 100.0;
+
+    /**
      * Default Novotel YIA coordinates fallback.
      */
     public const DEFAULT_LATITUDE = -7.9048250;
@@ -292,23 +303,121 @@ class AttendanceGeofenceService
     }
 
     /**
-     * Validate whether the user's coordinates fall within the company's operational geofence radius.
-     *
-     * @return array{is_inside: bool, distance_meters: int, radius_limit: int}
+     * Compute the bounded indoor GPS accuracy drift buffer (meters).
+     * Returns 0 when accuracy is missing, invalid, non-positive, or exceeds the reliability ceiling.
      */
-    public function validateGeofence(Company $company, float $userLat, float $userLon): array
+    public function calculateAccuracyBuffer(?float $gpsAccuracyMeters): int
     {
+        if (
+            $gpsAccuracyMeters === null
+            || ! is_finite($gpsAccuracyMeters)
+            || $gpsAccuracyMeters <= 0.0
+            || $gpsAccuracyMeters > self::MAX_RELIABLE_GPS_ACCURACY_METERS
+        ) {
+            return 0;
+        }
+
+        return (int) min((int) round($gpsAccuracyMeters), self::MAX_ACCURACY_BUFFER_METERS);
+    }
+
+    /**
+     * Validate whether the user's coordinates fall within the company's operational geofence radius,
+     * applying a strictly bounded indoor GPS accuracy drift buffer when a reliable accuracy is provided.
+     *
+     * @return array{
+     *     is_inside: bool,
+     *     distance_meters: int,
+     *     effective_distance_meters: int,
+     *     accuracy_buffer_meters: int,
+     *     gps_accuracy_meters: ?int,
+     *     radius_limit: int
+     * }
+     */
+    public function validateGeofence(
+        Company $company,
+        float $userLat,
+        float $userLon,
+        ?float $gpsAccuracyMeters = null
+    ): array {
         $targetLat = $company->latitude !== null ? (float) $company->latitude : self::DEFAULT_LATITUDE;
         $targetLon = $company->longitude !== null ? (float) $company->longitude : self::DEFAULT_LONGITUDE;
         $radiusLimit = (int) ($company->geofence_radius ?? 100);
 
-        $distanceMeters = (int) round($this->calculateDistance($targetLat, $targetLon, $userLat, $userLon));
+        $rawDistanceMeters = (int) round($this->calculateDistance($targetLat, $targetLon, $userLat, $userLon));
+        $normalizedAccuracy = ($gpsAccuracyMeters !== null && is_finite($gpsAccuracyMeters) && $gpsAccuracyMeters >= 0.0)
+            ? (int) round($gpsAccuracyMeters)
+            : null;
+        $accuracyBufferMeters = $this->calculateAccuracyBuffer($gpsAccuracyMeters);
+        $effectiveDistanceMeters = max(0, $rawDistanceMeters - $accuracyBufferMeters);
 
         return [
-            'is_inside' => $distanceMeters <= $radiusLimit,
-            'distance_meters' => $distanceMeters,
+            'is_inside' => $effectiveDistanceMeters <= $radiusLimit,
+            'distance_meters' => $rawDistanceMeters,
+            'effective_distance_meters' => $effectiveDistanceMeters,
+            'accuracy_buffer_meters' => $accuracyBufferMeters,
+            'gps_accuracy_meters' => $normalizedAccuracy,
             'radius_limit' => $radiusLimit,
         ];
+    }
+
+    /**
+     * Format the Clock-In outside-radius error message with optional GPS accuracy diagnostic.
+     */
+    public function formatClockInOutsideErrorMessage(
+        int $rawDistanceMeters,
+        int $radiusLimit,
+        ?int $gpsAccuracyMeters = null
+    ): string {
+        if ($gpsAccuracyMeters !== null) {
+            return __('attendance.err_outside_radius_with_accuracy', [
+                'distance' => $rawDistanceMeters,
+                'radius' => $radiusLimit,
+                'accuracy' => $gpsAccuracyMeters,
+            ]);
+        }
+
+        return __('attendance.err_outside_radius', [
+            'distance' => $rawDistanceMeters,
+            'radius' => $radiusLimit,
+        ]);
+    }
+
+    /**
+     * Format the Clock-Out outside-radius system note with optional GPS accuracy diagnostic.
+     */
+    public function formatClockOutOutsideSystemNote(
+        int $rawDistanceMeters,
+        ?int $gpsAccuracyMeters = null
+    ): string {
+        if ($gpsAccuracyMeters !== null) {
+            return __('attendance.system_note_clock_out_outside_with_accuracy', [
+                'distance' => $rawDistanceMeters,
+                'accuracy' => $gpsAccuracyMeters,
+            ]);
+        }
+
+        return __('attendance.system_note_clock_out_outside', [
+            'distance' => $rawDistanceMeters,
+        ]);
+    }
+
+    /**
+     * Format the Clock-Out outside-radius pending verification response message.
+     */
+    public function formatClockOutOutsidePendingMessage(
+        int $rawDistanceMeters,
+        ?int $gpsAccuracyMeters = null
+    ): string {
+        if ($gpsAccuracyMeters !== null) {
+            return __('attendance.msg_clock_out_outside_pending_with_accuracy', [
+                'distance' => $rawDistanceMeters,
+                'accuracy' => $gpsAccuracyMeters,
+            ]);
+        }
+
+        return __('attendance.msg_clock_out_outside_pending', [
+            'distance' => $rawDistanceMeters,
+        ]);
     }
 
     /**
