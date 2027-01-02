@@ -5,6 +5,41 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.7.2] - 2027-01-02
+
+### Added
+- **Jalur Sekunder *Clock-Out Luar Area* Wajib Alasan & Swafoto (`routes/web.php`, `app/Http/Controllers/AttendanceController.php`, `resources/views/dashboard.blade.php`)**:
+  - Menambahkan endpoint baru `POST /attendance/clock-out-outside` (`attendance.clock-out-outside` → `AttendanceController::clockOutOutside()`) dengan validasi kepemilikan sesi aktif (HTTP 422 bila belum Clock-In, HTTP 403 bila *cross-employee* atau tanpa profil karyawan), alasan wajib `outside_reason` (5–500 karakter setelah `trim`), koordinat GPS, `gps_accuracy` opsional, serta swafoto kamera WebP (`clock_out_photo_path` terpisah tanpa menimpa `clock_in_photo_path`).
+  - Mencatat status `pending_verification` dan `is_outside_geofence = true` di dalam transaksi DB sehingga commit **Auto DP** sementara ditahan hingga disetujui HR di Verifikasi Presensi, melampirkan catatan `[Clock-Out Luar Area]` + catatan sistem jarak/akurasi tanpa menghapus catatan Clock-In, memicu *broadcast* pasca Clock-Out, serta selaras langsung dengan peta multi-pin & *switcher* foto `v1.7.1`.
+  - Menambahkan modal `<x-ui.modal name="clock-out-outside-modal">` pada Dashboard (kamera depan langsung WebRTC + *fallback* unggah berkas, kompresi klien, kolom alasan dengan penghitung karakter `5–500`, banner jarak radius, dan tombol **Cek Ulang GPS**), banner status luar radius, tombol sekunder **Clock-Out Luar Area**, serta integrasi *Early Clock-Out Guard* (`pendingClockOutMode`).
+- **Panduan Kalibrasi Sensor GPS Kontekstual — Gerakan Angka 8 (`resources/views/dashboard.blade.php`, `resources/css/app.css`)**:
+  - Menambahkan kartu panduan non-intrusif `#gps-calibration-guide` (`showGpsCalibrationGuide`) yang hanya tampil saat sinyal GPS lemah (`isGpsWeakAccuracy`), lokasi terbaca di luar radius (`!isInsideGeofence`), atau akuisisi *timeout*/gagal (`gpsState === 'error'`), serta otomatis tersembunyi saat izin `denied`/`unsupported`, presensi hari ini selesai, sedang memeriksa GPS, atau ditutup sementara oleh pengguna (`gpsCalibrationDismissed`).
+  - Dilengkapi ikon SVG lintasan angka 8 beranimasi halus (`.gps-figure8-trace` / `@keyframes gpsFigure8Trace`) yang menghormati `@media (prefers-reduced-motion: reduce)` dan tombol aksi langsung **Cek Ulang GPS** (`retryGps()`).
+- **Lokalisasi ID/EN Simetris (`lang/id/attendance.php`, `lang/en/attendance.php`)**:
+  - Menambahkan 13 kunci terjemahan simetris (`err_clock_out_outside_radius`, `err_clock_out_outside_radius_with_accuracy`, `outside_clock_out_note_prefix`, `btn_clock_out_outside`, `modal_clock_out_outside_title`, `clock_out_outside_radius_banner`, `clock_out_outside_reason_label`, `clock_out_outside_reason_placeholder`, `clock_out_outside_reason_min_hint`, `btn_submit_clock_out_outside`, `gps_calibration_title`, `gps_calibration_desc`, `gps_calibration_dismiss`) dengan paritas 100%.
+- **Suite Pengujian Regresi `v1.7.2` (`tests/Feature/V172StrictClockOutAndGpsCalibrationTest.php`)**:
+  - Menambahkan 5 pengujian fitur yang memverifikasi penolakan keras HTTP 422 Clock-Out reguler pada radius 25 m (tetap menjaga buffer *indoor drift* max 30 m & anti-spoofing > 100 m), validasi alasan & penahanan Auto DP hingga persetujuan HR + keselarasan payload Verifikasi Presensi `v1.7.1`, kombinasi Clock-In Dinas Luar dengan Clock-Out luar (`both`) maupun dalam radius (`pending_verification` tetap terjaga), isolasi sesi aktif & anti-*cross-employee* (422/403), serta render UI Dashboard + panduan kalibrasi angka 8 (`id`/`en`, `prefers-reduced-motion`, bebas `bg-white` dan emoji mentah).
+
+### Changed
+- **Pengetatan Geofence Clock-Out Reguler (`app/Http/Controllers/AttendanceController.php`, `app/Services/AttendanceGeofenceService.php`, `resources/views/dashboard.blade.php`)**:
+  - Clock-Out reguler (`POST /attendance/clock-out`) kini menolak keras permintaan dari luar radius efektif dengan **HTTP 422** (`is_outside: true`, pesan diagnostik jarak/radius/akurasi melalui `AttendanceGeofenceService::formatClockOutOutsideErrorMessage()`) dan tombol Clock-Out reguler di Dashboard terkunci (`isClockOutLocked`) ketika `!isInsideGeofence`, sambil tetap menjaga aturan `geofence_radius` perusahaan dan buffer anti-spoofing `v1.7.0`.
+  - Memastikan status `pending_verification` dan `is_outside_geofence` bagi staf dengan Clock-In Dinas Luar yang belum diverifikasi tetap dipertahankan saat melakukan Clock-Out reguler di dalam radius.
+- **Penyelarasan Suite Pengujian Eksisting (`tests/Feature/RemediationBatch1Test.php`, `tests/Feature/V12Phase2Test.php`, `tests/Feature/V170Phase1GeofenceTest.php`)**:
+  - Menyelaraskan skenario Clock-Out luar area agar terlebih dahulu memverifikasi penolakan HTTP 422 pada endpoint reguler `attendance.clockOut` sebelum menguji jalur sekunder `attendance.clock-out-outside` beserta `outside_reason` dan awalan catatan `[Clock-Out Luar Area]`.
+
+### Upgrade / Deployment Notes
+- Tidak ada migrasi database baru dan tidak ada perubahan dependensi Composer/npm (`composer.json`, `composer.lock`, `package.json`, `package-lock.json` tidak berubah) saat *upgrade* dari **v1.7.1**.
+- Jalankan `git pull`, `npm run build`, dan segarkan cache rute/view/aplikasi Laravel (`php artisan optimize:clear && php artisan optimize`).
+
+### Verified
+- `npm run build` (**exit code 0**, `6.14s`, 0 peringatan *chunk size* > 500 kB):
+  - `public/build/assets/app-BbN4dGeV.js` `339.14 kB` (`gzip: 105.23 kB`)
+  - `public/build/assets/leaflet-src-zolJ3bEt.js` `149.90 kB` (`gzip: 43.41 kB`, *dynamic chunk*)
+  - `public/build/assets/leaflet-CG6DamIu.css` `10.51 kB` (`gzip: 2.65 kB`)
+  - `public/build/assets/browser-BIEleiSV.js` `25.77 kB` (`gzip: 10.01 kB`, *dynamic chunk*)
+  - `public/build/assets/app-C-nQBlP4.css` `83.94 kB` (`gzip: 14.44 kB`)
+- `php artisan test` lulus penuh (**exit code 0**, `64.65s`): **480 pengujian (13.000 asersi) lulus 100%**.
+
 ## [v1.7.1] - 2027-01-01
 
 ### Fixed

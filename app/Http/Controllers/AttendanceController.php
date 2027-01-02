@@ -747,6 +747,23 @@ class AttendanceController extends Controller
             $gpsAccuracy
         );
 
+        if (! $geofence['is_inside']) {
+            return response()->json([
+                'success' => false,
+                'message' => $this->geofenceService->formatClockOutOutsideErrorMessage(
+                    $geofence['distance_meters'],
+                    $geofence['radius_limit'],
+                    $geofence['gps_accuracy_meters']
+                ),
+                'distance' => $geofence['distance_meters'],
+                'effective_distance' => $geofence['effective_distance_meters'],
+                'accuracy_buffer' => $geofence['accuracy_buffer_meters'],
+                'gps_accuracy' => $geofence['gps_accuracy_meters'],
+                'radius_limit' => $geofence['radius_limit'],
+                'is_outside' => true,
+            ], 422);
+        }
+
         try {
             $clockOutPhotoPath = $this->photoService->processAndStore(
                 $request->file('photo'),
@@ -777,23 +794,12 @@ class AttendanceController extends Controller
             $noteSegments[] = $incomingNotes;
         }
 
-        $isOutsideGeofenceClockOut = ! $geofence['is_inside'];
-        $statusToSave = $attendance->status;
-        $isOutsideFlag = (bool) $attendance->is_outside_geofence;
+        // Protect any pending Outside-Duty Clock-In status when clocking out inside radius.
+        $hadPendingOutsideClockIn = $attendance->status === 'pending_verification'
+            || (filled($attendance->outside_category) && $attendance->verified_at === null);
+        $statusToSave = $hadPendingOutsideClockIn ? 'pending_verification' : $attendance->status;
+        $isOutsideFlag = (bool) $attendance->is_outside_geofence || filled($attendance->outside_category);
         $responseMessage = __('attendance.msg_clock_out_success');
-
-        if (! $geofence['is_inside']) {
-            $statusToSave = 'pending_verification';
-            $isOutsideFlag = true;
-            $noteSegments[] = $this->geofenceService->formatClockOutOutsideSystemNote(
-                $geofence['distance_meters'],
-                $geofence['gps_accuracy_meters']
-            );
-            $responseMessage = $this->geofenceService->formatClockOutOutsidePendingMessage(
-                $geofence['distance_meters'],
-                $geofence['gps_accuracy_meters']
-            );
-        }
 
         $mergedNotes = ! empty($noteSegments) ? implode("\n", $noteSegments) : null;
 
@@ -826,7 +832,157 @@ class AttendanceController extends Controller
             'effective_distance' => $geofence['effective_distance_meters'],
             'accuracy_buffer' => $geofence['accuracy_buffer_meters'],
             'gps_accuracy' => $geofence['gps_accuracy_meters'],
-            'is_outside' => $isOutsideGeofenceClockOut,
+            'is_outside' => false,
+            'triggered_broadcasts' => $triggeredBroadcasts,
+            'data' => [
+                'id' => $attendance->id,
+                'uuid' => $attendance->uuid,
+                'work_schedule_id' => $attendance->work_schedule_id,
+                'status' => $attendance->status,
+                'is_outside_geofence' => (bool) $attendance->is_outside_geofence,
+                'is_provisional_dp' => $attendance->is_provisional_dp,
+                'dp_committed_at' => $attendance->dp_committed_at?->timezone('Asia/Jakarta')->toIso8601String(),
+                'dp_ledger_entry_id' => $attendance->dp_ledger_entry_id,
+                'late_minutes' => $attendance->late_minutes,
+                'early_leave_minutes' => $attendance->early_leave_minutes,
+                'clock_in_photo_path' => $attendance->clock_in_photo_path,
+                'clock_out_photo_path' => $attendance->clock_out_photo_path,
+                'clock_in_at' => $attendance->clock_in_at?->timezone('Asia/Jakarta')->toIso8601String(),
+                'clock_out_at' => $attendance->clock_out_at?->timezone('Asia/Jakarta')->toIso8601String(),
+                'clock_out_time' => $attendance->clock_out_at?->timezone('Asia/Jakarta')->format('H:i:s'),
+                'clock_out_distance_meters' => $attendance->clock_out_distance_meters,
+                'work_duration_hours' => $attendance->getWorkDurationInHours(),
+                'notes' => $attendance->notes,
+            ],
+        ]);
+    }
+
+    /**
+     * Record an Outside Area Clock-Out with mandatory reason and selfie proof,
+     * flagged as pending_verification while holding Auto DP commit until HR approval.
+     */
+    public function clockOutOutside(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $employee = $user?->employee;
+
+        if ($this->isAttemptingCrossEmployeeAction($request, $user?->id, $employee?->id, $employee?->uuid)) {
+            return response()->json([
+                'success' => false,
+                'message' => __('attendance.err_unauthorized_self_only'),
+            ], 403);
+        }
+
+        if ($employee === null) {
+            return response()->json([
+                'success' => false,
+                'message' => __('attendance.err_no_employee_profile'),
+            ], 403);
+        }
+
+        $rawReason = $request->input('outside_reason', $request->input('notes'));
+        if (is_string($rawReason)) {
+            $request->merge(['outside_reason' => trim($rawReason)]);
+        }
+
+        $validated = $request->validate([
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'gps_accuracy' => ['nullable', 'numeric', 'min:0', 'max:50000'],
+            'outside_reason' => ['required', 'string', 'min:5', 'max:500'],
+            'photo' => ['required', 'file', 'image', 'mimes:jpeg,jpg,png,webp', 'max:25600'],
+        ]);
+
+        $company = $employee->company ?? $user->company;
+        $nowWib = Carbon::now('Asia/Jakarta');
+        $this->geofenceService->resolveHangingAttendances((int) $employee->id, $nowWib, $company?->timezone);
+
+        $attendance = $this->geofenceService->resolveActiveOpenAttendance($employee, $nowWib, $company?->timezone);
+
+        if ($attendance === null) {
+            return response()->json([
+                'success' => false,
+                'message' => __('attendance.err_no_active_clock_in'),
+            ], 422);
+        }
+
+        $gpsAccuracy = array_key_exists('gps_accuracy', $validated) && $validated['gps_accuracy'] !== null
+            ? (float) $validated['gps_accuracy']
+            : null;
+
+        $geofence = $this->geofenceService->validateGeofence(
+            $company,
+            (float) $validated['latitude'],
+            (float) $validated['longitude'],
+            $gpsAccuracy
+        );
+
+        try {
+            $clockOutPhotoPath = $this->photoService->processAndStore(
+                $request->file('photo'),
+                $company,
+                (string) $employee->uuid
+            );
+        } catch (ValidationException $ve) {
+            throw $ve;
+        } catch (Throwable $e) {
+            Log::error('Outside clock-out photo processing failed: ' . $e->getMessage(), ['exception' => $e]);
+            return response()->json([
+                'success' => false,
+                'message' => __('attendance.err_photo_processing_failed'),
+            ], 500);
+        }
+
+        $clockOutEval = $this->geofenceService->evaluateClockOut($attendance->workSchedule, $nowWib);
+
+        $noteSegments = [];
+        $existingNotes = trim((string) $attendance->notes);
+        if ($existingNotes !== '') {
+            $noteSegments[] = $existingNotes;
+        }
+
+        $outsideReason = trim((string) $validated['outside_reason']);
+        $noteSegments[] = __('attendance.outside_clock_out_note_prefix', ['reason' => $outsideReason]);
+        $noteSegments[] = $this->geofenceService->formatClockOutOutsideSystemNote(
+            $geofence['distance_meters'],
+            $geofence['gps_accuracy_meters']
+        );
+
+        $mergedNotes = implode("\n", $noteSegments);
+
+        DB::transaction(function () use ($attendance, $nowWib, $validated, $geofence, $clockOutPhotoPath, $clockOutEval, $mergedNotes): void {
+            $attendance->update([
+                'clock_out_at' => $nowWib,
+                'clock_out_latitude' => $validated['latitude'],
+                'clock_out_longitude' => $validated['longitude'],
+                'clock_out_distance_meters' => $geofence['distance_meters'],
+                'clock_out_photo_path' => $clockOutPhotoPath,
+                'early_leave_minutes' => $clockOutEval['early_leave_minutes'],
+                'status' => 'pending_verification',
+                'is_outside_geofence' => true,
+                'notes' => $mergedNotes,
+            ]);
+        });
+
+        $attendance->refresh();
+
+        $triggeredBroadcasts = $this->deliverTriggeredBroadcasts(
+            $request,
+            $user,
+            BroadcastMessage::TRIGGER_AFTER_CLOCK_OUT
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => $this->geofenceService->formatClockOutOutsidePendingMessage(
+                $geofence['distance_meters'],
+                $geofence['gps_accuracy_meters']
+            ),
+            'distance' => $geofence['distance_meters'],
+            'effective_distance' => $geofence['effective_distance_meters'],
+            'accuracy_buffer' => $geofence['accuracy_buffer_meters'],
+            'gps_accuracy' => $geofence['gps_accuracy_meters'],
+            'is_outside' => true,
             'triggered_broadcasts' => $triggeredBroadcasts,
             'data' => [
                 'id' => $attendance->id,

@@ -82,6 +82,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/attendance/clock-in', [AttendanceController::class, 'clockIn'])->name('attendance.clockIn');
     Route::post('/attendance/outside-clock-in', [AttendanceController::class, 'clockInOutside'])->name('attendance.clockInOutside');
     Route::post('/attendance/clock-out', [AttendanceController::class, 'clockOut'])->name('attendance.clockOut');
+    Route::post('/attendance/clock-out-outside', [AttendanceController::class, 'clockOutOutside'])->name('attendance.clock-out-outside');
     Route::get('/attendance/verifications', [AttendanceVerificationController::class, 'index'])->name('attendance.verifications.index');
     Route::post('/attendance/verifications/{attendance}/approve', [AttendanceVerificationController::class, 'approve'])->name('attendance.verifications.approve');
     Route::post('/attendance/verifications/{attendance}/reject', [AttendanceVerificationController::class, 'reject'])->name('attendance.verifications.reject');

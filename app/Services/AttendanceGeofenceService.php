@@ -383,6 +383,28 @@ class AttendanceGeofenceService
     }
 
     /**
+     * Format the regular Clock-Out outside-radius rejection message with optional GPS accuracy diagnostic.
+     */
+    public function formatClockOutOutsideErrorMessage(
+        int $rawDistanceMeters,
+        int $radiusLimit,
+        ?int $gpsAccuracyMeters = null
+    ): string {
+        if ($gpsAccuracyMeters !== null) {
+            return __('attendance.err_clock_out_outside_radius_with_accuracy', [
+                'distance' => $rawDistanceMeters,
+                'radius' => $radiusLimit,
+                'accuracy' => $gpsAccuracyMeters,
+            ]);
+        }
+
+        return __('attendance.err_clock_out_outside_radius', [
+            'distance' => $rawDistanceMeters,
+            'radius' => $radiusLimit,
+        ]);
+    }
+
+    /**
      * Format the Clock-Out outside-radius system note with optional GPS accuracy diagnostic.
      */
     public function formatClockOutOutsideSystemNote(

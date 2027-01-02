@@ -483,14 +483,27 @@ class RemediationBatch1Test extends TestCase
             ->assertOk()
             ->assertJsonPath('success', true);
 
-        // Clock out from ~15km outside radius succeeds (200 OK) with is_outside = true
+        // Regular clock out from ~15km outside radius is strictly rejected (422)
         Carbon::setTestNow(Carbon::create(2026, 11, 12, 16, 10, 0, 'Asia/Jakarta'));
-        $clockOutResp = $this->actingAs($staff->user)
+        $rejectClockOutResp = $this->actingAs($staff->user)
             ->postJson(route('attendance.clockOut'), [
                 'latitude' => -7.7955800,
                 'longitude' => 110.3694900,
                 'photo' => UploadedFile::fake()->image('outside_out.jpg'),
                 'notes' => 'Pulang langsung dari lokasi klien',
+            ]);
+
+        $rejectClockOutResp->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('is_outside', true);
+
+        // Secondary Outside Area Clock-Out succeeds (200 OK) with is_outside = true
+        $clockOutResp = $this->actingAs($staff->user)
+            ->postJson(route('attendance.clock-out-outside'), [
+                'latitude' => -7.7955800,
+                'longitude' => 110.3694900,
+                'photo' => UploadedFile::fake()->image('outside_out.jpg'),
+                'outside_reason' => 'Pulang langsung dari lokasi klien',
             ]);
 
         $clockOutResp->assertOk()
@@ -505,7 +518,7 @@ class RemediationBatch1Test extends TestCase
 
         $this->assertNotNull($latest->clock_out_at);
         $this->assertGreaterThan((int) $this->company->geofence_radius, (int) $latest->clock_out_distance_meters);
-        $this->assertStringContainsString('Pulang langsung dari lokasi klien', (string) $latest->notes);
+        $this->assertStringContainsString('[Clock-Out Luar Area] Pulang langsung dari lokasi klien', (string) $latest->notes);
     }
 
     public function test_block_4b_cross_day_shift_resolves_previous_day_overnight_shift_after_midnight(): void

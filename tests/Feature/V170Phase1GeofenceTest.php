@@ -294,10 +294,28 @@ class V170Phase1GeofenceTest extends TestCase
         ])->assertOk();
 
         Carbon::setTestNow(Carbon::create(2026, 12, 31, 15, 0, 0, 'Asia/Jakarta'));
-        $out120Id = $this->actingAs($fixture['staffUser'])->postJson(route('attendance.clockOut'), [
+        $regularOut120Reject = $this->actingAs($fixture['staffUser'])->postJson(route('attendance.clockOut'), [
             'latitude' => $lat120m,
             'longitude' => $lon,
             'gps_accuracy' => 50,
+            'photo' => UploadedFile::fake()->image('out_120_id.jpg'),
+        ]);
+
+        $regularOut120Reject->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('distance', 120)
+            ->assertJsonPath('accuracy_buffer', 30)
+            ->assertJsonPath('effective_distance', 90)
+            ->assertJsonPath('gps_accuracy', 50)
+            ->assertJsonPath('is_outside', true);
+        $this->assertStringContainsString('120', (string) $regularOut120Reject->json('message'));
+        $this->assertStringContainsString('±50', (string) $regularOut120Reject->json('message'));
+
+        $out120Id = $this->actingAs($fixture['staffUser'])->postJson(route('attendance.clock-out-outside'), [
+            'latitude' => $lat120m,
+            'longitude' => $lon,
+            'gps_accuracy' => 50,
+            'outside_reason' => 'Menyelesaikan pengantaran tamu di luar hotel.',
             'photo' => UploadedFile::fake()->image('out_120_id.jpg'),
         ]);
 
@@ -326,10 +344,26 @@ class V170Phase1GeofenceTest extends TestCase
             'photo' => UploadedFile::fake()->image('in_ok_en.jpg'),
         ])->assertOk();
 
-        $outSpoofEn = $this->actingAs($fixture['staffUser'])->postJson(route('attendance.clockOut'), [
+        $regularOutSpoofReject = $this->actingAs($fixture['staffUser'])->postJson(route('attendance.clockOut'), [
             'latitude' => $lat45m,
             'longitude' => $lon,
             'gps_accuracy' => 500,
+            'photo' => UploadedFile::fake()->image('out_spoof_en.jpg'),
+        ]);
+
+        $regularOutSpoofReject->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('distance', 45)
+            ->assertJsonPath('accuracy_buffer', 0)
+            ->assertJsonPath('effective_distance', 45)
+            ->assertJsonPath('gps_accuracy', 500)
+            ->assertJsonPath('is_outside', true);
+
+        $outSpoofEn = $this->actingAs($fixture['staffUser'])->postJson(route('attendance.clock-out-outside'), [
+            'latitude' => $lat45m,
+            'longitude' => $lon,
+            'gps_accuracy' => 500,
+            'outside_reason' => 'Completing off-site guest assistance duty.',
             'photo' => UploadedFile::fake()->image('out_spoof_en.jpg'),
         ]);
 
@@ -380,9 +414,24 @@ class V170Phase1GeofenceTest extends TestCase
         ])->assertOk();
 
         Carbon::setTestNow(Carbon::create(2026, 12, 31, 15, 0, 0, 'Asia/Jakarta'));
-        $clockOutResp = $this->actingAs($fixture['staffUser'])->postJson(route('attendance.clockOut'), [
+        $regularOutReject = $this->actingAs($fixture['staffUser'])->postJson(route('attendance.clockOut'), [
             'latitude' => $lat45m,
             'longitude' => $lon,
+            'photo' => UploadedFile::fake()->image('out_no_acc.jpg'),
+        ]);
+
+        $regularOutReject->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('distance', 45)
+            ->assertJsonPath('accuracy_buffer', 0)
+            ->assertJsonPath('effective_distance', 45)
+            ->assertJsonPath('gps_accuracy', null)
+            ->assertJsonPath('is_outside', true);
+
+        $clockOutResp = $this->actingAs($fixture['staffUser'])->postJson(route('attendance.clock-out-outside'), [
+            'latitude' => $lat45m,
+            'longitude' => $lon,
+            'outside_reason' => 'Tugas penjemputan logistik selesai di luar.',
             'photo' => UploadedFile::fake()->image('out_no_acc.jpg'),
         ]);
 

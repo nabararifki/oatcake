@@ -147,6 +147,11 @@ html[data-sidebar='collapsed'] .o-sidebar-chevron { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) {
     .o-inset-stage { animation: none; }
     .o-sidebar, .o-sidebar-chevron { transition: none !important; }
+    .gps-figure8-trace {
+        animation: none !important;
+        stroke-dasharray: none !important;
+        stroke-dashoffset: 0 !important;
+    }
     ::view-transition-old(*),
     ::view-transition-new(*),
     ::view-transition-group(*) { animation: none !important; }
@@ -269,5 +274,18 @@ html[data-sidebar='collapsed'] .o-sidebar-chevron { transform: rotate(180deg); }
     .geofence-map-pin-icon {
         background: transparent;
         border: none;
+    }
+
+    /* Contextual GPS Figure-8 Calibration Guide Trace Animation */
+    .gps-figure8-trace {
+        stroke-dasharray: 28 112;
+        stroke-dashoffset: 0;
+        animation: gpsFigure8Trace 2.8s linear infinite;
+    }
+}
+
+@keyframes gpsFigure8Trace {
+    to {
+        stroke-dashoffset: -140;
     }
 }

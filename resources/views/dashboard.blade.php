@@ -86,6 +86,7 @@
                          clockInUrl: {{ Js::from(route('attendance.clockIn')) }},
                          outsideClockInUrl: {{ Js::from(route('attendance.clockInOutside')) }},
                          clockOutUrl: {{ Js::from(route('attendance.clockOut')) }},
+                         outsideClockOutUrl: {{ Js::from(route('attendance.clock-out-outside')) }},
                          csrfToken: {{ Js::from(csrf_token()) }},
                          hasActiveClockIn: {{ Js::from($hasActiveClockIn) }},
                          hasCompletedToday: {{ Js::from($hasCompletedToday) }},
@@ -122,6 +123,8 @@
                              gpsAccuracyLabel: {{ Js::from(__('attendance.gps_accuracy_label', ['accuracy' => ':accuracy'])) }},
                              gpsWeakSignalHint: {{ Js::from(__('attendance.gps_weak_signal_hint', ['accuracy' => ':accuracy'])) }},
                              btnRefreshGps: {{ Js::from(__('attendance.btn_refresh_gps')) }},
+                             clockOutOutsideRadiusBanner: {{ Js::from(__('attendance.clock_out_outside_radius_banner', ['radius' => ':radius', 'distance' => ':distance'])) }},
+                             clockOutOutsideReasonMinHint: {{ Js::from(__('attendance.clock_out_outside_reason_min_hint')) }},
                          }
                      })"
                      class="bg-surface border border-line rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
@@ -462,6 +465,25 @@
                                 </svg>
                                 <span x-text="isGpsChecking ? i18n.gpsVerifyingShort : '{{ __('dashboard.clock_out_now') }}'">{{ __('dashboard.clock_out_now') }}</span>
                             </button>
+
+                            <div x-show="isGpsVerified && !isInsideGeofence"
+                                 x-cloak
+                                 role="status"
+                                 class="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-2xs font-medium text-amber-800 dark:text-amber-300 leading-relaxed"
+                                 x-text="i18n.clockOutOutsideRadiusBanner.replace(':radius', radiusLimit).replace(':distance', distanceMeters)"></div>
+
+                            <button type="button"
+                                    x-show="isGpsVerified && !isInsideGeofence"
+                                    x-cloak
+                                    @click="startOutsideClockOut()"
+                                    :disabled="isOutsideClockOutLocked"
+                                    class="bg-amber-600 hover:bg-amber-700 text-white w-full py-3.5 px-5 text-sm sm:text-base font-bold rounded-2xl shadow-md transition-all active:scale-[0.99] flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                                <svg class="w-5 h-5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM18.75 10.5h.008v.008h-.008V10.5Z" />
+                                </svg>
+                                <span>{{ __('attendance.btn_clock_out_outside') }}</span>
+                            </button>
                         @else
                             {{-- Kondisi 3: Sudah Clock-Out --}}
                             @php
@@ -494,6 +516,59 @@
                     </div>
                 </div>
 
+                <!-- Panduan Kalibrasi GPS Kontekstual (Lintasan Angka 8) -->
+                <div id="gps-calibration-guide"
+                     x-show="showGpsCalibrationGuide"
+                     x-cloak
+                     x-transition
+                     role="region"
+                     aria-label="{{ __('attendance.gps_calibration_title') }}"
+                     class="rounded-2xl border border-amber-500/30 bg-surface-muted/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3.5">
+                    <div class="w-16 h-10 rounded-xl border border-line bg-surface flex items-center justify-center shrink-0">
+                        <svg viewBox="0 0 64 32" class="w-12 h-6" fill="none" aria-hidden="true">
+                            <path d="M16 16c0-5.5 4.2-9 9-9 5.8 0 8.5 5 14 9s8.2 9 14 9c4.8 0 9-3.5 9-9s-4.2-9-9-9c-5.8 0-8.5 5-14 9s-8.2 9-14 9c-4.8 0-9-3.5-9-9Z"
+                                  stroke="rgb(var(--c-line-strong))"
+                                  stroke-width="2.5"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  transform="translate(-6 0)" />
+                            <path class="gps-figure8-trace"
+                                  d="M16 16c0-5.5 4.2-9 9-9 5.8 0 8.5 5 14 9s8.2 9 14 9c4.8 0 9-3.5 9-9s-4.2-9-9-9c-5.8 0-8.5 5-14 9s-8.2 9-14 9c-4.8 0-9-3.5-9-9Z"
+                                  stroke="var(--primary-accent)"
+                                  stroke-width="2.5"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  transform="translate(-6 0)" />
+                        </svg>
+                    </div>
+
+                    <div class="min-w-0 flex-1 space-y-0.5">
+                        <p class="text-xs font-bold text-ink">{{ __('attendance.gps_calibration_title') }}</p>
+                        <p class="text-2xs text-ink-muted leading-relaxed">{{ __('attendance.gps_calibration_desc') }}</p>
+                    </div>
+
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button type="button"
+                                @click="retryGps()"
+                                :disabled="isGpsChecking"
+                                class="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-1.5 text-2xs font-bold text-ink hover:bg-surface-muted transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                            <svg class="w-3.5 h-3.5 text-accent shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+                            </svg>
+                            <span>{{ __('attendance.btn_refresh_gps') }}</span>
+                        </button>
+                        <button type="button"
+                                @click="gpsCalibrationDismissed = true"
+                                aria-label="{{ __('attendance.gps_calibration_dismiss') }}"
+                                title="{{ __('attendance.gps_calibration_dismiss') }}"
+                                class="inline-flex items-center justify-center rounded-xl border border-transparent p-1.5 text-ink-muted hover:text-ink hover:bg-surface transition cursor-pointer">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
                 <!-- Modal Konfirmasi Pulang Lebih Awal (Early Clock-Out Guard) -->
                 <x-ui.modal name="early-clockout-confirm-modal" :title="__('attendance.modal_early_clockout_title')" maxWidth="md">
                     <div class="space-y-4">
@@ -506,7 +581,7 @@
                                 {{ __('common.cancel') }}
                             </button>
                             <button type="button"
-                                    @click="$dispatch('close-modal', 'early-clockout-confirm-modal'); openClockOutSelfieModal()"
+                                    @click="$dispatch('close-modal', 'early-clockout-confirm-modal'); pendingClockOutMode === 'outside' ? openOutsideClockOutModal() : openClockOutSelfieModal()"
                                     class="rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-95 transition cursor-pointer">
                                 {{ __('attendance.btn_confirm_early_clockout') }}
                             </button>
@@ -815,6 +890,171 @@
                     </form>
                 </x-ui.modal>
 
+                <!-- Modal Clock-Out Luar Area (Wajib Alasan & Swafoto) -->
+                <x-ui.modal name="clock-out-outside-modal" :title="__('attendance.modal_clock_out_outside_title')" maxWidth="lg">
+                    <form @submit.prevent="submitOutsideClockOut()" class="space-y-4">
+                        <div x-show="distanceMeters !== null"
+                             x-cloak
+                             role="status"
+                             class="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-300 flex flex-wrap items-center justify-between gap-2">
+                            <span class="flex-1 min-w-0"
+                                  x-text="i18n.clockOutOutsideRadiusBanner.replace(':radius', radiusLimit).replace(':distance', distanceMeters)"></span>
+                            <button type="button"
+                                    @click="retryGps()"
+                                    :disabled="isGpsChecking"
+                                    class="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 text-2xs font-bold text-ink border border-line hover:bg-surface-muted transition cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed">
+                                {{ __('attendance.btn_refresh_gps') }}
+                            </button>
+                        </div>
+
+                        <div x-show="gpsErrorMessage !== ''"
+                             x-cloak
+                             role="alert"
+                             :class="gpsErrorType === 'INSECURE_CONTEXT' || gpsState === 'denied' || gpsState === 'unsupported'
+                                 ? 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300'
+                                 : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'"
+                             class="rounded-xl border px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+                            <span class="font-medium flex-1 min-w-0" x-text="gpsErrorMessage"></span>
+                            <button type="button"
+                                    @click="retryGps()"
+                                    class="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 text-2xs font-bold text-ink border border-line hover:bg-surface-muted transition cursor-pointer shrink-0">
+                                {{ __('attendance.btn_retry_gps') }}
+                            </button>
+                        </div>
+
+                        <div x-show="feedbackMessage && !feedbackSuccess"
+                             x-cloak
+                             role="alert"
+                             class="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs font-medium text-red-700 dark:text-red-300 flex items-center justify-between gap-2">
+                            <span x-text="feedbackMessage"></span>
+                            <button type="button" @click="feedbackMessage = ''" class="text-red-600/80 hover:text-red-700 dark:text-red-300 cursor-pointer shrink-0">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <label class="block text-xs font-semibold text-ink">
+                                    {{ __('attendance.take_selfie') }} <span class="text-red-500">*</span>
+                                </label>
+                                <span x-show="cameraActive && cameraContext === 'clock-out-outside' && !outsideClockOutPreviewUrl"
+                                      x-cloak
+                                      class="inline-flex items-center rounded-md border border-line bg-surface-muted px-2 py-0.5 text-2xs font-semibold text-ink-muted">{{ __('attendance.camera_front_label') }}</span>
+                            </div>
+
+                            <input type="file"
+                                   name="photo"
+                                   accept="image/*"
+                                   capture="user"
+                                   @change="handleOutsideClockOutCapture($event)"
+                                   class="sr-only"
+                                   id="clock-out-outside-camera-input">
+
+                            <div class="rounded-xl border border-dashed border-line bg-surface-muted/40 p-4 text-center space-y-3">
+                                <div x-show="Boolean(outsideClockOutPreviewUrl)" x-cloak class="space-y-3">
+                                    <img x-show="Boolean(outsideClockOutPreviewUrl)"
+                                         :src="outsideClockOutPreviewUrl"
+                                         alt="{{ __('attendance.selfie_preview_alt') }}"
+                                         class="mx-auto max-h-52 rounded-xl object-cover border border-line shadow-sm" />
+                                    <div class="flex flex-wrap items-center justify-center gap-2">
+                                        <button type="button"
+                                                @click="retakeSelfie('clock-out-outside')"
+                                                class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer transition">
+                                            <span>{{ __('attendance.retake_selfie') }}</span>
+                                        </button>
+                                        <label for="clock-out-outside-camera-input"
+                                               class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-muted px-3 py-1.5 text-2xs font-medium text-ink-muted hover:text-ink cursor-pointer transition">
+                                            <span>{{ __('attendance.camera_fallback_file') }}</span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div x-show="!outsideClockOutPreviewUrl && cameraActive && cameraContext === 'clock-out-outside'" x-cloak class="space-y-3">
+                                    <div class="relative mx-auto max-w-xs overflow-hidden rounded-xl border border-line bg-black aspect-[3/4]">
+                                        <video id="clock-out-outside-video"
+                                               x-ref="clockOutOutsideVideo"
+                                               x-show="!outsideClockOutPreviewUrl"
+                                               autoplay
+                                               playsinline
+                                               muted
+                                               class="w-full h-full object-cover -scale-x-100"></video>
+                                    </div>
+                                    <div class="flex flex-wrap items-center justify-center gap-2">
+                                        <button type="button"
+                                                @click="captureCameraPhoto('clock-out-outside')"
+                                                class="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-95 cursor-pointer transition">
+                                            <span>{{ __('attendance.btn_capture_photo') }}</span>
+                                        </button>
+                                        <label for="clock-out-outside-camera-input"
+                                               class="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface-muted px-3 py-2 text-2xs font-medium text-ink-muted hover:text-ink cursor-pointer transition">
+                                            <span>{{ __('attendance.camera_fallback_file') }}</span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <template x-if="!outsideClockOutPreviewUrl && (!cameraActive || cameraContext !== 'clock-out-outside')">
+                                    <div class="py-4 space-y-2.5">
+                                        <p x-show="cameraError" x-cloak x-text="cameraError" class="text-2xs font-medium text-amber-700 dark:text-amber-300"></p>
+                                        <div class="flex flex-wrap items-center justify-center gap-2">
+                                            <button type="button"
+                                                    x-show="cameraSupported"
+                                                    @click="startCamera('clock-out-outside')"
+                                                    class="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:opacity-95 cursor-pointer transition">
+                                                <span>{{ __('attendance.take_selfie') }}</span>
+                                            </button>
+                                            <label for="clock-out-outside-camera-input"
+                                                   :class="cameraSupported ? 'border border-line bg-surface text-ink hover:bg-surface-muted' : 'bg-accent text-white hover:opacity-95 shadow-sm'"
+                                                   class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold cursor-pointer transition">
+                                                <span x-text="cameraSupported ? @js(__('attendance.camera_fallback_file')) : @js(__('attendance.take_selfie'))"></span>
+                                            </label>
+                                        </div>
+                                        <p class="text-2xs text-ink-muted">
+                                            {{ __('attendance.camera_direct_hint') }}
+                                        </p>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <label for="dashboard_clock_out_outside_reason" class="block text-xs font-semibold text-ink">
+                                    {{ __('attendance.clock_out_outside_reason_label') }} <span class="text-red-500">*</span>
+                                </label>
+                                <span class="font-mono text-2xs"
+                                      :class="outsideClockOutReason.trim().length >= 5 ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink-muted'"
+                                      x-text="outsideClockOutReason.trim().length + '/500'"></span>
+                            </div>
+                            <textarea id="dashboard_clock_out_outside_reason"
+                                      x-model="outsideClockOutReason"
+                                      rows="3"
+                                      minlength="5"
+                                      maxlength="500"
+                                      required
+                                      placeholder="{{ __('attendance.clock_out_outside_reason_placeholder') }}"
+                                      class="w-full rounded-xl border border-line bg-surface-muted px-3 py-2 text-xs text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:ring-accent"></textarea>
+                            <p class="text-2xs text-ink-muted">{{ __('attendance.clock_out_outside_reason_min_hint') }}</p>
+                        </div>
+
+                        <div class="pt-2 flex items-center justify-end gap-2">
+                            <button type="button"
+                                    @click="stopCamera(); $dispatch('close-modal', 'clock-out-outside-modal')"
+                                    :disabled="submittingOutsideClockOut"
+                                    class="rounded-xl border border-line bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-surface-muted transition cursor-pointer">
+                                {{ __('common.cancel') }}
+                            </button>
+
+                            <button type="submit"
+                                    :disabled="submittingOutsideClockOut || !outsideClockOutFile || outsideClockOutReason.trim().length < 5 || !isOnline || !isGpsVerified"
+                                    class="inline-flex items-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-700 px-4 py-2 text-xs font-bold text-white shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer">
+                                <span x-text="submittingOutsideClockOut ? '{{ __('attendance.compressing_uploading') }}' : '{{ __('attendance.btn_submit_clock_out_outside') }}'"></span>
+                            </button>
+                        </div>
+                    </form>
+                </x-ui.modal>
+
                 <!-- Modal Formulir Presensi Dinas Luar (Kamera Langsung Terkunci) -->
                 <x-ui.modal name="dashboard-outside-attendance-modal" :title="__('attendance.modal_outside_title')" maxWidth="lg">
                     <form @submit.prevent="submitOutsideAttendance()" class="space-y-4">
@@ -1001,6 +1241,7 @@
                         clockInUrl: config.clockInUrl,
                         outsideClockInUrl: config.outsideClockInUrl,
                         clockOutUrl: config.clockOutUrl,
+                        outsideClockOutUrl: config.outsideClockOutUrl,
                         csrfToken: config.csrfToken,
                         hasActiveClockIn: config.hasActiveClockIn,
                         hasCompletedToday: config.hasCompletedToday,
@@ -1060,13 +1301,32 @@
                         },
 
                         get isClockOutLocked() {
-                            return !this.isGpsVerified || this.submitting || !this.isOnline;
+                            return !this.isGpsVerified || !this.isInsideGeofence || this.submitting || this.submittingOutsideClockOut || !this.isOnline;
+                        },
+
+                        get isOutsideClockOutLocked() {
+                            return !this.isGpsVerified || this.isInsideGeofence || this.submitting || this.submittingOutsideClockOut || !this.isOnline;
+                        },
+
+                        get showGpsCalibrationGuide() {
+                            if (this.hasCompletedToday || this.gpsCalibrationDismissed || this.isGpsChecking) {
+                                return false;
+                            }
+                            if (this.gpsState === 'denied' || this.gpsState === 'unsupported') {
+                                return false;
+                            }
+                            if (this.gpsState === 'error') {
+                                return true;
+                            }
+                            return this.isGpsVerified && (this.isGpsWeakAccuracy || !this.isInsideGeofence);
                         },
 
                         submitting: false,
                         isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
                         feedbackMessage: '',
                         feedbackSuccess: false,
+                        gpsCalibrationDismissed: false,
+                        pendingClockOutMode: 'regular',
 
                         selfieFile: null,
                         selfiePreviewUrl: null,
@@ -1074,6 +1334,10 @@
                         selfieInPreviewUrl: null,
                         selfieOutFile: null,
                         selfieOutPreviewUrl: null,
+                        outsideClockOutFile: null,
+                        outsideClockOutPreviewUrl: null,
+                        outsideClockOutReason: '',
+                        submittingOutsideClockOut: false,
                         outsideCategory: 'client_visit',
                         outsideLocationName: '',
                         outsideNotes: '',
@@ -1150,6 +1414,7 @@
                         getVideoElement(context) {
                             if (context === 'clock-in') return document.getElementById('clock-in-video') || this.$refs?.clockInVideo || null;
                             if (context === 'clock-out') return document.getElementById('clock-out-video') || this.$refs?.clockOutVideo || null;
+                            if (context === 'clock-out-outside') return document.getElementById('clock-out-outside-video') || this.$refs?.clockOutOutsideVideo || null;
                             if (context === 'outside') return document.getElementById('outside-video') || this.$refs?.outsideVideo || null;
                             return null;
                         },
@@ -1161,7 +1426,7 @@
                                 });
                                 this.cameraStream = null;
                             }
-                            ['clock-in-video', 'clock-out-video', 'outside-video'].forEach((id) => {
+                            ['clock-in-video', 'clock-out-video', 'clock-out-outside-video', 'outside-video'].forEach((id) => {
                                 const el = document.getElementById(id);
                                 if (el && 'srcObject' in el) {
                                     el.srcObject = null;
@@ -1253,6 +1518,10 @@
                                     if (this.selfieOutPreviewUrl) URL.revokeObjectURL(this.selfieOutPreviewUrl);
                                     this.selfieOutFile = capturedFile;
                                     this.selfieOutPreviewUrl = URL.createObjectURL(capturedFile);
+                                } else if (context === 'clock-out-outside') {
+                                    if (this.outsideClockOutPreviewUrl) URL.revokeObjectURL(this.outsideClockOutPreviewUrl);
+                                    this.outsideClockOutFile = capturedFile;
+                                    this.outsideClockOutPreviewUrl = URL.createObjectURL(capturedFile);
                                 } else if (context === 'outside') {
                                     if (this.selfiePreviewUrl) URL.revokeObjectURL(this.selfiePreviewUrl);
                                     this.selfieFile = capturedFile;
@@ -1272,6 +1541,10 @@
                                 if (this.selfieOutPreviewUrl) URL.revokeObjectURL(this.selfieOutPreviewUrl);
                                 this.selfieOutFile = null;
                                 this.selfieOutPreviewUrl = null;
+                            } else if (context === 'clock-out-outside') {
+                                if (this.outsideClockOutPreviewUrl) URL.revokeObjectURL(this.outsideClockOutPreviewUrl);
+                                this.outsideClockOutFile = null;
+                                this.outsideClockOutPreviewUrl = null;
                             } else if (context === 'outside') {
                                 if (this.selfiePreviewUrl) URL.revokeObjectURL(this.selfiePreviewUrl);
                                 this.selfieFile = null;
@@ -1511,6 +1784,7 @@
                             } finally {
                                 this.submitting = false;
                                 this.submittingOutside = false;
+                                this.submittingOutsideClockOut = false;
                             }
                         },
 
@@ -1847,6 +2121,148 @@
                             }
                         },
 
+                        openOutsideClockOutModal() {
+                            if (!this.isGpsVerified) {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsRequired;
+                                return;
+                            }
+                            this.outsideClockOutFile = null;
+                            this.feedbackMessage = '';
+                            if (this.outsideClockOutPreviewUrl) {
+                                URL.revokeObjectURL(this.outsideClockOutPreviewUrl);
+                                this.outsideClockOutPreviewUrl = null;
+                            }
+                            window.dispatchEvent(new CustomEvent('open-modal', { detail: 'clock-out-outside-modal' }));
+                            if (this.cameraSupported) {
+                                this.$nextTick(() => this.startCamera('clock-out-outside'));
+                            }
+                        },
+
+                        async startOutsideClockOut() {
+                            if (!this.isOnline || !navigator.onLine) {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = this.i18n.offlineAttendanceWarning;
+                                return;
+                            }
+                            if (!this.isGpsVerified) {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsRequired;
+                                return;
+                            }
+                            if (this.isGpsStale) {
+                                const fresh = await this.ensureFreshGps();
+                                if (!fresh) return;
+                            }
+                            if (this.isInsideGeofence) {
+                                this.pendingClockOutMode = 'regular';
+                                this.startClockOut();
+                                return;
+                            }
+                            if (this.isEarlyClockOut()) {
+                                this.pendingClockOutMode = 'outside';
+                                this.earlyRemainingText = this.i18n.earlyRemaining.replace(':remaining', this.formatRemaining());
+                                window.dispatchEvent(new CustomEvent('open-modal', { detail: 'early-clockout-confirm-modal' }));
+                                return;
+                            }
+                            this.openOutsideClockOutModal();
+                        },
+
+                        handleOutsideClockOutCapture(event) {
+                            const file = event.target.files[0];
+                            if (!file) return;
+                            this.outsideClockOutFile = file;
+                            if (this.outsideClockOutPreviewUrl) {
+                                URL.revokeObjectURL(this.outsideClockOutPreviewUrl);
+                            }
+                            this.outsideClockOutPreviewUrl = URL.createObjectURL(file);
+                            this.stopCamera();
+                        },
+
+                        async submitOutsideClockOut() {
+                            if (!this.isOnline || !navigator.onLine) {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = this.i18n.offlineAttendanceWarning;
+                                return;
+                            }
+                            if (!this.isGpsVerified) {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = this.gpsErrorMessage || this.i18n.gpsRequired;
+                                return;
+                            }
+                            if (!this.outsideClockOutFile) {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = this.i18n.selfieRequired;
+                                return;
+                            }
+                            const trimmedReason = (this.outsideClockOutReason || '').trim();
+                            if (trimmedReason.length < 5) {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = this.i18n.clockOutOutsideReasonMinHint || this.i18n.errValidation;
+                                return;
+                            }
+
+                            if (this.isGpsStale) {
+                                const fresh = await this.ensureFreshGps();
+                                if (!fresh) return;
+                            }
+
+                            this.submittingOutsideClockOut = true;
+                            this.feedbackMessage = '';
+
+                            let uploadFile = this.outsideClockOutFile;
+                            try {
+                                uploadFile = await this.compressImageClientSide(this.outsideClockOutFile);
+                            } catch (e) {
+                                console.warn('Client-side compression fallback:', e);
+                            }
+
+                            const formData = new FormData();
+                            formData.append('latitude', this.userLat);
+                            formData.append('longitude', this.userLon);
+                            if (this.gpsAccuracyMeters !== null) {
+                                formData.append('gps_accuracy', this.gpsAccuracyMeters);
+                            }
+                            formData.append('outside_reason', trimmedReason);
+                            formData.append('photo', uploadFile);
+
+                            try {
+                                const response = await this.fetchWithTimeout(this.outsideClockOutUrl, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Accept': 'application/json',
+                                        'X-Requested-With': 'XMLHttpRequest',
+                                        'X-CSRF-TOKEN': this.csrfToken || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
+                                    },
+                                    body: formData,
+                                }, 30000);
+
+                                const result = await this.parseServerResponse(response);
+
+                                if (response.ok && result.success) {
+                                    this.feedbackSuccess = true;
+                                    this.feedbackMessage = result.message;
+                                    window.dispatchEvent(new CustomEvent('close-modal', { detail: 'clock-out-outside-modal' }));
+                                    const triggered = Array.isArray(result.triggered_broadcasts) ? result.triggered_broadcasts : [];
+                                    if (triggered.length > 0 && window.Alpine?.store('pwa')?.openBroadcastQueue) {
+                                        window.Alpine.store('pwa').openBroadcastQueue(triggered, { reloadOnClose: true });
+                                    } else {
+                                        setTimeout(() => window.location.reload(), 500);
+                                    }
+                                } else {
+                                    this.feedbackSuccess = false;
+                                    this.feedbackMessage = result.message || this.i18n.errValidation;
+                                    this.submittingOutsideClockOut = false;
+                                }
+                            } catch (error) {
+                                this.feedbackSuccess = false;
+                                this.feedbackMessage = (error && error.name === 'AbortError')
+                                    ? this.i18n.errUploadTimeout
+                                    : this.i18n.errNetwork;
+                                this.submittingOutsideClockOut = false;
+                            }
+                        },
+
                         async startClockOut() {
                             if (!this.isOnline || !navigator.onLine) {
                                 this.feedbackSuccess = false;
@@ -1862,6 +2278,11 @@
                                 const fresh = await this.ensureFreshGps();
                                 if (!fresh) return;
                             }
+                            if (!this.isInsideGeofence) {
+                                this.startOutsideClockOut();
+                                return;
+                            }
+                            this.pendingClockOutMode = 'regular';
                             if (this.isEarlyClockOut()) {
                                 this.earlyRemainingText = this.i18n.earlyRemaining.replace(':remaining', this.formatRemaining());
                                 window.dispatchEvent(new CustomEvent('open-modal', { detail: 'early-clockout-confirm-modal' }));
@@ -1918,6 +2339,12 @@
                             if (action === 'clock-in' && !this.isInsideGeofence) {
                                 window.dispatchEvent(new CustomEvent('close-modal', { detail: 'clock-in-selfie-modal' }));
                                 this.openOutsideModal();
+                                return;
+                            }
+
+                            if (action === 'clock-out' && !this.isInsideGeofence) {
+                                window.dispatchEvent(new CustomEvent('close-modal', { detail: 'clock-out-selfie-modal' }));
+                                this.openOutsideClockOutModal();
                                 return;
                             }
 

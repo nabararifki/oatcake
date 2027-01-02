@@ -205,14 +205,34 @@ class V12Phase2Test extends TestCase
             ])
             ->assertOk();
 
-        // Clock-out ~350m outside hotel radius (> 100m)
+        // Regular Clock-out ~350m outside hotel radius (> 100m) is strictly rejected (HTTP 422)
         Carbon::setTestNow(Carbon::create(2026, 11, 29, 15, 5, 0, 'Asia/Jakarta'));
-        $resp = $this->actingAs($fixture['staffUser'])
+        $rejectResp = $this->actingAs($fixture['staffUser'])
             ->postJson(route('attendance.clockOut'), [
                 'latitude' => -7.9016774,
                 'longitude' => 110.0572110,
                 'photo' => UploadedFile::fake()->image('out_outside.jpg'),
                 'notes' => 'Pulang dari lokasi tugas',
+            ]);
+
+        $rejectResp->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('is_outside', true)
+            ->assertJsonPath('distance', 350);
+
+        $unchanged = Attendance::withoutGlobalScopes()
+            ->where('employee_id', $fixture['staffEmp']->id)
+            ->firstOrFail();
+        $this->assertNull($unchanged->clock_out_at);
+        $this->assertSame('on_time', $unchanged->status);
+
+        // Secondary Outside Area Clock-Out route succeeds with mandatory reason and appends system note
+        $resp = $this->actingAs($fixture['staffUser'])
+            ->postJson(route('attendance.clock-out-outside'), [
+                'latitude' => -7.9016774,
+                'longitude' => 110.0572110,
+                'photo' => UploadedFile::fake()->image('out_outside.jpg'),
+                'outside_reason' => 'Pulang dari lokasi tugas',
             ]);
 
         $resp->assertOk()
@@ -230,7 +250,7 @@ class V12Phase2Test extends TestCase
         $this->assertSame('pending_verification', $attendance->status);
         $this->assertTrue($attendance->is_outside_geofence);
         $this->assertSame(350, $attendance->clock_out_distance_meters);
-        $this->assertStringContainsString('Pulang dari lokasi tugas', (string) $attendance->notes);
+        $this->assertStringContainsString('[Clock-Out Luar Area] Pulang dari lokasi tugas', (string) $attendance->notes);
         $this->assertStringContainsString('[SISTEM] Clock-Out di luar radius hotel (Jarak: 350 meter).', (string) $attendance->notes);
     }
 
