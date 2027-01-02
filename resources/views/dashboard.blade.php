@@ -120,10 +120,7 @@
                              unscheduledDisabled: {{ Js::from(__('attendance.unscheduled_clock_in_disabled')) }},
                              cameraFront: {{ Js::from(__('attendance.camera_front_label')) }},
                              errCameraUnavailable: {{ Js::from(__('attendance.err_camera_unavailable')) }},
-                             gpsAccuracyLabel: {{ Js::from(__('attendance.gps_accuracy_label', ['accuracy' => ':accuracy'])) }},
-                             gpsWeakSignalHint: {{ Js::from(__('attendance.gps_weak_signal_hint', ['accuracy' => ':accuracy'])) }},
                              btnRefreshGps: {{ Js::from(__('attendance.btn_refresh_gps')) }},
-                             clockOutOutsideRadiusBanner: {{ Js::from(__('attendance.clock_out_outside_radius_banner', ['radius' => ':radius', 'distance' => ':distance'])) }},
                              clockOutOutsideReasonMinHint: {{ Js::from(__('attendance.clock_out_outside_reason_min_hint')) }},
                          }
                      })"
@@ -235,7 +232,7 @@
                               class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                             <span class="h-2 w-2 rounded-full bg-emerald-500 shrink-0"></span>
                             <span>{{ __('dashboard.gps_inside_hotel') }}</span>
-                            <span class="font-mono text-2xs opacity-80" x-text="'(' + distanceMeters + 'm' + (gpsAccuracyMeters !== null && isGpsWeakAccuracy ? ', ±' + gpsAccuracyMeters + 'm' : '') + ')'"></span>
+                            <span class="font-mono text-2xs opacity-80" x-text="formatDistanceAndAccuracy(isGpsWeakAccuracy)"></span>
                             <button type="button"
                                     @click="retryGps()"
                                     :disabled="isGpsChecking"
@@ -255,7 +252,7 @@
                                 <path d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
                             </svg>
                             <span>{{ __('dashboard.gps_outside_hotel') }}</span>
-                            <span class="font-mono text-2xs opacity-80" x-text="'(' + distanceMeters + 'm' + (gpsAccuracyMeters !== null ? ', ±' + gpsAccuracyMeters + 'm' : '') + ')'"></span>
+                            <span class="font-mono text-2xs opacity-80" x-text="formatDistanceAndAccuracy(true)"></span>
                             <button type="button"
                                     @click="retryGps()"
                                     :disabled="isGpsChecking"
@@ -266,13 +263,6 @@
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
                                 </svg>
                             </button>
-                        </span>
-
-                        <span x-show="isGpsVerified && isGpsWeakAccuracy"
-                              x-cloak
-                              role="status"
-                              class="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-2xs font-medium text-amber-800 dark:text-amber-300">
-                            <span x-text="i18n.gpsWeakSignalHint.replace(':accuracy', gpsAccuracyMeters)"></span>
                         </span>
 
                         <span x-show="isGpsChecking"
@@ -452,6 +442,7 @@
                             </div>
 
                             <button type="button"
+                                    x-show="!isGpsVerified || isInsideGeofence"
                                     @click="startClockOut()"
                                     disabled
                                     :disabled="isClockOutLocked"
@@ -466,19 +457,14 @@
                                 <span x-text="isGpsChecking ? i18n.gpsVerifyingShort : '{{ __('dashboard.clock_out_now') }}'">{{ __('dashboard.clock_out_now') }}</span>
                             </button>
 
-                            <div x-show="isGpsVerified && !isInsideGeofence"
-                                 x-cloak
-                                 role="status"
-                                 class="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-2xs font-medium text-amber-800 dark:text-amber-300 leading-relaxed"
-                                 x-text="i18n.clockOutOutsideRadiusBanner.replace(':radius', radiusLimit).replace(':distance', distanceMeters)"></div>
-
                             <button type="button"
                                     x-show="isGpsVerified && !isInsideGeofence"
                                     x-cloak
                                     @click="startOutsideClockOut()"
+                                    disabled
                                     :disabled="isOutsideClockOutLocked"
-                                    class="bg-amber-600 hover:bg-amber-700 text-white w-full py-3.5 px-5 text-sm sm:text-base font-bold rounded-2xl shadow-md transition-all active:scale-[0.99] flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                                <svg class="w-5 h-5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                    class="bg-amber-600 hover:bg-amber-700 text-white w-full py-4 px-6 text-base sm:text-lg font-bold rounded-2xl shadow-md transition-all active:scale-[0.99] flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                                <svg class="w-6 h-6 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM18.75 10.5h.008v.008h-.008V10.5Z" />
                                 </svg>
@@ -736,7 +722,7 @@
                                     <path d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
                                 </svg>
                                 <span>{{ __('dashboard.gps_outside_hotel') }}</span>
-                                <span class="font-mono text-2xs opacity-85" x-text="'(' + distanceMeters + 'm' + (gpsAccuracyMeters !== null ? ', ±' + gpsAccuracyMeters + 'm' : '') + ')'"></span>
+                                <span class="font-mono text-2xs opacity-85" x-text="formatDistanceAndAccuracy(true)"></span>
                             </div>
                             <button type="button"
                                     @click="retryGps()"
@@ -897,8 +883,13 @@
                              x-cloak
                              role="status"
                              class="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-300 flex flex-wrap items-center justify-between gap-2">
-                            <span class="flex-1 min-w-0"
-                                  x-text="i18n.clockOutOutsideRadiusBanner.replace(':radius', radiusLimit).replace(':distance', distanceMeters)"></span>
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
+                                </svg>
+                                <span>{{ __('dashboard.gps_outside_hotel') }}</span>
+                                <span class="font-mono text-2xs opacity-85" x-text="formatDistanceAndAccuracy(true)"></span>
+                            </div>
                             <button type="button"
                                     @click="retryGps()"
                                     :disabled="isGpsChecking"
@@ -1279,6 +1270,17 @@
 
                         get isGpsWeakAccuracy() {
                             return this.gpsAccuracyMeters !== null && this.gpsAccuracyMeters > this.gpsTargetAccuracyMeters;
+                        },
+
+                        formatDistanceAndAccuracy(includeAccuracy = true) {
+                            const dist = Math.round(Number(this.distanceMeters ?? 0));
+                            const acc = (this.gpsAccuracyMeters !== null && Number.isFinite(Number(this.gpsAccuracyMeters)) && Number(this.gpsAccuracyMeters) > 0)
+                                ? Math.round(Number(this.gpsAccuracyMeters))
+                                : null;
+                            if (includeAccuracy && acc !== null) {
+                                return `(${dist}m, ±${acc}m)`;
+                            }
+                            return `(${dist}m)`;
                         },
 
                         get isGpsChecking() {

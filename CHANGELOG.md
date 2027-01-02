@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.7.3] - 2027-01-02
+
+### Changed
+- **Penggantian Tombol Clock-Out di Luar Radius Secara Eksklusif (`resources/views/dashboard.blade.php`)**:
+  - Menyelaraskan alur tombol **Clock-Out reguler** (`x-show="!isGpsVerified || isInsideGeofence"`) dan **Clock-Out Luar Area** (`x-show="isGpsVerified && !isInsideGeofence"`, `x-cloak`) agar saling menggantikan secara eksklusif (paritas pola Clock-In ↔ Dinas Luar) dengan proporsi tombol dan ikon seragam (`py-4 px-6 text-base sm:text-lg`, ikon `w-6 h-6`), sembari tetap mempertahankan penguncian tombol GPS `v1.4.0` (`disabled` + `:disabled="isClockOutLocked"` / `:disabled="isOutsideClockOutLocked"`), modal wajib alasan + swafoto `v1.7.2`, kartu panduan kalibrasi angka 8 (`#gps-calibration-guide`), serta validasi keras HTTP 422 di server.
+- **Pill Status GPS Minimalis di Samping Shift & Modal (`resources/views/dashboard.blade.php`)**:
+  - Menambahkan helper `formatDistanceAndAccuracy()` untuk menyederhanakan tampilan pill status di luar area menjadi format ringkas **`Di Luar Area Hotel (...m, ±...m)`** / **`Outside Hotel Area (...m, ±...m)`** (dan **`(...m)`** tanpa koma menggantung apabila akurasi `null`/tidak valid), menyelaraskan pill dalam area dengan tombol ikon **Cek Ulang GPS**, serta menggunakan badge ringkas yang sama pada `clock-out-outside-modal` dan `clock-out-selfie-modal`.
+- **Suite Pengujian Regresi `v1.7.3` (`tests/Feature/V173MinimalistOutsideClockOutUiTest.php`, `tests/Feature/V172StrictClockOutAndGpsCalibrationTest.php`)**:
+  - Menambahkan 5 pengujian fitur baru (`V173MinimalistOutsideClockOutUiTest`) yang mengunci pertukaran tombol saling eksklusif + penguncian GPS `v1.4.0`, ketiadaan teks peringatan panjang sebelum maupun sesudah Clock-In (ID/EN), format pill ringkas tanpa koma menggantung, ketetapan validasi backend HTTP 422 & `pending_verification`, serta kepatuhan UI bebas `bg-white`/emoji mentah dan paritas kamus 100%.
+  - Menyelaraskan asersi UI pada `V172StrictClockOutAndGpsCalibrationTest` terhadap atribut `x-show` saling eksklusif dan penghapusan `clockOutOutsideRadiusBanner`.
+
+### Removed
+- **Pembersihan Teks Peringatan GPS & Banner Jarak Berlebih (`resources/views/dashboard.blade.php`, `lang/id/attendance.php`, `lang/en/attendance.php`)**:
+  - Menghapus banner peringatan panjang sinyal GPS dalam ruangan lemah (`gpsWeakSignalHint`), banner teks panjang jarak Clock-Out di luar radius (`clockOutOutsideRadiusBanner`), dan referensi JS `gpsAccuracyLabel` dari antarmuka Dashboard.
+  - Menghapus 3 kunci lokalisasi yang tidak lagi terpakai secara simetris pada `lang/id/attendance.php` dan `lang/en/attendance.php` (`gps_accuracy_label`, `gps_weak_signal_hint`, `clock_out_outside_radius_banner`) dengan paritas ID/EN tetap 100%.
+
+### Upgrade / Deployment Notes
+- Tidak ada migrasi database baru, tidak ada perubahan dependensi Composer/npm (`composer.json`, `composer.lock`, `package.json`, `package-lock.json` tidak berubah), dan tidak ada perubahan backend saat *upgrade* dari **v1.7.2**.
+- Jalankan `git pull`, `npm run build`, dan segarkan cache view/aplikasi Laravel (`php artisan optimize:clear && php artisan optimize`).
+
+### Verified
+- `npm run build` (**exit code 0**, `6.26s`, 0 peringatan *chunk size* > 500 kB):
+  - `public/build/assets/app-BbN4dGeV.js` `339.14 kB` (`gzip: 105.23 kB`)
+  - `public/build/assets/leaflet-src-zolJ3bEt.js` `149.90 kB` (`gzip: 43.41 kB`, *dynamic chunk*)
+  - `public/build/assets/leaflet-CG6DamIu.css` `10.51 kB` (`gzip: 2.65 kB`)
+  - `public/build/assets/browser-BIEleiSV.js` `25.77 kB` (`gzip: 10.01 kB`, *dynamic chunk*)
+  - `public/build/assets/app-C-nQBlP4.css` `83.94 kB` (`gzip: 14.44 kB`)
+- `php artisan test` lulus penuh (**exit code 0**, `65.61s`): **485 pengujian (13.094 asersi) lulus 100%**.
+
 ## [v1.7.2] - 2027-01-02
 
 ### Added

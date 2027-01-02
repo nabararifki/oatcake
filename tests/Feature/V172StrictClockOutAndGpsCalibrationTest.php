@@ -471,6 +471,8 @@ class V172StrictClockOutAndGpsCalibrationTest extends TestCase
                 ->getContent();
 
             $this->assertStringContainsString('!this.isGpsVerified || !this.isInsideGeofence', $html);
+            $this->assertStringContainsString('x-show="!isGpsVerified || isInsideGeofence"', $html);
+            $this->assertStringContainsString('x-show="isGpsVerified && !isInsideGeofence"', $html);
             $this->assertStringContainsString('id="modal-title-clock-out-outside-modal"', $html);
             $this->assertStringContainsString('startOutsideClockOut()', $html);
             $this->assertStringContainsString('submitOutsideClockOut()', $html);
@@ -479,6 +481,7 @@ class V172StrictClockOutAndGpsCalibrationTest extends TestCase
             $this->assertStringContainsString('showGpsCalibrationGuide', $html);
             $this->assertStringContainsString('gps-figure8-trace', $html);
             $this->assertStringNotContainsString('clock-out-gps-warning-modal', $html);
+            $this->assertStringNotContainsString('clockOutOutsideRadiusBanner', $html);
 
             foreach ($expectedLabels as $label) {
                 $this->assertStringContainsString($label, $html);
